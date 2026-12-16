@@ -1,23 +1,63 @@
+import type { InfiniteData, UseInfiniteQueryResult } from '@tanstack/react-query'
 import { SearchX } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { PlainButton } from '@/components/ui/Button'
 import { ListingRowSkeleton, ListingTileSkeleton } from '@/components/ui/Skeletons'
 import { EmptyState, ErrorState } from '@/components/ui/States'
 import { useListings } from '@/features/listings/api'
 import { ListingRow, ListingTile } from '@/features/listings/components/ListingCards'
 import type { ListingFilters } from '@/features/listings/filters'
+import type { ListingSummary, Paginated } from '@/types/api'
 import { useAutoLoad } from '@/hooks/useAutoLoad'
 import { breakpoints, useMediaQuery } from '@/hooks/useMediaQuery'
 import { cx } from '@/lib/cx'
 
 const grid = 'grid grid-cols-1 gap-3 tablet:grid-cols-2 tablet:gap-4 desktop:grid-cols-3'
 
+type ResultsQuery = UseInfiniteQueryResult<InfiniteData<Paginated<ListingSummary>, unknown>>
+
+/** What a results grid says in its empty and error states. */
+export type ResultsCopy = {
+  loadError: string
+  emptyTitle: string
+  emptyBody?: ReactNode
+  emptyAction?: ReactNode
+  filteredTitle: string
+  filteredBody: string
+  order: string
+}
+
+const exploreCopy: ResultsCopy = {
+  loadError: "We couldn't load items",
+  emptyTitle: 'Nothing listed here yet',
+  emptyBody: 'Be the first to list something in this area, or look across the whole city.',
+  filteredTitle: 'No items match your search',
+  filteredBody: 'Try fewer filters or another area. New items are listed every day.',
+  order: 'newest first',
+}
+
 /**
  * Explore results (UX-02): rows on phones, tiles from 768px.
  * Every state leaves a next step: clear filters, retry, or load more.
  */
 export function Results({ filters, onClearFilters }: { filters: ListingFilters; onClearFilters: () => void }) {
-  const tiles = useMediaQuery(breakpoints.tablet)
   const query = useListings(filters)
+  return <ResultsGrid query={query} filters={filters} onClearFilters={onClearFilters} copy={exploreCopy} />
+}
+
+/** A paged grid of listing cards for any listing search, with its loading, empty and error states. */
+export function ResultsGrid({
+  query,
+  filters,
+  onClearFilters,
+  copy,
+}: {
+  query: ResultsQuery
+  filters: ListingFilters
+  onClearFilters: () => void
+  copy: ResultsCopy
+}) {
+  const tiles = useMediaQuery(breakpoints.tablet)
   const {
     data,
     isPending,
@@ -45,7 +85,7 @@ export function Results({ filters, onClearFilters }: { filters: ListingFilters; 
   }
 
   if (isError && !data) {
-    return <ErrorState title="We couldn't load items" onRetry={() => void refetch()} />
+    return <ErrorState title={copy.loadError} onRetry={() => void refetch()} />
   }
 
   const items = data.pages.flatMap((p) => p.items)
@@ -58,18 +98,16 @@ export function Results({ filters, onClearFilters }: { filters: ListingFilters; 
     return (
       <EmptyState
         icon={SearchX}
-        title={filtered ? 'No items match your search' : 'Nothing listed here yet'}
-        body={
-          filtered
-            ? 'Try fewer filters or another area. New items are listed every day.'
-            : 'Be the first to list something in this area, or look across the whole city.'
-        }
+        title={filtered ? copy.filteredTitle : copy.emptyTitle}
+        body={filtered ? copy.filteredBody : copy.emptyBody}
         action={
           filtered ? (
             <PlainButton variant="secondary" onClick={onClearFilters}>
               Clear filters
             </PlainButton>
-          ) : undefined
+          ) : (
+            copy.emptyAction
+          )
         }
       />
     )
@@ -81,7 +119,7 @@ export function Results({ filters, onClearFilters }: { filters: ListingFilters; 
         Results
       </h2>
       <p id="results-count" role="status" className="tabular text-compact text-muted">
-        {total} {total === 1 ? 'item' : 'items'} · newest first
+        {total} {total === 1 ? 'item' : 'items'} · {copy.order}
       </p>
       <ul
         aria-label="Results"

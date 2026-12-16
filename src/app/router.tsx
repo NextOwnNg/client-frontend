@@ -74,6 +74,10 @@ export const routes: RouteObject[] = [
                 path: 'users/:id',
                 lazy: async () => ({ Component: (await import('@/pages/public/ProfilePage')).ProfilePage }),
               },
+              {
+                path: 'promoted',
+                lazy: async () => ({ Component: (await import('@/pages/public/PromotedPage')).PromotedPage }),
+              },
               { path: 'feed', lazy: async () => ({ Component: (await import('@/pages/public/FeedPage')).FeedPage }) },
               ...helpPages.map(({ path, load }) => ({ path, lazy: load })),
               {

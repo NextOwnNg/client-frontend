@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import type { NavigateFunction } from 'react-router'
 import { listingKeys } from '@/features/listings/api'
@@ -65,5 +65,22 @@ export function usePromotedListings(filters: ListingFilters = defaultFilters, { 
         .get<Paginated<ListingSummary>>('/listings/promoted', { params: toApiParams(filters), signal })
         .then((r) => r.data.items),
     select: (items) => (limit === undefined ? items : items.slice(0, limit)),
+  })
+}
+
+/** Every promoted listing matching the filters, page by page, for `/promoted`. */
+export function usePromotedListingsPaged(filters: ListingFilters) {
+  return useInfiniteQuery({
+    queryKey: [...listingKeys.all, 'promoted', 'paged', filters] as const,
+    queryFn: ({ pageParam, signal }) =>
+      apiClient
+        .get<Paginated<ListingSummary>>('/listings/promoted', {
+          params: { ...toApiParams(filters), cursor: pageParam ?? undefined },
+          signal,
+        })
+        .then((r) => r.data),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
+    placeholderData: keepPreviousData,
   })
 }
