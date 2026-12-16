@@ -7,6 +7,7 @@ import { copy } from '@/lib/copy/copy'
 import { mockAuth, SAMPLE_MEMBER_ID } from '@/mocks/db/auth'
 import { feedDb, mockFeed } from '@/mocks/db/feed'
 import { listingsDb } from '@/mocks/db/listings'
+import { mockPromotions } from '@/mocks/db/promotions'
 import { server } from '@/test/msw/server'
 import { renderWithProviders } from '@/test/utils'
 import type { FeedPost, Paginated } from '@/types/api'
@@ -25,7 +26,12 @@ const topLevel = (list: HTMLElement) =>
   within(list)
     .getAllByRole('listitem')
     .filter((li) => li.parentElement === list)
-const posts = () => within(screen.getByRole('list', { name: 'Posts' })).getAllByRole('article')
+/** Members' posts, without the sponsored listings slotted between them. */
+const posts = () =>
+  within(screen.getByRole('list', { name: 'Posts' }))
+    .getAllByRole('article')
+    .filter((a) => !a.getAttribute('aria-label')?.startsWith('Sponsored'))
+const sponsored = () => screen.queryAllByRole('article', { name: /^Sponsored: / })
 
 describe('Feed (FE-FED-01..07, UX-05)', () => {
   // The feed is public: these tests run as a guest
@@ -98,6 +104,47 @@ describe('Feed (FE-FED-01..07, UX-05)', () => {
 
     expect(await screen.findByRole('heading', { name: 'Nothing in the feed yet' })).toBeInTheDocument()
     expect(screen.getAllByRole('link', { name: 'Explore marketplace' }).length).toBeGreaterThan(1)
+  })
+})
+
+describe('Sponsored listings in the feed', () => {
+  beforeEach(() => mockAuth.reset())
+
+  it('slots sponsored listings into the feed', async () => {
+    const user = userEvent.setup()
+    await openFeed()
+    await post('Nintendo Switch with dock')
+
+    const [card] = await screen.findAllByRole('article', { name: /^Sponsored: / })
+    const items = within(screen.getByRole('list', { name: 'Posts' }))
+      .getAllByRole('listitem')
+      .filter((li) => li.parentElement?.getAttribute('aria-label') === 'Posts')
+    expect(items.findIndex((li) => li.contains(card!))).toBe(5)
+    expect(within(card!).getByText('Sponsored')).toBeInTheDocument()
+    expect(within(card!).getByRole('link')).toHaveAttribute('href', expect.stringMatching(/^\/listings\//))
+
+    const why = within(card!).getByRole('button', { name: 'Why am I seeing this?' })
+    expect(why).toHaveAttribute('aria-expanded', 'false')
+    await user.click(why)
+    expect(why).toHaveAttribute('aria-expanded', 'true')
+    expect(within(card!).getByText(/The seller paid to promote this listing/)).toBeInTheDocument()
+  })
+
+  it('shows no sponsored cards when nothing is promoted', async () => {
+    mockPromotions.advance(8 * 86_400_000)
+    await openFeed()
+    await post('Nintendo Switch with dock')
+
+    expect(sponsored()).toHaveLength(0)
+  })
+
+  it('keeps the feed working when promoted listings fail to load', async () => {
+    server.use(http.get(`${API}/listings/promoted`, () => HttpResponse.json({}, { status: 500 })))
+    await openFeed()
+
+    expect(await post('Nintendo Switch with dock')).toBeInTheDocument()
+    expect(sponsored()).toHaveLength(0)
+    expect(screen.queryByText("We couldn't load the feed")).not.toBeInTheDocument()
   })
 })
 

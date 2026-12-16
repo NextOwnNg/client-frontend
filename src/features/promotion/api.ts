@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import type { NavigateFunction } from 'react-router'
+import { listingKeys } from '@/features/listings/api'
+import { defaultFilters, toApiParams, type ListingFilters } from '@/features/listings/filters'
 import { ownListingKeys } from '@/features/selling/api'
 import { apiClient } from '@/lib/api/client'
-import type { PromotionReceipt } from '@/types/api'
+import type { ListingSummary, Paginated, PromotionReceipt } from '@/types/api'
 
 export const promotionKeys = {
   one: (id: string) => ['promotions', id] as const,
@@ -48,4 +50,20 @@ export function usePromotion(id: string) {
   })
   const checking = query.isPending || (windowOpen && query.data?.status === 'awaiting_payment')
   return { ...query, checking }
+}
+
+/**
+ * The first page of promoted listings, for the Feed's sponsored cards and Explore's Promoted row, trimmed to
+ * `limit` here (the contract has no limit parameter). Extra, never blocking: callers show nothing while it
+ * loads or if it fails.
+ */
+export function usePromotedListings(filters: ListingFilters = defaultFilters, { limit }: { limit?: number } = {}) {
+  return useQuery({
+    queryKey: [...listingKeys.all, 'promoted', filters] as const,
+    queryFn: ({ signal }) =>
+      apiClient
+        .get<Paginated<ListingSummary>>('/listings/promoted', { params: toApiParams(filters), signal })
+        .then((r) => r.data.items),
+    select: (items) => (limit === undefined ? items : items.slice(0, limit)),
+  })
 }
