@@ -188,6 +188,13 @@ export type OwnPromotion = {
   endsAt: string | null
 }
 
+/** `GET /promotions/:id`, owner only: read on return from checkout. */
+export type PromotionReceipt = OwnPromotion & {
+  listingId: string
+  /** The provider's checkout, while payment is still open; null once paid or ended. */
+  checkoutUrl: string | null
+}
+
 export type ListingSuggestion =
   { kind: 'query'; label: string } | { kind: 'category'; label: string; categoryId: string }
 

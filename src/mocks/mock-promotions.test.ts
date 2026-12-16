@@ -92,6 +92,10 @@ describe('mock promotions', () => {
 
     expect(status).toBe(201)
     expect(data.checkoutUrl).toBe(`/mock-checkout/${data.promotionId}`)
+    // While unpaid, the checkout can be reopened
+    expect((await apiClient.get(`/promotions/${data.promotionId}`)).data).toMatchObject({
+      checkoutUrl: data.checkoutUrl,
+    })
     expect((await promotion(listing.id)).status).toBe('awaiting_payment')
     expect((await publicListing(listing.slug)).promoted).toBe(false)
   })
@@ -211,7 +215,10 @@ describe('mock promotions', () => {
 
   it('never shows promotion details to anyone but the owner', async () => {
     const { listing, promotionId } = await promoted()
-    expect((await apiClient.get(`/promotions/${promotionId}`)).data).toMatchObject({ listingId: listing.id })
+    expect((await apiClient.get(`/promotions/${promotionId}`)).data).toMatchObject({
+      listingId: listing.id,
+      checkoutUrl: null,
+    })
 
     mockAuth.signInAs('u-chidi')
     expect((await fail(apiClient.get(`/promotions/${promotionId}`))).status).toBe(404)

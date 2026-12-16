@@ -2,7 +2,7 @@ import { SAMPLE_MEMBER_ID } from '@/mocks/db/auth'
 import { listingsDb, setPromotionLookups } from '@/mocks/db/listings'
 import { notificationsDb } from '@/mocks/db/notifications'
 import { runtimeConfig } from '@/mocks/fixtures/config'
-import type { ListingStatus, OwnPromotion, PromotionStatus } from '@/types/api'
+import type { ListingStatus, OwnPromotion, PromotionReceipt, PromotionStatus } from '@/types/api'
 
 /**
  * Paid promotions, as the server would run them (FICTIONAL). Time counts down only while the listing is live:
@@ -151,6 +151,9 @@ function toOwn(p: StoredPromotion): OwnPromotion {
   }
 }
 
+/** The pretend provider's page; a real provider returns its own hosted checkout. */
+const checkoutUrlOf = (id: string) => `/mock-checkout/${id}`
+
 const OPEN: PromotionStatus[] = ['awaiting_payment', 'waiting', 'running']
 
 export const promotionsDb = {
@@ -181,7 +184,7 @@ export const promotionsDb = {
       endedNotified: false,
     })
     save()
-    return { promotionId: id, checkoutUrl: `/mock-checkout/${id}` }
+    return { promotionId: id, checkoutUrl: checkoutUrlOf(id) }
   },
 
   /** The provider confirmed payment: the clock starts if the listing is live, or waits until it is. */
@@ -196,10 +199,12 @@ export const promotionsDb = {
     return true
   },
 
-  get(promotionId: string, userId: string): (OwnPromotion & { listingId: string }) | undefined {
+  get(promotionId: string, userId: string): PromotionReceipt | undefined {
     sync()
     const p = promotions.get(promotionId)
-    return p && p.ownerId === userId ? { ...toOwn(p), listingId: p.listingId } : undefined
+    if (!p || p.ownerId !== userId) return undefined
+    const checkoutUrl = p.status === 'awaiting_payment' ? checkoutUrlOf(p.id) : null
+    return { ...toOwn(p), listingId: p.listingId, checkoutUrl }
   },
 
   ownOf(listingId: string): OwnPromotion | null {

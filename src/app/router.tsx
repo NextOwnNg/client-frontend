@@ -4,6 +4,7 @@ import { AppLayout } from '@/app/layouts/AppLayout'
 import type { AuthHandle } from '@/app/layouts/auth-handle'
 import { RootLayout } from '@/app/layouts/RootLayout'
 import { PageError, RootError } from '@/app/RouteError'
+import { useMockApi } from '@/lib/env'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { HomePage } from '@/pages/public/HomePage'
 
@@ -19,6 +20,17 @@ const devRoutes: RouteObject[] = import.meta.env.DEV
       },
     ]
   : []
+
+/** The pretend payment partner, for the mock API only: never routed (or bundled into reach) otherwise. */
+const mockCheckoutRoutes: RouteObject[] =
+  import.meta.env.DEV || useMockApi
+    ? [
+        {
+          path: 'mock-checkout/:id',
+          lazy: async () => ({ Component: (await import('@/pages/dev/MockCheckoutPage')).MockCheckoutPage }),
+        },
+      ]
+    : []
 
 /** Help and policy pages: public, each its own small chunk (PRD §6.1). */
 const helpPages: { path: string; load: () => Promise<{ Component: React.ComponentType }> }[] = [
@@ -68,6 +80,13 @@ export const routes: RouteObject[] = [
                 Component: RequireAuth,
                 children: [
                   { path: 'me', lazy: async () => ({ Component: (await import('@/pages/member/MePage')).MePage }) },
+                  {
+                    path: 'promotions/:id/return',
+                    lazy: async () => ({
+                      Component: (await import('@/pages/member/PromotionReturnPage')).PromotionReturnPage,
+                    }),
+                  },
+                  ...mockCheckoutRoutes,
                   {
                     path: 'me/listings',
                     lazy: async () => ({ Component: (await import('@/pages/member/MyListingsPage')).MyListingsPage }),
