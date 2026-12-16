@@ -56,6 +56,21 @@ describe.each([
     expect(within(link).queryByText('₦385,000')).not.toBeInTheDocument()
   })
 
+  it('marks a promoted listing, and only a promoted one', async () => {
+    const { unmount } = renderCard(<Card listing={{ ...listing, promoted: true }} />)
+    expect(within(await screen.findByRole('link')).getByText('Promoted')).toBeInTheDocument()
+    unmount()
+
+    renderCard(<Card listing={listing} />)
+    expect(within(await screen.findByRole('link')).queryByText('Promoted')).not.toBeInTheDocument()
+  })
+
+  it('never marks an unavailable listing as promoted', async () => {
+    renderCard(<Card listing={{ ...listing, promoted: true, status: 'RESERVED' }} />)
+
+    expect(within(await screen.findByRole('link')).queryByText('Promoted')).not.toBeInTheDocument()
+  })
+
   it('labels a swap-only listing instead of showing a price', async () => {
     renderCard(<Card listing={{ ...listing, askingKobo: null, acceptedModes: ['SWAP'] }} />)
 

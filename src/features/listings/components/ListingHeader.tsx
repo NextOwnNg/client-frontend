@@ -3,6 +3,7 @@ import { Deadline } from '@/components/domain/Deadline'
 import { Price } from '@/components/domain/Price'
 import { AreaLabel } from '@/components/domain/TrustModule'
 import { StatusBadge } from '@/components/ui/StatusBadge'
+import { PromotedBadge } from '@/features/promotion/components/PromotedBadge'
 import { copy } from '@/lib/copy/copy'
 import { isAvailable, listingStatus } from '@/lib/copy/status'
 import { cx } from '@/lib/cx'
@@ -22,6 +23,7 @@ export function ListingHeader({ listing, titleAs: Title = 'h1' }: { listing: Lis
             {status.label}
           </StatusBadge>
         )}
+        {available && listing.promoted && <PromotedBadge />}
         <AreaLabel name={listing.areaName} />
         <span className="text-compact text-muted">Listed {formatWAT(listing.publishedAt, { withTime: false })}</span>
       </div>
