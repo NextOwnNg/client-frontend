@@ -239,6 +239,11 @@ export const mockPromotions = {
     offset += ms
     sync()
   },
+  /** Whether the member has a promotion counting down now. */
+  hasRunning(userId: string): boolean {
+    sync()
+    return [...promotions.values()].some((p) => p.ownerId === userId && p.status === 'running')
+  },
   /** Uses up the member's most recently started running promotion. */
   endNewest(userId: string): boolean {
     sync()

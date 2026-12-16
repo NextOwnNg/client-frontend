@@ -9,6 +9,7 @@ import { mockMessages } from '@/mocks/db/messages'
 import { listingReview } from '@/mocks/db/listing-review'
 import { listingsDb, mockListings } from '@/mocks/db/listings'
 import { mockOffers } from '@/mocks/db/offers'
+import { mockPromotions } from '@/mocks/db/promotions'
 import { mockTransactions } from '@/mocks/db/transactions'
 import { mockTrust } from '@/mocks/db/trust'
 import { useDevSettings } from '@/mocks/dev-settings'
@@ -67,6 +68,14 @@ export function DevToolbar() {
   const pending = (l: OwnListing) => l.status === 'PENDING_REVIEW'
   const nothingPending = 'Nothing of yours is under review. Publish a listing first.'
   const decision = () => ({ reasonLabel: reason, message: sellerMessage.trim() || null })
+
+  // Promotions: the member's own, moved on as if time had passed
+  const promotionsAct = (message: string, change: () => boolean) => {
+    setNote(change() ? message : 'You have no promotion running.')
+    for (const key of ['own-listings', 'listings', 'notifications', 'promotions']) {
+      void queryClient.invalidateQueries({ queryKey: [key] })
+    }
+  }
 
   const offersAct = (message: string, change: () => boolean) => {
     setNote(change() ? message : 'No open offer fits. Open one where the other person can act.')
@@ -319,6 +328,33 @@ export function DevToolbar() {
               className={tool}
             >
               Approve after a second look
+            </button>
+          </div>
+        </div>
+      )}
+      {me && (
+        <div className="mt-4 border-t border-white/15 pt-3">
+          <p className="font-semibold">Promotions</p>
+          <div className="mt-2 flex gap-2">
+            <button
+              type="button"
+              onClick={() => promotionsAct('Your newest promotion has ended.', () => mockPromotions.endNewest(me.id))}
+              className={tool}
+            >
+              End my newest promotion
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                promotionsAct('A day has passed for every promotion.', () => {
+                  if (!mockPromotions.hasRunning(me.id)) return false
+                  mockPromotions.advance(86_400_000)
+                  return true
+                })
+              }
+              className={tool}
+            >
+              Move promotion clocks forward a day
             </button>
           </div>
         </div>
