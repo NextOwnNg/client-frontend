@@ -5,6 +5,7 @@ import { Seo } from '@/components/seo/Seo'
 import { Banner } from '@/components/ui/Banner'
 import { ButtonLink } from '@/components/ui/Button'
 import { ListingView, type ListingSection } from '@/features/listings/components/ListingView'
+import { promotionCopy } from '@/features/promotion/copy'
 import { reviewCopy } from '@/features/selling/copy'
 import { inputToDetail, type WizardStep } from '@/features/selling/listing-input'
 import { useNow } from '@/hooks/useNow'
@@ -29,10 +30,20 @@ type PreviewStepProps = {
   /** "Publish listing" for drafts, "Save changes" for published listings. */
   action: ReactNode
   problems: ReactNode
+  /** The "Get more views" choice, for a first publish only. */
+  promotion?: ReactNode
 }
 
-
-export function PreviewStep({ input, listing, seller, config, stepHref, action, problems }: PreviewStepProps) {
+export function PreviewStep({
+  input,
+  listing,
+  seller,
+  config,
+  stepHref,
+  action,
+  problems,
+  promotion,
+}: PreviewStepProps) {
   const now = useNow()
   const detail = inputToDetail(input, {
     id: listing?.id ?? 'preview',
@@ -71,6 +82,17 @@ export function PreviewStep({ input, listing, seller, config, stepHref, action, 
           )}
         />
       </div>
+      {promotion && (
+        <section
+          aria-labelledby="get-more-views"
+          className="flex flex-col gap-2 rounded-card border border-border bg-surface p-4"
+        >
+          <h2 id="get-more-views" className="text-h3 text-ink">
+            {promotionCopy.getMoreViews}
+          </h2>
+          {promotion}
+        </section>
+      )}
       <section
         aria-labelledby="before-publish"
         className="flex flex-col gap-2 rounded-card border border-border bg-surface p-4"
@@ -91,7 +113,7 @@ export function PreviewStep({ input, listing, seller, config, stepHref, action, 
 }
 
 /** After publishing (FE-LST-07): under review or live, each with what happens next. */
-export function PublishResult({ listing }: { listing: OwnListing }) {
+export function PublishResult({ listing, startFailed = false }: { listing: OwnListing; startFailed?: boolean }) {
   const live = listing.status === 'ACTIVE'
   const again = isResubmission(listing)
   return (
@@ -110,6 +132,7 @@ export function PublishResult({ listing }: { listing: OwnListing }) {
             ? reviewCopy.resubmittedBody
             : 'We check new listings against the community rules, usually within a few hours, and let you know when it’s live. You can still edit or close it.'}
       </p>
+      {startFailed && <Banner tone="warning" title={promotionCopy.startFailed} />}
       <div className="mt-2 flex w-full flex-col gap-2 tablet:w-auto tablet:flex-row">
         {live ? (
           <ButtonLink to={`/listings/${listing.slug}`} className="w-full tablet:w-auto">

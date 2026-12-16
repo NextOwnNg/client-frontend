@@ -14,6 +14,9 @@ import { EmptyState, ErrorState } from '@/components/ui/States'
 import { useMe } from '@/features/account/api'
 import { useMeProfile } from '@/features/account/use-me-profile'
 import { useRuntimeConfig } from '@/features/config/api'
+import { goToCheckout, useStartPromotion } from '@/features/promotion/api'
+import { GetMoreViews } from '@/features/promotion/components/GetMoreViews'
+import { promotionCopy } from '@/features/promotion/copy'
 import { useListingAction, useOwnListing } from '@/features/selling/api'
 import { ChangesNeededNotice } from '@/features/selling/components/ChangesNeededNotice'
 import { PreviewStep, PublishResult } from '@/features/selling/components/PreviewStep'
@@ -131,6 +134,10 @@ function Wizard({ id, listing, config, me, userId, onCreated }: WizardProps) {
   const [duplicate, setDuplicate] = useState<{ slug: string; id: string } | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   const [result, setResult] = useState<OwnListing | null>(null)
+  // The promotion choice is page state only: never autosaved with the draft
+  const [packageId, setPackageId] = useState<string | null>(null)
+  const [startFailed, setStartFailed] = useState(false)
+  const startPromotion = useStartPromotion()
 
   const draft = useListingDraft({
     id,
@@ -157,7 +164,7 @@ function Wizard({ id, listing, config, me, userId, onCreated }: WizardProps) {
     return () => subscription.unsubscribe()
   }, [watch, saveDraft])
 
-  if (result) return <PublishResult listing={result} />
+  if (result) return <PublishResult listing={result} startFailed={startFailed} />
 
   const stepHref = (target: WizardStep) => {
     const next = new URLSearchParams(params)
@@ -226,8 +233,22 @@ function Wizard({ id, listing, config, me, userId, onCreated }: WizardProps) {
       {
         onSuccess: (listing) => {
           draft.discardLocal()
-          window.scrollTo(0, 0)
-          setResult(listing)
+          const showResult = () => {
+            window.scrollTo(0, 0)
+            setResult(listing)
+          }
+          if (!chosenPackage) return showResult()
+          // Published first: payment never holds the listing back, and a failed start leaves it unpromoted
+          startPromotion.mutate(
+            { listingId: listing.id, packageId: chosenPackage.id },
+            {
+              onSuccess: ({ checkoutUrl }) => goToCheckout(checkoutUrl, navigate),
+              onError: () => {
+                setStartFailed(true)
+                showResult()
+              },
+            },
+          )
         },
         onError: (error) => {
           const fields = fieldErrorsOf(error)
@@ -248,8 +269,17 @@ function Wizard({ id, listing, config, me, userId, onCreated }: WizardProps) {
   }
 
   const sentBack = listing ? needsChanges(listing) : false
-  const submitLabel = published ? 'Save changes' : sentBack ? reviewCopy.resubmit : 'Publish listing'
-  const submitting = action.isPending || draft.state === 'saving'
+  // Offered on a first publish only: a resubmission keeps any promotion it already has
+  const offerPromotion = !published && !sentBack && config.promotionPackages.length > 0
+  const chosenPackage = offerPromotion ? config.promotionPackages.find((p) => p.id === packageId) : undefined
+  const submitLabel = published
+    ? 'Save changes'
+    : sentBack
+      ? reviewCopy.resubmit
+      : chosenPackage
+        ? promotionCopy.publishAndPay(chosenPackage.priceKobo)
+        : 'Publish listing'
+  const submitting = action.isPending || startPromotion.isPending || draft.state === 'saving'
   const submitButton = (
     <Button fullWidth isPending={submitting} isDisabled={!id && !published} onPress={() => void submit()}>
       {submitLabel}
@@ -331,6 +361,11 @@ function Wizard({ id, listing, config, me, userId, onCreated }: WizardProps) {
             config={config}
             stepHref={stepHref}
             action={submitButton}
+            promotion={
+              offerPromotion && (
+                <GetMoreViews packages={config.promotionPackages} value={packageId} onChange={setPackageId} />
+              )
+            }
             problems={
               <>
                 <ErrorSummary title="Finish these before publishing" items={summaryItems} />
