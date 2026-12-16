@@ -1,10 +1,13 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { routes } from '@/app/router'
 import { apiClient } from '@/lib/api/client'
 import { mockAuth, SAMPLE_MEMBER_ID } from '@/mocks/db/auth'
 import { CHANGES_SAMPLE_ID, listingsDb, mockListings } from '@/mocks/db/listings'
+import { mockPromotions } from '@/mocks/db/promotions'
+import { server } from '@/test/msw/server'
 import { renderWithProviders } from '@/test/utils'
 import type { MediaRef, OwnListing } from '@/types/api'
 
@@ -200,5 +203,77 @@ describe('My listings', () => {
 
       expect(banner()).not.toBeInTheDocument()
     })
+  })
+})
+
+describe('My listings: promotion', () => {
+  const DAY = 86_400_000
+  const iphoneRow = async () => (await rows()).find((r) => r.textContent?.includes('iPhone 12 Pro'))!
+
+  async function promoteL1() {
+    const { promotionId } = (
+      await apiClient.post<{ promotionId: string }>('/listings/l1/promotion', { packageId: 'p7' })
+    ).data
+    await apiClient.post(`/mock-checkout/${promotionId}/pay`)
+  }
+
+  it('shows how long a promotion has left', async () => {
+    await promoteL1()
+    await openTab('active')
+    const row = await iphoneRow()
+
+    expect(within(row).getByText('Promoted · 7 days left')).toBeInTheDocument()
+    expect(within(row).getByText('Promoted')).toBeInTheDocument()
+    expect(within(row).queryByRole('button', { name: /^Promote/ })).not.toBeInTheDocument()
+  })
+
+  it('shows a paused promotion with why', async () => {
+    await promoteL1()
+    listingsDb.setStatus('l1', 'RESERVED')
+    await openTab('reserved')
+    const row = await iphoneRow()
+
+    expect(within(row).getByText('Promotion paused · 7 days left')).toBeInTheDocument()
+    expect(within(row).getByText('It restarts when the listing is live.')).toBeInTheDocument()
+  })
+
+  it('promotes a live listing from its row', async () => {
+    await openTab('active')
+
+    await userEvent.click(within(await iphoneRow()).getByRole('button', { name: 'Promote' }))
+    const sheet = await screen.findByRole('dialog', { name: /^Promote iPhone 12 Pro/ })
+    expect(within(sheet).queryByRole('radio', { name: 'No thanks' })).not.toBeInTheDocument()
+    expect(within(sheet).getByRole('radio', { name: '3 days · ₦1,500' })).toBeChecked()
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Pay ₦1,500' }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sample payment page' })).toBeInTheDocument()
+    expect(screen.getByText('₦1,500')).toBeInTheDocument()
+  })
+
+  it('offers Promote again after a promotion ends and not while one is running', async () => {
+    await promoteL1()
+    mockPromotions.advance(8 * DAY)
+    await openTab('active')
+
+    expect(within(await iphoneRow()).getByRole('button', { name: 'Promote again' })).toBeInTheDocument()
+  })
+
+  it('says when payment can’t start', async () => {
+    server.use(
+      http.post('/api/listings/:id/promotion', () =>
+        HttpResponse.json(
+          { code: 'INVALID_STATE', message: 'This listing can’t be promoted right now' },
+          { status: 409 },
+        ),
+      ),
+    )
+    await openTab('active')
+
+    await userEvent.click(within(await iphoneRow()).getByRole('button', { name: 'Promote' }))
+    const sheet = await screen.findByRole('dialog', { name: /^Promote iPhone 12 Pro/ })
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Pay ₦1,500' }))
+
+    expect(await within(sheet).findByRole('alert')).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: /^Promote iPhone 12 Pro/ })).toBeInTheDocument()
   })
 })
