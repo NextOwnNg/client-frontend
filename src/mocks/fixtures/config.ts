@@ -64,6 +64,12 @@ export const runtimeConfig: RuntimeConfig = {
   categories,
   offerLifetimeHours: 72,
   quickSellOptionsHours: [24, 48, 72, 168],
+  // FICTIONAL prices for the PM to set: 3, 7 and 14 days
+  promotionPackages: [
+    { id: 'p3', days: 3, priceKobo: 150_000 },
+    { id: 'p7', days: 7, priceKobo: 300_000 },
+    { id: 'p14', days: 14, priceKobo: 500_000 },
+  ],
   reservationDays: 7,
   photoLimits: { min: 1, max: 8 },
   // MOCK contacts and channels: clearly fictional until operations confirms them (PRD D-06). The email uses the

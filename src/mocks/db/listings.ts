@@ -148,6 +148,7 @@ const toOwn = (record: MockListing): OwnListing => {
     publishedAt: detail.status === 'DRAFT' ? undefined : detail.publishedAt,
     urgencyEndsAt: detail.urgencyEndsAt,
     review: record.review ?? null,
+    promotion: null,
   }
 }
 

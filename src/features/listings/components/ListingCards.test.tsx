@@ -15,6 +15,7 @@ const listing: ListingSummary = {
   id: 'l1',
   slug: 'iphone-12-pro-128gb',
   title: 'iPhone 12 Pro · 128GB',
+  promoted: false,
   categoryId: 'phones',
   condition: 'GOOD',
   defectSummary: 'Small scratch on frame',
