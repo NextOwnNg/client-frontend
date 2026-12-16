@@ -9,6 +9,7 @@ import type {
   ListingStatus,
   ListingSummary,
   OwnListing,
+  OwnPromotion,
   PublicSeller,
 } from '@/types/api'
 
@@ -135,6 +136,16 @@ function load() {
 }
 load()
 
+/**
+ * Promotions live in their own mock module, which imports this one; it registers these lookups so listings
+ * can say whether they're promoted without importing it back.
+ */
+type PromotionLookups = { promoted: (id: string) => boolean; own: (id: string) => OwnPromotion | null }
+let lookups: PromotionLookups = { promoted: () => false, own: () => null }
+export function setPromotionLookups(next: PromotionLookups) {
+  lookups = next
+}
+
 const withReview = (record: MockListing, review: ListingReviewOutcome | null): MockListing => ({ ...record, review })
 
 const toOwn = (record: MockListing): OwnListing => {
@@ -148,7 +159,7 @@ const toOwn = (record: MockListing): OwnListing => {
     publishedAt: detail.status === 'DRAFT' ? undefined : detail.publishedAt,
     urgencyEndsAt: detail.urgencyEndsAt,
     review: record.review ?? null,
-    promotion: null,
+    promotion: lookups.own(detail.id),
   }
 }
 
@@ -268,7 +279,11 @@ export const toSummary = ({
   categoryFields: _categoryFields,
   seller: _seller,
   ...summary
-}: ListingDetail): ListingSummary => summary
+}: ListingDetail): ListingSummary => ({ ...summary, promoted: isPromoted(summary) })
+
+/** Only a live listing shows as promoted, whatever its promotion says. */
+export const isPromoted = (listing: Pick<ListingDetail, 'id' | 'status'>) =>
+  listing.status === 'ACTIVE' && lookups.promoted(listing.id)
 
 /** Controls for the dev toolbar and tests. */
 export const mockListings = {

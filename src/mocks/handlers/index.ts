@@ -2,7 +2,8 @@ import { http, HttpResponse, type RequestHandler } from 'msw'
 import { categories, runtimeConfig } from '@/mocks/fixtures/config'
 import { apiBaseUrl } from '@/lib/env'
 import { authDb } from '@/mocks/db/auth'
-import { listingsDb, toSummary } from '@/mocks/db/listings'
+import { isPromoted, listingsDb, toSummary } from '@/mocks/db/listings'
+import { promotionsDb } from '@/mocks/db/promotions'
 import { authHandlers } from '@/mocks/handlers/auth'
 import { communityHandlers } from '@/mocks/handlers/community'
 import { network } from '@/mocks/handlers/network'
@@ -10,6 +11,7 @@ import { offersHandlers } from '@/mocks/handlers/offers'
 import { transactionsHandlers } from '@/mocks/handlers/transactions'
 import { trustHandlers } from '@/mocks/handlers/trust'
 import { trustDb } from '@/mocks/db/trust'
+import { promotionsHandlers } from '@/mocks/handlers/promotions'
 import { sellingHandlers } from '@/mocks/handlers/selling'
 import type {
   ItemCondition,
@@ -24,6 +26,49 @@ const API = apiBaseUrl
 const PAGE_SIZE = 12
 
 /** Removed listings keep only what the page needs to say so (PRD FE-SEO-03: nothing indexable). */
+/** Explore's search and filters, newest first; the promoted page uses the same ones. */
+function filterListings(params: URLSearchParams): ListingDetail[] {
+  const q = params.get('q')?.trim().toLowerCase()
+  const categoryIds = list(params.get('category'))
+  const areaNames = list(params.get('area')).map((id) => runtimeConfig.areas.find((a) => a.id === id)?.name)
+  const modes = list(params.get('mode'))
+  const conditions = list(params.get('condition')) as ItemCondition[]
+  const urgent = params.get('urgent') === 'true'
+  const min = nairaParam(params.get('price_min'))
+  const max = nairaParam(params.get('price_max'))
+
+  return (
+    listingsDb
+      .details()
+      // Public results only show listings that can take offers (PRD DSC-02).
+      .filter((l) => l.status === 'ACTIVE')
+      .filter((l) => !q || l.title.toLowerCase().includes(q))
+      .filter((l) => categoryIds.length === 0 || categoryIds.includes(l.categoryId))
+      .filter((l) => areaNames.length === 0 || areaNames.includes(l.areaName))
+      // Modes widen each other: "For sale" or "Open to swap" or "Quick Sell"
+      .filter(
+        (l) =>
+          modes.length === 0 ||
+          modes.some((m) =>
+            m === 'QUICK_SELL' ? Boolean(l.urgencyEndsAt) : l.acceptedModes.includes(m as 'CASH' | 'SWAP'),
+          ),
+      )
+      .filter((l) => !urgent || Boolean(l.urgencyEndsAt))
+      .filter((l) => conditions.length === 0 || conditions.includes(l.condition))
+      .filter((l) => (min === null && max === null) || l.askingKobo !== null)
+      .filter((l) => min === null || l.askingKobo! >= min)
+      .filter((l) => max === null || l.askingKobo! <= max)
+      .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
+  )
+}
+
+function page(matches: ListingDetail[], params: URLSearchParams): Paginated<ListingSummary> {
+  const cursor = Number(params.get('cursor') ?? 0)
+  const items = matches.slice(cursor, cursor + PAGE_SIZE).map(toSummary)
+  const nextCursor = cursor + PAGE_SIZE < matches.length ? String(cursor + PAGE_SIZE) : null
+  return { items, nextCursor, total: matches.length }
+}
+
 function toPublicDetail(listing: ListingDetail): ListingDetail {
   if (listing.status !== 'REMOVED') return listing
   return {
@@ -57,6 +102,7 @@ export const handlers: RequestHandler[] = [
   ...transactionsHandlers,
   ...communityHandlers,
   ...trustHandlers,
+  ...promotionsHandlers,
 
   http.get(`${API}/config`, async () => (await network()) ?? HttpResponse.json(runtimeConfig)),
 
@@ -84,46 +130,25 @@ export const handlers: RequestHandler[] = [
     return HttpResponse.json(suggestions.slice(0, 6))
   }),
 
+  // Before `/listings/:slug`, which would otherwise take "promoted" as a slug
+  http.get(`${API}/listings/promoted`, async ({ request }) => {
+    const failure = await network()
+    if (failure) return failure
+
+    const params = new URL(request.url).searchParams
+    const order = promotionsDb.promotedIds()
+    const matches = filterListings(params)
+      .filter((l) => order.includes(l.id))
+      .sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))
+    return HttpResponse.json(page(matches, params))
+  }),
+
   http.get(`${API}/listings`, async ({ request }) => {
     const failure = await network()
     if (failure) return failure
 
     const params = new URL(request.url).searchParams
-    const q = params.get('q')?.trim().toLowerCase()
-    const categoryIds = list(params.get('category'))
-    const areaNames = list(params.get('area')).map((id) => runtimeConfig.areas.find((a) => a.id === id)?.name)
-    const modes = list(params.get('mode'))
-    const conditions = list(params.get('condition')) as ItemCondition[]
-    const urgent = params.get('urgent') === 'true'
-    const min = nairaParam(params.get('price_min'))
-    const max = nairaParam(params.get('price_max'))
-    const cursor = Number(params.get('cursor') ?? 0)
-
-    const matches = listingsDb
-      .details()
-      // Public results only show listings that can take offers (PRD DSC-02).
-      .filter((l) => l.status === 'ACTIVE')
-      .filter((l) => !q || l.title.toLowerCase().includes(q))
-      .filter((l) => categoryIds.length === 0 || categoryIds.includes(l.categoryId))
-      .filter((l) => areaNames.length === 0 || areaNames.includes(l.areaName))
-      // Modes widen each other: "For sale" or "Open to swap" or "Quick Sell"
-      .filter(
-        (l) =>
-          modes.length === 0 ||
-          modes.some((m) =>
-            m === 'QUICK_SELL' ? Boolean(l.urgencyEndsAt) : l.acceptedModes.includes(m as 'CASH' | 'SWAP'),
-          ),
-      )
-      .filter((l) => !urgent || Boolean(l.urgencyEndsAt))
-      .filter((l) => conditions.length === 0 || conditions.includes(l.condition))
-      .filter((l) => (min === null && max === null) || l.askingKobo !== null)
-      .filter((l) => min === null || l.askingKobo! >= min)
-      .filter((l) => max === null || l.askingKobo! <= max)
-      .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
-
-    const page = matches.slice(cursor, cursor + PAGE_SIZE).map(toSummary)
-    const nextCursor = cursor + PAGE_SIZE < matches.length ? String(cursor + PAGE_SIZE) : null
-    return HttpResponse.json<Paginated<ListingSummary>>({ items: page, nextCursor, total: matches.length })
+    return HttpResponse.json(page(filterListings(params), params))
   }),
 
   http.get(`${API}/listings/:slug`, async ({ params }) => {
@@ -140,6 +165,7 @@ export const handlers: RequestHandler[] = [
     const { avatarUrl } = authDb.seller(listing.seller.id)
     return HttpResponse.json<ListingDetail>({
       ...listing,
+      promoted: isPromoted(listing),
       seller: { ...listing.seller, ...(avatarUrl && { avatarUrl }) },
       // Only the viewer's own block is told; whether the seller blocked them stays private (ruling R7-4)
       ...(viewer && { viewer: { blockedSeller: trustDb.isBlocked(viewer.id, listing.seller.id) } }),
