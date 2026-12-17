@@ -4,9 +4,11 @@ import {
   CalendarClock,
   CircleCheck,
   CircleSlash,
+  Clock,
   Flag,
   Handshake,
   Inbox,
+  Megaphone,
   MessageCircle,
   PencilLine,
   Reply,
@@ -38,6 +40,8 @@ const icons: Record<NotificationKind, LucideIcon> = {
   LISTING_APPROVED: CircleCheck,
   LISTING_CHANGES_NEEDED: PencilLine,
   LISTING_RESTORED: CircleCheck,
+  PROMOTION_STARTED: Megaphone,
+  PROMOTION_ENDED: Clock,
 }
 
 /**

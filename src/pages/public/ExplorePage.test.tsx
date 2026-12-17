@@ -252,3 +252,49 @@ describe('Explore filter sheet', () => {
     expect(within(sheet).getByText('Swap-only listings have no asking price.')).toBeInTheDocument()
   })
 })
+
+describe('Explore: promoted listings', () => {
+  const promotedRow = () => screen.queryByRole('region', { name: 'Promoted' })
+  const promotedTitles = (row: HTMLElement) =>
+    within(row)
+      .getAllByRole('heading', { level: 3 })
+      .map((h) => h.textContent)
+
+  it('shows promoted listings that match the search above the results', async () => {
+    renderExplore()
+    const row = await screen.findByRole('region', { name: 'Promoted' })
+
+    expect(promotedTitles(row)).toHaveLength(3)
+    expect(within(row).getAllByText('Promoted').length).toBeGreaterThan(0)
+    expect(within(row).getByRole('link', { name: 'See all promoted listings' })).toHaveAttribute('href', '/promoted')
+    // Above the results
+    await screen.findByRole('list', { name: 'Results' })
+    expect(row.compareDocumentPosition(results()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('narrows the row with the search, and See all keeps it', async () => {
+    renderExplore('/explore?category=gaming')
+    const row = await screen.findByRole('region', { name: 'Promoted' })
+
+    expect(promotedTitles(row)).toHaveLength(1)
+    expect(within(row).getByRole('link', { name: 'See all promoted listings' })).toHaveAttribute(
+      'href',
+      '/promoted?category=gaming',
+    )
+  })
+
+  it('hides the row when nothing matches', async () => {
+    renderExplore('/explore?q=zzzz')
+
+    await screen.findByRole('heading', { name: 'No items match your search' })
+    expect(promotedRow()).not.toBeInTheDocument()
+  })
+
+  it('hides the row when it fails to load', async () => {
+    server.use(http.get(`${API}/listings/promoted`, () => HttpResponse.json({}, { status: 500 })))
+    renderExplore()
+
+    await screen.findByText('14 items · newest first')
+    expect(promotedRow()).not.toBeInTheDocument()
+  })
+})

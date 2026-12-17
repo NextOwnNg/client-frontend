@@ -4,6 +4,8 @@ import { http, HttpResponse } from 'msw'
 import { afterEach, describe, expect, it } from 'vitest'
 import { routes } from '@/app/router'
 import { mockAuth, SAMPLE_MEMBER_ID } from '@/mocks/db/auth'
+import { listingsDb } from '@/mocks/db/listings'
+import { promotionsDb } from '@/mocks/db/promotions'
 import { listings } from '@/mocks/fixtures/listings'
 import { useSessionStore } from '@/stores/session'
 import { server } from '@/test/msw/server'
@@ -17,6 +19,21 @@ const offerButton = () => screen.findByRole('button', { name: 'Make an offer' })
 afterEach(() => useSessionStore.getState().clearSession())
 
 describe('Listing detail', () => {
+  it('marks a promoted listing in its header', async () => {
+    const promotedId = promotionsDb.promotedIds()[0]!
+    renderDetail(listingsDb.byIdOrSlug(promotedId)!.detail.slug)
+
+    const title = await screen.findByRole('heading', { level: 1 })
+    expect(within(title.closest('header')!).getByText('Promoted')).toBeInTheDocument()
+  })
+
+  it('doesn’t mark an ordinary listing', async () => {
+    renderDetail('iphone-12-pro-128gb')
+
+    const title = await screen.findByRole('heading', { level: 1 })
+    expect(within(title.closest('header')!).queryByText('Promoted')).not.toBeInTheDocument()
+  })
+
   it('shows the evidence in order, with defects before the offer button', async () => {
     renderDetail('iphone-12-pro-128gb')
 

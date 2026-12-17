@@ -6,6 +6,7 @@ import { mockFeed } from '@/mocks/db/feed'
 import { mockMessages } from '@/mocks/db/messages'
 import { mockNotifications } from '@/mocks/db/notifications'
 import { mockSaved } from '@/mocks/db/saved'
+import { mockPromotions } from '@/mocks/db/promotions'
 import { mockTrust } from '@/mocks/db/trust'
 import { mockListings } from '@/mocks/db/listings'
 import { mockOffers } from '@/mocks/db/offers'
@@ -54,6 +55,8 @@ afterEach(() => {
   mockNotifications.reset()
   mockSaved.reset()
   mockTrust.reset()
+  // After listings, so the seeded promotions find their listings
+  mockPromotions.reset()
   mediaDb.reset()
   // Client stores outlive a render; every test starts signed out with no drafts
   useSessionStore.setState({ status: 'unknown', userId: null, onboarded: false, restricted: false, expired: false })

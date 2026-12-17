@@ -1008,6 +1008,7 @@ export const listings: ListingDetail[] = [...seeds, ...volume].map((s, i) => {
     publishedAt: ago(s.publishedHoursAgo),
     cover,
     sample: true,
+    promoted: false,
     images: [
       cover,
       {

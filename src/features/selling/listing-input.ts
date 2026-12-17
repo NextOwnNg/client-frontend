@@ -173,6 +173,7 @@ export function inputToDetail(input: ListingInput, meta: DetailMeta): ListingDet
     areaName: meta.config.areas.find((a) => a.id === input.areaId)?.name ?? meta.config.cityName,
     status: meta.status,
     urgencyEndsAt: meta.urgencyEndsAt,
+    promoted: false,
     publishedAt: meta.publishedAt,
     cover: images[0] ?? placeholderCover,
     sample: meta.sample,

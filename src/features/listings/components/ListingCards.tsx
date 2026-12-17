@@ -6,6 +6,7 @@ import { AreaLabel } from '@/components/domain/TrustModule'
 import { ImageWithFade } from '@/components/ui/ImageWithFade'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { usePrefetchListing } from '@/features/listings/api'
+import { PromotedBadge } from '@/features/promotion/components/PromotedBadge'
 import { conditionLabel, isAvailable, listingStatus } from '@/lib/copy/status'
 import { cx } from '@/lib/cx'
 import { coverTransitionName } from '@/lib/view-transition'
@@ -60,6 +61,8 @@ function CardLink({
 export function ListingRow({ listing, priority }: { listing: ListingSummary; priority?: boolean }) {
   const available = isAvailable(listing.status)
   const status = listingStatus(listing.status)
+  // Paid placement is only ever claimed for something buyers can still make offers on
+  const promoted = listing.promoted && available
 
   return (
     <CardLink
@@ -77,9 +80,12 @@ export function ListingRow({ listing, priority }: { listing: ListingSummary; pri
       />
       <div className="relative flex min-w-0 flex-1 flex-col py-3 pr-3 pl-4">
         <span aria-hidden className="absolute top-3 bottom-3 left-0 w-0.5 rounded-full bg-action" />
-        <h3 className={cx('truncate text-body font-semibold', available ? 'text-ink' : 'text-muted')}>
-          {listing.title}
-        </h3>
+        <div className="flex min-w-0 items-center gap-2">
+          <h3 className={cx('min-w-0 truncate text-body font-semibold', available ? 'text-ink' : 'text-muted')}>
+            {listing.title}
+          </h3>
+          {promoted && <PromotedBadge className="shrink-0" />}
+        </div>
         <p className="truncate text-compact leading-6 text-muted">
           {conditionLabel(listing.condition)}
           {listing.defectSummary && ` · ${listing.defectSummary}`}
@@ -109,6 +115,8 @@ export function ListingRow({ listing, priority }: { listing: ListingSummary; pri
 export function ListingTile({ listing, priority }: { listing: ListingSummary; priority?: boolean }) {
   const available = isAvailable(listing.status)
   const status = listingStatus(listing.status)
+  // Paid placement is only ever claimed for something buyers can still make offers on
+  const promoted = listing.promoted && available
 
   return (
     <CardLink
@@ -132,6 +140,7 @@ export function ListingTile({ listing, priority }: { listing: ListingSummary; pr
         {available && listing.urgencyEndsAt && (
           <Deadline endsAt={listing.urgencyEndsAt} variant="compact" className="absolute top-2 left-2" />
         )}
+        {promoted && <PromotedBadge className="absolute top-2 right-2 shadow-card" />}
       </span>
       <div className="relative flex flex-col py-3 pr-3 pl-4">
         <span aria-hidden className="absolute top-3 bottom-3 left-0 w-0.5 rounded-full bg-action" />

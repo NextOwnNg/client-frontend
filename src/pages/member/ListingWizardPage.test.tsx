@@ -353,6 +353,82 @@ describe('Listing wizard: preview and publish', () => {
   })
 })
 
+describe('Listing wizard: promotion on the preview step', () => {
+  async function completeDraft() {
+    const photo = await uploadedPhoto()
+    return seedDraft({
+      title: 'Galaxy S21 · 128GB',
+      categoryId: 'phones',
+      categoryFields: { storage: '128GB', battery: '88' },
+      photos: [photo],
+      condition: 'GOOD',
+      noDefects: true,
+      repairs: 'None',
+      accessories: 'Box and cable',
+      ownershipConfirmed: true,
+      modes: ['CASH'],
+      askingKobo: 25_000_000,
+      areaId: 'central',
+    })
+  }
+  const choices = () => screen.getByRole('radiogroup', { name: 'Get more views' })
+
+  it('offers promotion on the preview step, off by default', async () => {
+    const draft = await completeDraft()
+    await openWizard(`/listings/${draft.id}/edit?step=preview`)
+
+    expect(within(choices()).getByRole('radio', { name: 'No thanks' })).toBeChecked()
+    expect(within(choices()).getByRole('radio', { name: '7 days · ₦3,000' })).not.toBeChecked()
+    expect(screen.getByText(/marked Promoted/)).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Publish listing' }).length).toBeGreaterThan(0)
+  })
+
+  it('publishes, then goes to checkout for the chosen package', async () => {
+    const draft = await completeDraft()
+    await openWizard(`/listings/${draft.id}/edit?step=preview`)
+
+    await userEvent.click(within(choices()).getByRole('radio', { name: '7 days · ₦3,000' }))
+    await userEvent.click(screen.getAllByRole('button', { name: 'Publish and pay ₦3,000' })[0]!)
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sample payment page' })).toBeInTheDocument()
+    expect(screen.getByText('₦3,000')).toBeInTheDocument()
+    const { status } = (await apiClient.get<OwnListing>(`/me/listings/${draft.id}`)).data
+    expect(['ACTIVE', 'PENDING_REVIEW']).toContain(status)
+  })
+
+  it('still publishes when payment can’t start', async () => {
+    server.use(http.post('/api/listings/:id/promotion', () => HttpResponse.json({}, { status: 500 })))
+    const draft = await completeDraft()
+    await openWizard(`/listings/${draft.id}/edit?step=preview`)
+
+    await userEvent.click(within(choices()).getByRole('radio', { name: '7 days · ₦3,000' }))
+    await userEvent.click(screen.getAllByRole('button', { name: 'Publish and pay ₦3,000' })[0]!)
+
+    expect(await screen.findByRole('heading', { name: 'Your listing is being reviewed' })).toBeInTheDocument()
+    expect(screen.getByText('We couldn’t start payment. You can promote it from My listings.')).toBeInTheDocument()
+  })
+
+  it('doesn’t offer promotion when editing a published listing or resubmitting', async () => {
+    const { unmount } = await openWizard('/listings/l1/edit?step=preview')
+    expect(screen.queryByRole('radiogroup', { name: 'Get more views' })).not.toBeInTheDocument()
+    unmount()
+
+    await openWizard(`/listings/${CHANGES_SAMPLE_ID}/edit?step=preview`)
+    await screen.findAllByRole('button', { name: 'Resubmit for review' })
+    expect(screen.queryByRole('radiogroup', { name: 'Get more views' })).not.toBeInTheDocument()
+  })
+
+  it('hides the choice when there are no packages', async () => {
+    const { runtimeConfig } = await import('@/mocks/fixtures/config')
+    server.use(http.get('/api/config', () => HttpResponse.json({ ...runtimeConfig, promotionPackages: [] })))
+    const draft = await completeDraft()
+    await openWizard(`/listings/${draft.id}/edit?step=preview`)
+
+    expect(screen.getAllByRole('button', { name: 'Publish listing' }).length).toBeGreaterThan(0)
+    expect(screen.queryByRole('radiogroup', { name: 'Get more views' })).not.toBeInTheDocument()
+  })
+})
+
 describe('Listing wizard: a listing sent back for changes', () => {
   const message =
     'The photos are too dark to see the condition of the buttons. Please add two clear photos taken in daylight.'

@@ -7,7 +7,7 @@ The mock follows the PRD contract (§7, §9). Switching to the real API should o
 **Sources of truth:**
 - Types: `src/types/api.ts`. Every request and response below uses these names.
 - Behaviour: `src/mocks/handlers/*.ts` and `src/mocks/db/*.ts`.
-- Executable examples: `src/mocks/mock-*.test.ts`, about 130 tests.
+- Executable examples: `src/mocks/mock-*.test.ts`, about 150 tests.
 
 ## Conventions
 
@@ -177,6 +177,78 @@ Approved alerts link to My listings rather than the public listing page, because
 
 **Offers when an approval is overturned.** Pending offers on the listing close as **`CLOSED_UNAVAILABLE`** with `closedReason: "The owner is making changes to this listing."` This replaces the admin design's `EXPIRED` (its §6.3): this app shows `EXPIRED` as "No one decided in time", which would be untrue here, while `CLOSED_UNAVAILABLE` already shows as "No longer available" with the server's reason.
 
+### Promoted listings
+
+Sellers can pay to promote a live listing. Promotion buys placement only: a **Promoted** label, a sponsored card in the Feed (labelled **Sponsored**), a row at the top of Explore and the `/promoted` page. It never changes the price, terms or review of a listing.
+
+**Packages** come from config. An empty list switches promotion off, and the client then hides every way to buy it.
+
+```ts
+type PromotionPackage = { id: string; days: number; priceKobo: number }
+// RuntimeConfig gains: promotionPackages: PromotionPackage[]
+```
+
+The mock's values are placeholders for the PM to set: `p3` 3 days ₦1,500, `p7` 7 days ₦3,000, `p14` 14 days ₦5,000.
+
+**Public reads.** `ListingSummary` (and so `ListingDetail` and a feed post's listing) gains `promoted: boolean`. It is true only while a promotion is running **and** the listing is `ACTIVE`. Public reads carry nothing else about promotion: no price, package or time left.
+
+**The owner's promotion.** `OwnListing` gains `promotion: OwnPromotion | null`, the latest one:
+
+```ts
+type PromotionStatus =
+  | 'awaiting_payment' // checkout started, not paid
+  | 'waiting'          // paid; the listing isn't live (under review, sent back, reserved)
+  | 'running'          // paid and live: counting down
+  | 'ended'            // all days used, or the listing was closed, completed or removed
+
+type OwnPromotion = {
+  id: string
+  status: PromotionStatus
+  days: number              // the package bought
+  priceKobo: number
+  remainingSeconds: number  // paid time not yet used; counts down only while running
+  endsAt: string | null     // set only while running
+}
+
+// GET /promotions/:id
+type PromotionReceipt = OwnPromotion & {
+  listingId: string
+  checkoutUrl: string | null // the provider's checkout while payment is open; null once paid or ended
+}
+```
+
+| Method and path | Request | Response |
+| :--- | :--- | :--- |
+| `POST /listings/:id/promotion` (member, owner) | `{ packageId }` | 201 `{ promotionId, checkoutUrl }`. Allowed for the owner's `ACTIVE` or `PENDING_REVIEW` listing with no promotion `awaiting_payment`, `waiting` or `running`. 409 `INVALID_STATE` otherwise (drafts included), 422 with `field_errors.packageId` for an unknown package, 403 `ACCOUNT_RESTRICTED`, 403 `FORBIDDEN` for someone else's listing, 404 for a missing one. |
+| `GET /promotions/:id` (member) | none | `PromotionReceipt`. Someone else's promotion returns 404, like any private record. |
+| `GET /listings/promoted` | Explore's query: `q`, `category`, `area`, `mode`, `condition`, `price_min`, `price_max`, `cursor` | `Paginated<ListingSummary>`: listings with a running promotion only, most recently started first. |
+
+**The checkout round trip.** The client never handles card details.
+1. The wizard publishes the listing first, then calls `POST /listings/:id/promotion`. My listings calls it from the Promote sheet. Publishing never waits on payment: if this call fails, the listing stays published and the seller is told to promote it from My listings.
+2. The client sends the seller to `checkoutUrl`. An absolute URL is a full page load; a same-site path goes through the router.
+3. The provider returns the seller to **`/promotions/:promotionId/return`**. The page reads `GET /promotions/:id` every 2 seconds for up to 30 seconds while it is `awaiting_payment`, because the provider's webhook may land after the seller does. Then it shows one of: "Your listing is promoted" (`running`), "Payment received" (`waiting`), or "Payment not finished" (still `awaiting_payment`).
+4. "Payment not finished" offers **Try again**, which reopens the same `checkoutUrl`. A second promotion can't be started while one is awaiting payment, so the backend must keep `checkoutUrl` usable (or reissue it) until the checkout lapses.
+5. An unpaid checkout lapses after **1 hour**. It then disappears from `OwnListing.promotion`, and the listing is unaffected.
+
+In the mock, `checkoutUrl` is `/mock-checkout/:id`, a "Sample payment page" that exists only with the mock API on. Its **Pay** calls `POST /mock-checkout/:id/pay`, which stands in for the provider's webhook. Neither the page nor the endpoint is part of the real contract.
+
+**Clock rules.** Paid time counts down only while the listing is `ACTIVE`:
+- Any other open state (under review, sent back for changes, reserved) moves the promotion to `waiting` and freezes `remainingSeconds`. Going live again resumes it with the time left.
+- A promotion paid while its listing is under review starts when the listing is approved.
+- `CLOSED`, `COMPLETED` or `REMOVED` ends it, and any unused days are lost (open question 20).
+- Once a promotion has ended, the listing can be promoted again.
+
+**Notification kinds.**
+
+| Kind | When | Title | Body | Link |
+| :-- | :-- | :-- | :-- | :-- |
+| `PROMOTION_STARTED` | Paid and live: at once, or once approved | "{title} is now promoted" | "It shows as Promoted for {n} days." | `/me/listings?tab=active` |
+| `PROMOTION_ENDED` | All paid days used | "Your promotion has ended" | "{title} is back to an ordinary listing. You can promote it again." | `/me/listings?tab=active` |
+
+The mock sends nothing when a promotion ends because the listing was closed or sold. Open question 20 covers that case too.
+
+**Placement.** The Feed reads the first page of `GET /listings/promoted` and puts one sponsored card after every fifth post, each listing once, never two in a row. Explore shows up to 10 matching promoted listings above its results and links to `/promoted` with the same query. If that endpoint fails, both simply leave promoted listings out.
+
 ## Open contract questions
 
 1. **Publishing:** is publishing its own call (`POST /listings/:id/publish`, as mocked), or is it `PATCH` with `status`? Which moderation rules send a listing to `PENDING_REVIEW` instead of `ACTIVE`? A draft sent back for changes should always go back to `PENDING_REVIEW` when resubmitted.
@@ -198,6 +270,12 @@ Approved alerts link to My listings rather than the public listing page, because
 15. **Listing review: buyers on a takedown.** When an approval is overturned and offers close, are the buyers notified with a reason, or is the offer screen ("No longer available", with the reason) enough? Please also confirm `CLOSED_UNAVAILABLE` over `EXPIRED` for these offers.
 16. **Listing review: email.** In-app only, or also email for "changes needed"? Sign-in moved to email, so the backend can send it.
 17. **Listing review: what counts as "edited".** A rejection can only be overturned while the seller hasn't edited the draft. The wizard autosaves every change, so opening the draft and typing one character would block an overturn. Suggest that only a resubmission, or a change to a listing field the moderator judged, counts.
+18. **Promotion: charging.** The PRD says ordinary listings are free. Does the PM confirm charging for promotion in the pilot, and the packages and prices? The mock's three are placeholders.
+19. **Promotion: payment provider.** Which provider? What do `checkoutUrl`, the return URL and the webhook look like? The client only needs `checkoutUrl`, the return to `/promotions/:id/return`, and `GET /promotions/:id` to change once payment is confirmed. Can a checkout link be reopened until it lapses, so that "Try again" works?
+20. **Promotion: closed or sold while promoted.** Unused days are lost today, and no notification is sent. Refund, credit, or nothing? And should the seller be told?
+21. **Promotion: advertising rules.** Does the "Promoted" and "Sponsored" labelling meet ARCON guidance? Are there categories that can't be promoted?
+22. **Promotion: receipts and VAT.** Is the provider's receipt enough, or does NextOwn issue its own?
+23. **Promotion: fairness.** How do promoted listings rotate when there are many? The mock shows the most recently started first, and the Feed and Explore take only the first page.
 
 ## Accessibility checklist for VoiceOver and TalkBack
 
@@ -212,3 +290,4 @@ These still need someone to run them on real devices. The automated parts alread
 - **Report, Block and Appeal:** the reason radio cards read their title and description, the block confirmation states its effect, and the case reference is announced on success.
 - **Status badges:** every status is read as text, never as colour alone.
 - **Listing review:** a "Changes needed" row reads its reason and the moderator's message (introduced as "Message from NextOwn"); the My listings banner is announced politely, and its link names where it goes.
+- **Promoted listings:** sponsored cards read "Sponsored: {title}", and "Why am I seeing this?" reads its state (expanded or collapsed). The Promoted label is read as text on every card. The checkout return page announces "Checking your payment…", then the outcome.

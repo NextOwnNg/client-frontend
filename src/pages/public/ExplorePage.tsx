@@ -12,6 +12,7 @@ import { Results } from '@/features/listings/components/Results'
 import { SearchBox } from '@/features/listings/components/SearchBox'
 import { canonicalSearch, defaultFilters } from '@/features/listings/filters'
 import { useUrlFilters } from '@/features/listings/use-url-filters'
+import { PromotedRow } from '@/features/promotion/components/PromotedRow'
 import { breakpoints, useMediaQuery } from '@/hooks/useMediaQuery'
 import { siteOrigin } from '@/lib/seo/origin'
 
@@ -76,6 +77,7 @@ export function ExplorePage() {
           )}
 
           <ActiveChips filters={filters} config={config} onChange={setFilters} />
+          <PromotedRow filters={filters} />
           <Results filters={filters} onClearFilters={clear} />
         </div>
       </div>

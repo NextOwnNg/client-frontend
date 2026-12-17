@@ -51,6 +51,8 @@ export type ListingSummary = {
   cover: ListingImage
   /** True for fictional mock data. */
   sample?: boolean
+  /** A paid promotion is running on it (it's live and labelled Promoted). */
+  promoted: boolean
 }
 
 /** Full public listing (PRD FE-LDT-01). Removed listings come back stripped: no photos, text or seller. */
@@ -161,6 +163,36 @@ export type OwnListing = ListingInput & {
   urgencyEndsAt?: string
   /** Null when the listing never went through review. Only the owner gets this. */
   review: ListingReviewOutcome | null
+  /** The latest paid promotion, or null. Only the owner gets this. */
+  promotion: OwnPromotion | null
+}
+
+/** A way to promote a listing, priced by the server (kobo). */
+export type PromotionPackage = { id: string; days: number; priceKobo: number }
+
+/**
+ * `awaiting_payment`: checkout started, not paid. `waiting`: paid, but the listing isn't live, so the clock is
+ * paused. `running`: paid and live, counting down. `ended`: all days used, or the listing closed or sold.
+ */
+export type PromotionStatus = 'awaiting_payment' | 'waiting' | 'running' | 'ended'
+
+export type OwnPromotion = {
+  id: string
+  status: PromotionStatus
+  /** The package bought. */
+  days: number
+  priceKobo: number
+  /** Paid time not yet used; counts down only while running. */
+  remainingSeconds: number
+  /** Set only while running. */
+  endsAt: string | null
+}
+
+/** `GET /promotions/:id`, owner only: read on return from checkout. */
+export type PromotionReceipt = OwnPromotion & {
+  listingId: string
+  /** The provider's checkout, while payment is still open; null once paid or ended. */
+  checkoutUrl: string | null
 }
 
 export type ListingSuggestion =
@@ -176,6 +208,8 @@ export type RuntimeConfig = {
   quickSellOptionsHours: number[]
   reservationDays: number
   photoLimits: { min: number; max: number }
+  /** Ways to promote a listing; empty when promotion is switched off. */
+  promotionPackages: PromotionPackage[]
   /** How to reach support (PRD §3.2: from config, never hard-coded). Each part is optional; unset ones aren't shown. */
   support?: SupportContacts
   /** Official social channels, in the order to show them. */
@@ -440,6 +474,8 @@ export type NotificationKind =
   | 'LISTING_APPROVED'
   | 'LISTING_CHANGES_NEEDED'
   | 'LISTING_RESTORED'
+  | 'PROMOTION_STARTED'
+  | 'PROMOTION_ENDED'
 
 /** An in-app alert (FE-NTF-01). The text says what happened then; `link` opens where things stand now. */
 export type AppNotification = {

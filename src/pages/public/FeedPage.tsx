@@ -10,6 +10,9 @@ import { CategoryRail } from '@/features/feed/components/CategoryRail'
 import { ExploreLink } from '@/features/feed/components/ExploreLink'
 import { PostCard } from '@/features/feed/components/PostCard'
 import { PostSkeleton } from '@/features/feed/components/PostSkeleton'
+import { usePromotedListings } from '@/features/promotion/api'
+import { SponsoredCard } from '@/features/promotion/components/SponsoredCard'
+import { interleave } from '@/features/promotion/interleave'
 import { useAutoLoad } from '@/hooks/useAutoLoad'
 import { siteOrigin } from '@/lib/seo/origin'
 import { useServerNow } from '@/lib/time/server-clock'
@@ -36,6 +39,8 @@ export function FeedPage() {
   const now = useServerNow()
   const { data, isPending, isError, refetch, hasNextPage, fetchNextPage, isFetchingNextPage, isFetchNextPageError } =
     useFeed()
+  // Sponsored listings are extra: while they load or if they fail, the feed is just posts
+  const promoted = usePromotedListings()
   const [guest, setGuest] = useState<GuestIntent | null>(null)
   const [sharing, setSharing] = useState(false)
 
@@ -77,24 +82,30 @@ export function FeedPage() {
       <>
         <h2 className="sr-only">Posts</h2>
         <ul aria-label="Posts" className="flex flex-col gap-4">
-          {data.map((post, i) => (
-            <li key={post.id}>
-              <PostCard
-                post={post}
-                now={now}
-                viewerId={userId}
-                priority={i === 0}
-                onComments={openComments}
-                onGuestSave={() =>
-                  setGuest({
-                    title: 'Sign in to save posts',
-                    body: 'Sign in to keep posts and items you like. We’ll bring you back to the feed.',
-                    next: '/feed',
-                  })
-                }
-              />
-            </li>
-          ))}
+          {interleave(data, promoted.data ?? []).map((slot, i) =>
+            slot.kind === 'sponsored' ? (
+              <li key={`sponsored-${slot.item.id}`}>
+                <SponsoredCard listing={slot.item} />
+              </li>
+            ) : (
+              <li key={slot.item.id}>
+                <PostCard
+                  post={slot.item}
+                  now={now}
+                  viewerId={userId}
+                  priority={i === 0}
+                  onComments={openComments}
+                  onGuestSave={() =>
+                    setGuest({
+                      title: 'Sign in to save posts',
+                      body: 'Sign in to keep posts and items you like. We’ll bring you back to the feed.',
+                      next: '/feed',
+                    })
+                  }
+                />
+              </li>
+            ),
+          )}
         </ul>
         <div ref={loadMore} className="flex flex-col items-center gap-3 py-6 text-center">
           {isFetchingNextPage ? (
