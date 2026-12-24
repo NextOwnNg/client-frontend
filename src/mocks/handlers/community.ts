@@ -2,7 +2,6 @@ import { http, HttpResponse, type RequestHandler } from 'msw'
 import { CAPTION_MAX, COMMENT_MAX } from '@/features/feed/feed-limits'
 import { MESSAGE_MAX } from '@/features/messages/message-limits'
 import { apiBaseUrl } from '@/lib/env'
-import { authDb } from '@/mocks/db/auth'
 import { feedDb } from '@/mocks/db/feed'
 import { listingsDb, toSummary } from '@/mocks/db/listings'
 import { messagesDb } from '@/mocks/db/messages'
@@ -13,6 +12,7 @@ import { transactionsDb } from '@/mocks/db/transactions'
 import { trustDb } from '@/mocks/db/trust'
 import { network } from '@/mocks/handlers/network'
 import type { FeedComment, FeedPost, ListingSummary, NotificationCounts, Paginated, SavedKind } from '@/types/api'
+import { mockViewer } from '@/mocks/viewer'
 
 const API = apiBaseUrl
 const FEED_PAGE = 5
@@ -26,7 +26,7 @@ const invalid = (field_errors: Record<string, string>) =>
 async function readMe() {
   const failure = await network()
   if (failure) return { response: failure }
-  const me = authDb.current()
+  const me = mockViewer()
   return me ? { me } : { response: json(401, 'AUTH_REQUIRED', 'Sign in to continue') }
 }
 
@@ -55,7 +55,7 @@ const feedHandlers: RequestHandler[] = [
     const failure = await network()
     if (failure) return failure
     const cursor = Number(new URL(request.url).searchParams.get('cursor') ?? 0)
-    const hidden = trustDb.hiddenFor(authDb.current()?.id)
+    const hidden = trustDb.hiddenFor(mockViewer()?.id)
     return HttpResponse.json<Paginated<FeedPost>>(feedDb.page(Number.isFinite(cursor) ? cursor : 0, FEED_PAGE, hidden))
   }),
 
@@ -91,7 +91,7 @@ const feedHandlers: RequestHandler[] = [
     const failure = await network()
     if (failure) return failure
     if (!feedDb.get(String(params.id))) return notFound('Post not found')
-    const hidden = trustDb.hiddenFor(authDb.current()?.id)
+    const hidden = trustDb.hiddenFor(mockViewer()?.id)
     const visible = feedDb.comments(String(params.id)).filter((c) => !hidden.has(c.author.id))
     // A hidden comment takes its replies with it, so no thread hangs off a missing comment
     const ids = new Set(visible.map((c) => c.id))

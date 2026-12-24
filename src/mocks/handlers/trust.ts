@@ -1,5 +1,7 @@
-import { http, HttpResponse, type RequestHandler } from 'msw'
+import { http, HttpResponse, passthrough, type RequestHandler } from 'msw'
 import { apiBaseUrl } from '@/lib/env'
+import { isAreaLive } from '@/lib/features'
+import { assignArea } from '@/mocks/areas'
 import { authDb } from '@/mocks/db/auth'
 import { feedDb } from '@/mocks/db/feed'
 import { listingsDb } from '@/mocks/db/listings'
@@ -16,6 +18,7 @@ import type {
   ReportTarget,
   ReportTargetType,
 } from '@/types/api'
+import { mockViewer } from '@/mocks/viewer'
 
 const API = apiBaseUrl
 const DESCRIPTION_MAX = 2000
@@ -31,7 +34,7 @@ const invalid = (field_errors: Record<string, string>) =>
 async function readMe(): Promise<{ me: Me } | { response: Response }> {
   const failure = await network()
   if (failure) return { response: failure }
-  const me = authDb.current()
+  const me = mockViewer()
   return me ? { me } : { response: json(401, 'AUTH_REQUIRED', 'Sign in to continue') }
 }
 
@@ -88,7 +91,65 @@ function resolveTarget(type: ReportTargetType, id: string, viewerId: string): Re
   }
 }
 
+/** The mock's answer to `POST /reports`, shared by the report handler and the split below. */
+async function createReport(request: Request) {
+  const auth = await readMe()
+  if ('response' in auth) return auth.response
+  const input = await body(request)
+  const type = String(input.targetType) as ReportTargetType
+  const target = reportable.includes(type) ? resolveTarget(type, text(input.targetId), auth.me.id) : null
+  if (!target) return notFound('There’s nothing to report here')
+  if (target.author?.id === auth.me.id) return invalid({ target: 'You can’t report your own content.' })
+
+  const reason = String(input.reason) as ReportReason
+  const description = text(input.description)
+  const evidenceIds = Array.isArray(input.evidenceIds) ? input.evidenceIds.map(String) : []
+  const errors: Record<string, string> = {}
+  if (!reasons.includes(reason)) errors.reason = 'Choose what’s wrong.'
+  if (reason === 'OTHER' && description.length < 10) errors.description = 'Tell us what happened in a sentence or two.'
+  if (description.length > DESCRIPTION_MAX) errors.description = `Keep it under ${DESCRIPTION_MAX} characters.`
+  if (evidenceIds.length > EVIDENCE_MAX) errors.evidenceIds = `Add up to ${EVIDENCE_MAX} photos.`
+  if (Object.keys(errors).length) return invalid(errors)
+
+  if (input.alsoBlock === true && target.author) trustDb.setBlocked(auth.me.id, target.author.id, true)
+  const existing = trustDb.openReport(auth.me.id, type, target.id)
+  if (existing) return HttpResponse.json<ReportReceipt>({ report: toCase(existing), duplicate: true })
+
+  const report = trustDb.report({
+    reporterId: auth.me.id,
+    targetType: type,
+    targetId: target.id,
+    targetLabel: target.label,
+    reason,
+    description,
+    evidenceIds,
+  })
+  return HttpResponse.json<ReportReceipt>({ report: toCase(report), duplicate: false }, { status: 201 })
+}
+
+/** Report targets that exist only in mock areas (the feed and messages): the server can't resolve them. */
+const mockOnlyTargets: ReportTargetType[] = ['post', 'comment', 'conversation']
+
+/**
+ * Once reports are live, reports on mock-only content (feed posts, comments, conversations) are still answered
+ * here; every other report goes through to the server. While reports are mocked it steps aside (returns
+ * nothing) and the normal mock handler answers. Belongs to the feed area, so it runs whenever the feed is mocked.
+ */
+export const reportsSplitHandler = assignArea(
+  http.post(`${API}/reports`, async ({ request }) => {
+    const input = (await request
+      .clone()
+      .json()
+      .catch(() => ({}))) as { targetType?: unknown }
+    if (mockOnlyTargets.includes(String(input.targetType) as ReportTargetType)) return createReport(request)
+    if (isAreaLive('reports')) return passthrough()
+    return undefined
+  }),
+  'feed',
+)
+
 export const trustHandlers: RequestHandler[] = [
+  reportsSplitHandler,
   http.get(`${API}/reports/target/:type/:id`, async ({ params }) => {
     const auth = await readMe()
     if ('response' in auth) return auth.response
@@ -98,41 +159,7 @@ export const trustHandlers: RequestHandler[] = [
   }),
 
   /** TRU-03: one case per reporter and target while it's open; a repeat returns the same case. */
-  http.post(`${API}/reports`, async ({ request }) => {
-    const auth = await readMe()
-    if ('response' in auth) return auth.response
-    const input = await body(request)
-    const type = String(input.targetType) as ReportTargetType
-    const target = reportable.includes(type) ? resolveTarget(type, text(input.targetId), auth.me.id) : null
-    if (!target) return notFound('There’s nothing to report here')
-    if (target.author?.id === auth.me.id) return invalid({ target: 'You can’t report your own content.' })
-
-    const reason = String(input.reason) as ReportReason
-    const description = text(input.description)
-    const evidenceIds = Array.isArray(input.evidenceIds) ? input.evidenceIds.map(String) : []
-    const errors: Record<string, string> = {}
-    if (!reasons.includes(reason)) errors.reason = 'Choose what’s wrong.'
-    if (reason === 'OTHER' && description.length < 10)
-      errors.description = 'Tell us what happened in a sentence or two.'
-    if (description.length > DESCRIPTION_MAX) errors.description = `Keep it under ${DESCRIPTION_MAX} characters.`
-    if (evidenceIds.length > EVIDENCE_MAX) errors.evidenceIds = `Add up to ${EVIDENCE_MAX} photos.`
-    if (Object.keys(errors).length) return invalid(errors)
-
-    if (input.alsoBlock === true && target.author) trustDb.setBlocked(auth.me.id, target.author.id, true)
-    const existing = trustDb.openReport(auth.me.id, type, target.id)
-    if (existing) return HttpResponse.json<ReportReceipt>({ report: toCase(existing), duplicate: true })
-
-    const report = trustDb.report({
-      reporterId: auth.me.id,
-      targetType: type,
-      targetId: target.id,
-      targetLabel: target.label,
-      reason,
-      description,
-      evidenceIds,
-    })
-    return HttpResponse.json<ReportReceipt>({ report: toCase(report), duplicate: false }, { status: 201 })
-  }),
+  http.post(`${API}/reports`, ({ request }) => createReport(request)),
 
   http.get(`${API}/me/reports`, async () => {
     const auth = await readMe()

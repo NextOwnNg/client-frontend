@@ -1,0 +1,58 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import {
+  AREAS,
+  areaSource,
+  isAreaLive,
+  isAreaVisible,
+  isDemoArea,
+  needsMockWorker,
+  resetAreaOverrides,
+  setApiModeOverride,
+  setAreaOverrides,
+} from '@/lib/features'
+
+beforeEach(() => setApiModeOverride('hybrid'))
+afterEach(() => resetAreaOverrides())
+
+describe('areas', () => {
+  it('starts with every area on the mock (each phase flips its own)', () => {
+    expect(Object.values(AREAS).every((a) => a.source === 'mock')).toBe(true)
+  })
+
+  it('follows overrides in hybrid mode', () => {
+    setAreaOverrides({ discovery: 'live' })
+    expect(areaSource('discovery')).toBe('live')
+    expect(isAreaLive('discovery')).toBe(true)
+    expect(isAreaLive('feed')).toBe(false)
+  })
+
+  it('mock mode mocks every area', () => {
+    setApiModeOverride('mock')
+    setAreaOverrides({ auth: 'live' })
+    expect(areaSource('auth')).toBe('mock')
+  })
+
+  it('hides only mock areas marked hidden, and only in live mode', () => {
+    setApiModeOverride('live')
+    expect(isAreaVisible('feed')).toBe(false)
+    expect(isAreaVisible('saved')).toBe(true)
+    expect(isDemoArea('saved')).toBe(true)
+    expect(isAreaVisible('discovery')).toBe(true)
+
+    setApiModeOverride('hybrid')
+    expect(isAreaVisible('feed')).toBe(true)
+    expect(isDemoArea('saved')).toBe(false)
+  })
+
+  it('needs the mock worker while any visible area is mocked', () => {
+    expect(needsMockWorker()).toBe(true)
+
+    setApiModeOverride('live')
+    expect(needsMockWorker()).toBe(true) // saved runs as a labelled demo
+    setAreaOverrides({ saved: 'live' })
+    expect(needsMockWorker()).toBe(false) // nothing else is ever mocked in live mode
+
+    setAreaOverrides(Object.fromEntries(Object.keys(AREAS).map((a) => [a, 'live'])))
+    expect(needsMockWorker()).toBe(false)
+  })
+})

@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'react'
 import { Link, Outlet, useMatches } from 'react-router'
 import type { AuthHandle } from '@/app/layouts/auth-handle'
 import { Logo } from '@/components/brand/Logo'
-import { OfflineBanner, RouteProgress } from '@/components/layout/ShellParts'
+import { ApiWakingNotice, OfflineBanner, RouteProgress } from '@/components/layout/ShellParts'
 import { AuthShowcase } from '@/features/account/components/AuthShowcase'
 import { cx } from '@/lib/cx'
 
@@ -41,6 +41,7 @@ export function AuthLayout() {
         </Link>
       </header>
       <OfflineBanner />
+      <ApiWakingNotice />
 
       <main
         id="main"

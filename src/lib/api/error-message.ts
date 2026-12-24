@@ -14,7 +14,7 @@ const inputMessages: Partial<Record<ApiErrorCode, string>> = {
   OTP_INVALID: "That code doesn't match. Check the email and try again.",
   OTP_EXPIRED: 'That code has expired. Send a new code and use the latest one.',
   UNSUPPORTED_FORMAT: 'This file type isn’t supported.',
-  FILE_TOO_LARGE: 'This photo is over 10 MB.',
+  FILE_TOO_LARGE: 'This photo is over 5 MB.',
 }
 
 /** The server's message for each field it rejected, or undefined if it named none. */
@@ -55,6 +55,7 @@ export function errorReason(error: unknown): string {
   if (e.kind === 'network' || e.kind === 'timeout') return 'Check your connection and try again.'
   const wait = waitSeconds(e)
   if (wait !== undefined) return `That’s a lot in a short time. Wait ${waitText(wait)}, then try again.`
+  if (e.code === 'SERVICE_UNAVAILABLE') return 'NextOwn is busy right now. Try again in a moment.'
   if (e.status !== undefined && e.status >= 500) return 'Something went wrong on our side. Try again in a moment.'
   // Either person may have blocked the other; the sentence doesn't say which (ruling R7-4)
   if (e.code === 'BLOCKED') return 'You can’t message or make offers with this person.'
@@ -69,4 +70,27 @@ export function errorReason(error: unknown): string {
  */
 export function errorMessage(error: unknown, failed?: string, { field }: { field?: string } = {}): string {
   return inputProblem(error, field) ?? [failed, errorReason(error)].filter(Boolean).join(' ')
+}
+
+/** Which auth screen a request came from: the API answers a wrong password and a wrong code alike (401). */
+export type AuthStep = 'sign-in' | 'sign-up' | 'verify' | 'reset'
+
+const wrongCode = 'That code doesn’t work. Check the latest email, or send a new code.'
+
+/**
+ * What went wrong on an auth screen, in words, or null to fall back to `errorMessage`. The API currently
+ * returns 401 AUTH_REQUIRED for a wrong password and for a wrong or expired code, so the screen decides
+ * what it means (roadmap fact 4, backend question 3).
+ */
+export function authProblem(error: unknown, step: AuthStep): string | null {
+  const e = toApiError(error)
+  if (e.code === 'ACCOUNT_NOT_FOUND') return 'There’s no account for this email yet.'
+  if (e.code === 'EMAIL_VERIFICATION_RESEND_LIMIT') {
+    return 'We sent a code recently. Check your email, then try again in a minute.'
+  }
+  if (e.status === 401 && e.code === 'AUTH_REQUIRED') {
+    if (step === 'sign-in') return 'That email and password don’t match. Check them and try again.'
+    if (step === 'verify' || step === 'reset') return wrongCode
+  }
+  return null
 }

@@ -1,22 +1,22 @@
-import axios, { isAxiosError, type InternalAxiosRequestConfig } from 'axios'
+import axios, { isAxiosError, type AxiosInstance, type InternalAxiosRequestConfig } from 'axios'
 import { toApiError } from '@/lib/api/api-error'
+import { captureCsrf, clearCsrf, getCsrf } from '@/lib/api/csrf'
+import { refreshSession } from '@/lib/api/session-refresh'
+import { isAreaLive } from '@/lib/features'
+import { useApiStatus } from '@/stores/api-status'
 import { recordServerDate } from '@/lib/time/server-clock'
 import { apiBaseUrl } from '@/lib/env'
 
 /**
- * The one Axios instance for the NextOwn API (PRD §4.4).
- * Components never call it directly: they use TanStack Query hooks in features/<domain>/api.
+ * The Axios instance for hand-written API calls (PRD §4.4). Components never call it directly: they use
+ * TanStack Query hooks in features/<domain>/api. The generated SDK (src/lib/api/sdk.ts) has its own instance,
+ * because its paths already carry /api/v1, and both share `installInterceptors`.
  */
 export const apiClient = axios.create({
   baseURL: apiBaseUrl,
   withCredentials: true, // HttpOnly session cookie; no tokens in JS
   timeout: 15_000,
   headers: { Accept: 'application/json' },
-})
-
-apiClient.interceptors.request.use((config) => {
-  config.headers.set('X-Request-ID', crypto.randomUUID())
-  return config
 })
 
 let authExpiredHandler: (() => void) | null = null
@@ -32,24 +32,119 @@ export function onAuthExpired(handler: () => void) {
   }
 }
 
-const isSessionProbe = (config?: InternalAxiosRequestConfig) =>
-  config?.url?.startsWith('/auth/') || (config?.url === '/me' && config.method === 'get')
+/** The request's path after the base URL, without the /api/v1 prefix the SDK's paths carry. */
+const pathOf = (config?: InternalAxiosRequestConfig) => (config?.url ?? '').replace(/^\/api\/v1(?=\/)/, '')
 
-apiClient.interceptors.response.use(
-  (response) => {
-    recordServerDate(response.headers['date'] as string | undefined)
-    return response
-  },
-  (error: unknown) => {
-    const apiError = toApiError(error)
-    if (apiError.status === 401 && !isSessionProbe(isAxiosError(error) ? error.config : undefined)) {
-      authExpiredHandler?.()
+const isSessionProbe = (config?: InternalAxiosRequestConfig) => {
+  const path = pathOf(config)
+  return path.startsWith('/auth/') || (path === '/me' && config?.method === 'get')
+}
+
+const WRITES = new Set(['post', 'patch', 'put', 'delete'])
+
+/** How long a read waits on its second try: a cold start on the API's host can take tens of seconds. */
+const WAKE_TIMEOUT_MS = 45_000
+
+/** The request ID, CSRF, server-clock, error and session-expiry handling every API instance shares. */
+export function installInterceptors(instance: AxiosInstance) {
+  instance.interceptors.request.use((config) => {
+    config.headers.set('X-Request-ID', crypto.randomUUID())
+    // Every write echoes the session CSRF token; reads never carry it
+    const { session } = getCsrf()
+    config._hadCsrf = Boolean(session)
+    if (session && isWrite(config) && !config.headers.has('X-CSRF-Token')) {
+      config.headers.set('X-CSRF-Token', session)
     }
-    return Promise.reject(apiError)
-  },
-)
+    return config
+  })
+
+  instance.interceptors.response.use(
+    (response) => {
+      recordServerDate(response.headers['date'] as string | undefined)
+      captureCsrf(response.headers)
+      return response
+    },
+    async (error: unknown) => {
+      if (isAxiosError(error)) captureCsrf(error.response?.headers)
+      const apiError = toApiError(error)
+      const config = isAxiosError(error) ? error.config : undefined
+      const authLive = isAreaLive('auth')
+
+      // A read that timed out may have hit a sleeping server: wait longer once. Writes never repeat on their own
+      if (config && apiError.kind === 'timeout' && !isWrite(config) && !config._wakeRetried) {
+        config._wakeRetried = true
+        config.timeout = WAKE_TIMEOUT_MS
+        useApiStatus.getState().setWaking(true)
+        try {
+          return await instance.request(config)
+        } finally {
+          useApiStatus.getState().setWaking(false)
+        }
+      }
+
+      // Once per request, and only against the real API: the mock's 401 and 403 mean what they say
+      if (config && authLive && !config._retried && !config.skipAuthRefresh) {
+        // A reload emptied the CSRF memory: GET /me hands the token out again, then the write goes once more
+        if (apiError.status === 403 && isWrite(config) && !config._hadCsrf) {
+          config._retried = true
+          try {
+            await apiClient.get('/me', { skipAuthRefresh: true })
+          } catch (meError) {
+            // No session behind it either: show the sign-in prompt, and report the write as refused
+            if (toApiError(meError).status === 401) authExpiredHandler?.()
+            return Promise.reject(apiError)
+          }
+          return instance.request(withFreshCsrf(config))
+        }
+        // The session ran out: renew it once, then repeat the request
+        if (apiError.status === 401 && !isSessionProbe(config)) {
+          config._retried = true
+          try {
+            await refreshSession(apiClient)
+          } catch {
+            clearCsrf()
+            authExpiredHandler?.()
+            return Promise.reject(apiError)
+          }
+          return instance.request(withFreshCsrf(config))
+        }
+      }
+
+      if (apiError.status === 401 && !isSessionProbe(config)) authExpiredHandler?.()
+      return Promise.reject(apiError)
+    },
+  )
+}
+
+const isWrite = (config: InternalAxiosRequestConfig) => WRITES.has((config.method ?? 'get').toLowerCase())
+
+/** The repeat carries whatever token is current now, not the one the first attempt had. */
+function withFreshCsrf(config: InternalAxiosRequestConfig) {
+  config.headers.delete('X-CSRF-Token')
+  return config
+}
+
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    /** Set on the one repeat after a refresh or CSRF recovery, so a request is never retried twice. */
+    _retried?: boolean
+    /** Set on the one longer repeat of a read that timed out. */
+    _wakeRetried?: boolean
+    /** Whether a session CSRF token was held when the request left. */
+    _hadCsrf?: boolean
+    /** The refresh and recovery calls themselves: never trigger another refresh. */
+    skipAuthRefresh?: boolean
+  }
+}
+
+installInterceptors(apiClient)
 
 /** Header for transaction-changing writes. Create the key once per user intent and reuse it on retries (PRD §7.4). */
 export function idempotencyHeaders(idempotencyKey: string) {
   return { 'Idempotency-Key': idempotencyKey }
+}
+
+/** A fresh key for one user action (the API accepts 8–128 characters). */
+export function newIdempotencyKey(): string {
+  return crypto.randomUUID()
 }

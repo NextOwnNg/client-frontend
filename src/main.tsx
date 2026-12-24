@@ -1,15 +1,15 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from '@/app/App'
-import { useMockApi } from '@/lib/env'
+import { needsMockWorker } from '@/lib/features'
 import '@/styles/index.css'
 
 /**
- * The mock API (fictional sample data) answers every request until the backend exists. It runs wherever
- * VITE_USE_MOCK_API=true: locally, and on preview deployments that turn it on.
+ * The in-browser mock API (fictional sample data). In `mock` mode it answers everything; in `hybrid` and `live`
+ * it answers only the areas still on the mock (src/lib/features.ts) and lets the rest through to the real API.
  */
 async function startMockApi() {
-  if (!useMockApi) return
+  if (!needsMockWorker()) return
   const { worker } = await import('@/mocks/browser')
   await worker.start({ onUnhandledFrame: 'bypass', quiet: true })
 }

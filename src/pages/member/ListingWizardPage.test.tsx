@@ -79,7 +79,7 @@ describe('Listing wizard: steps and drafts', () => {
 
   it('keeps a photo that was still uploading when the draft was created', async () => {
     server.use(
-      http.post('/api/media', async () => {
+      http.post('/api/v1/media', async () => {
         await delay(1800)
         return undefined
       }),
@@ -111,7 +111,7 @@ describe('Listing wizard: steps and drafts', () => {
 
   it('says when a save fails, keeps the values, and retries', async () => {
     const draft = await seedDraft({ title: 'Galaxy' })
-    server.use(http.patch('/api/listings/:id', () => HttpResponse.error(), { once: true }))
+    server.use(http.patch('/api/v1/listings/:id', () => HttpResponse.error(), { once: true }))
     await openWizard(`/listings/${draft.id}/edit`)
 
     await userEvent.type(screen.getByRole('textbox', { name: 'Title' }), ' S21')
@@ -307,7 +307,7 @@ describe('Listing wizard: preview and publish', () => {
 
   it('shows the server’s reasons when it refuses to publish', async () => {
     server.use(
-      http.post('/api/listings/:id/publish', () =>
+      http.post('/api/v1/listings/:id/publish', () =>
         HttpResponse.json(
           { code: 'VALIDATION_ERROR', field_errors: { title: 'That title isn’t allowed.' } },
           { status: 422 },
@@ -397,7 +397,7 @@ describe('Listing wizard: promotion on the preview step', () => {
   })
 
   it('still publishes when payment can’t start', async () => {
-    server.use(http.post('/api/listings/:id/promotion', () => HttpResponse.json({}, { status: 500 })))
+    server.use(http.post('/api/v1/listings/:id/promotion', () => HttpResponse.json({}, { status: 500 })))
     const draft = await completeDraft()
     await openWizard(`/listings/${draft.id}/edit?step=preview`)
 
@@ -420,7 +420,7 @@ describe('Listing wizard: promotion on the preview step', () => {
 
   it('hides the choice when there are no packages', async () => {
     const { runtimeConfig } = await import('@/mocks/fixtures/config')
-    server.use(http.get('/api/config', () => HttpResponse.json({ ...runtimeConfig, promotionPackages: [] })))
+    server.use(http.get('/api/v1/config', () => HttpResponse.json({ ...runtimeConfig, promotionPackages: [] })))
     const draft = await completeDraft()
     await openWizard(`/listings/${draft.id}/edit?step=preview`)
 

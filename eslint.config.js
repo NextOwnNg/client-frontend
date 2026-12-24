@@ -12,7 +12,14 @@ import globals from 'globals'
 import tseslint from 'typescript-eslint'
 
 export default defineConfig([
-  globalIgnores(['dist', 'coverage', 'public/mockServiceWorker.js', '.impeccable', '.superpowers']),
+  globalIgnores([
+    'dist',
+    'coverage',
+    'public/mockServiceWorker.js',
+    '.impeccable',
+    '.superpowers',
+    'src/lib/api/generated',
+  ]),
 
   {
     files: ['**/*.{ts,tsx}'],

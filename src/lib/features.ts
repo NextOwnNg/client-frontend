@@ -1,0 +1,120 @@
+import type { ApiMode } from '@/lib/api-mode'
+import { apiMode } from '@/lib/env'
+
+/**
+ * Which parts of the app use the real API and which stay on the in-browser mock (the hybrid system; roadmap
+ * "The hybrid system"). When the backend ships an area's endpoints, its phase flips `source` to 'live'.
+ *
+ * `production` is what a mock area does when the app runs in `live` mode:
+ * - 'on': shown normally (every area the backend has marked ready)
+ * - 'demo': shown, still on the mock, labelled as sample or on-this-device data
+ * - 'hidden': its pages and entry points are hidden, because mock data there would mislead real members
+ */
+export type Area =
+  | 'auth'
+  | 'catalog'
+  | 'discovery'
+  | 'selling'
+  | 'media'
+  | 'offers'
+  | 'transactions'
+  | 'reviews'
+  | 'reports'
+  | 'saved'
+  | 'feed'
+  | 'messages'
+  | 'notifications'
+  | 'blocks'
+  | 'appeals'
+  | 'promotion'
+  | 'ratings'
+  | 'avatar'
+  | 'myReports'
+  | 'myReviews'
+  | 'meetings'
+
+type Source = 'live' | 'mock'
+type AreaRule = { source: Source; production: 'on' | 'demo' | 'hidden' }
+
+const ready = { source: 'mock', production: 'on' } as const
+const hidden = { source: 'mock', production: 'hidden' } as const
+
+export const AREAS: Record<Area, AreaRule> = {
+  // Ready on the server; each phase switches its own to live (roadmap phases 1–5)
+  auth: ready,
+  catalog: ready,
+  discovery: ready,
+  selling: ready,
+  media: ready,
+  offers: ready,
+  transactions: ready,
+  reviews: ready,
+  reports: ready,
+  // Not on the server yet
+  saved: { source: 'mock', production: 'demo' },
+  feed: hidden,
+  messages: hidden,
+  notifications: hidden,
+  blocks: hidden,
+  appeals: hidden,
+  promotion: hidden,
+  ratings: hidden,
+  avatar: hidden,
+  myReports: hidden,
+  myReviews: hidden,
+  meetings: hidden,
+}
+
+let overrides: Partial<Record<Area, Source>> = {}
+let modeOverride: ApiMode | null = null
+
+const mode = (): ApiMode => modeOverride ?? apiMode
+
+/** Where an area's requests go. In `mock` mode everything is mocked, mock sign-in included. */
+export function areaSource(area: Area): Source {
+  if (mode() === 'mock') return 'mock'
+  return overrides[area] ?? AREAS[area].source
+}
+
+export function isAreaLive(area: Area): boolean {
+  return areaSource(area) === 'live'
+}
+
+/** False only for a mock area marked hidden while the app runs against the real API in production. */
+export function isAreaVisible(area: Area): boolean {
+  return !(mode() === 'live' && areaSource(area) === 'mock' && AREAS[area].production === 'hidden')
+}
+
+/** A mock area shown in production as a labelled demo. */
+export function isDemoArea(area: Area): boolean {
+  return mode() === 'live' && areaSource(area) === 'mock' && AREAS[area].production === 'demo'
+}
+
+/**
+ * Whether the in-browser mock answers this area's requests. In `live` mode that's only the labelled demo areas:
+ * an area still marked mock but not yet live never falls back to mock data (or mock sign-in) in production.
+ */
+export function isAreaMocked(area: Area): boolean {
+  if (mode() === 'live') return isDemoArea(area)
+  return areaSource(area) === 'mock'
+}
+
+/** Whether the in-browser mock has anything to answer. */
+export function needsMockWorker(): boolean {
+  return (Object.keys(AREAS) as Area[]).some(isAreaMocked)
+}
+
+/** Tests only: flip areas without editing AREAS. */
+export function setAreaOverrides(next: Partial<Record<Area, Source>>): void {
+  overrides = { ...next }
+}
+
+/** Tests only: run as if built with this VITE_API_MODE. */
+export function setApiModeOverride(next: ApiMode | null): void {
+  modeOverride = next
+}
+
+export function resetAreaOverrides(): void {
+  overrides = {}
+  modeOverride = null
+}

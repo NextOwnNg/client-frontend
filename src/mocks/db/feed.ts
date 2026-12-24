@@ -3,6 +3,7 @@ import { listingsDb, toSummary } from '@/mocks/db/listings'
 import { notificationsDb } from '@/mocks/db/notifications'
 import { seedFeed, type StoredComment, type StoredPost } from '@/mocks/fixtures/community'
 import type { FeedComment, FeedPost } from '@/types/api'
+import { mockViewer } from '@/mocks/viewer'
 
 /**
  * The mock API's discovery feed (DSC-04). FICTIONAL. A post is a caption on one listing; the listing is
@@ -168,7 +169,7 @@ export const mockFeed = {
   },
   /** Moderators remove the newest visible comment that isn't the member's own. */
   removeNewestComment() {
-    const me = authDb.current()?.id
+    const me = mockViewer()?.id
     const target = [...comments].sort(newest).find((c) => !c.removed && c.authorId !== me)
     if (!target) return false
     target.removed = true

@@ -260,7 +260,7 @@ describe('My listings: promotion', () => {
 
   it('says when payment can’t start', async () => {
     server.use(
-      http.post('/api/listings/:id/promotion', () =>
+      http.post('/api/v1/listings/:id/promotion', () =>
         HttpResponse.json(
           { code: 'INVALID_STATE', message: 'This listing can’t be promoted right now' },
           { status: 409 },

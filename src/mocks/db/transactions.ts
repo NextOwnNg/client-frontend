@@ -18,6 +18,7 @@ import type {
   Transaction,
   TransactionStatus,
 } from '@/types/api'
+import { mockViewer } from '@/mocks/viewer'
 
 /**
  * The mock API's deals: one per accepted offer. FICTIONAL. The agreement is a copy made at acceptance;
@@ -332,7 +333,7 @@ export const transactionsDb = {
 
 /** The dev toolbar's target: the given deal, or the newest open one the member is part of. */
 function target(id?: string) {
-  const me = authDb.current()?.id
+  const me = mockViewer()?.id
   if (!me) return undefined
   if (id) return transactionsDb.get(id, me)
   return [...transactions.values()]
@@ -340,7 +341,7 @@ function target(id?: string) {
     .find((t) => (t.offererId === me || t.ownerId === me) && (refresh(t), t.status === 'AWAITING_HANDOVER'))
 }
 
-const other = (tx: StoredTransaction) => otherOf(tx, authDb.current()!.id)
+const other = (tx: StoredTransaction) => otherOf(tx, mockViewer()!.id)
 
 /** Controls for the dev toolbar and tests. Each one acts as the other person in the deal. */
 export const mockTransactions = {

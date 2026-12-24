@@ -22,6 +22,12 @@ export type ApiErrorCode =
   | 'APPEAL_EXISTS'
   | 'NOT_RESTRICTED'
   | 'SERVER_ERROR'
+  | 'SERVICE_UNAVAILABLE'
+  | 'ACCOUNT_NOT_FOUND'
+  | 'EMAIL_VERIFICATION_RESEND_LIMIT'
+  | 'IDEMPOTENCY_KEY_REUSED'
+  /** A response didn't match the agreed shape (src/lib/api/envelope.ts). */
+  | 'CONTRACT_MISMATCH'
   | 'UNKNOWN'
 
 type ApiErrorBody = {
@@ -100,11 +106,18 @@ export function toApiError(error: unknown): ApiError {
   return new ApiError({
     kind: 'http',
     status,
-    code: data?.code ?? (status >= 500 ? 'SERVER_ERROR' : 'UNKNOWN'),
+    code: data?.code ?? codeForStatus(status),
     message: data?.message ?? `Request failed with status ${status}`,
     fieldErrors: data?.field_errors,
     details: data?.details,
     retryAfterSeconds: Number.isFinite(retryAfter) ? retryAfter : undefined,
     requestId,
   })
+}
+
+/** The code for a response that didn't say one: the status alone tells these apart. */
+function codeForStatus(status: number): ApiErrorCode {
+  if (status === 413) return 'FILE_TOO_LARGE'
+  if (status === 503) return 'SERVICE_UNAVAILABLE'
+  return status >= 500 ? 'SERVER_ERROR' : 'UNKNOWN'
 }

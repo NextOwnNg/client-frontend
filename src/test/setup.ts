@@ -14,6 +14,7 @@ import { mockTransactions } from '@/mocks/db/transactions'
 import { mediaDb } from '@/mocks/db/media'
 import { useDraftStore } from '@/stores/drafts'
 import { useSessionStore } from '@/stores/session'
+import { resetAreaOverrides } from '@/lib/features'
 import { server } from '@/test/msw/server'
 
 // jsdom has no layout engine; React Router's ScrollRestoration calls this
@@ -46,6 +47,7 @@ URL.revokeObjectURL ??= () => {}
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
 afterEach(() => {
   server.resetHandlers()
+  resetAreaOverrides()
   mockAuth.reset()
   mockListings.reset()
   mockOffers.reset()

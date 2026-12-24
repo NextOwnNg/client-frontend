@@ -3,6 +3,8 @@ coverage
 node_modules
 package-lock.json
 public/mockServiceWorker.js
+src/lib/api/generated
+openapi/nextown.json
 .impeccable
 .superpowers
 # Product docs are written by hand; keep their tables and line breaks as authored

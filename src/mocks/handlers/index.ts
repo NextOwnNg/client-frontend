@@ -1,6 +1,9 @@
 import { http, HttpResponse, type RequestHandler } from 'msw'
 import { categories, runtimeConfig } from '@/mocks/fixtures/config'
 import { apiBaseUrl } from '@/lib/env'
+import { apiMode } from '@/lib/env'
+import { isAreaMocked } from '@/lib/features'
+import { areaOf } from '@/mocks/areas'
 import { authDb } from '@/mocks/db/auth'
 import { isPromoted, listingsDb, toSummary } from '@/mocks/db/listings'
 import { promotionsDb } from '@/mocks/db/promotions'
@@ -21,6 +24,7 @@ import type {
   Paginated,
   PublicProfile,
 } from '@/types/api'
+import { mockViewer } from '@/mocks/viewer'
 
 const API = apiBaseUrl
 const PAGE_SIZE = 12
@@ -161,7 +165,7 @@ export const handlers: RequestHandler[] = [
       return notFound('Listing not found')
     }
     if (listing.status === 'REMOVED') return HttpResponse.json(toPublicDetail(listing))
-    const viewer = authDb.current()
+    const viewer = mockViewer()
     const { avatarUrl } = authDb.seller(listing.seller.id)
     return HttpResponse.json<ListingDetail>({
       ...listing,
@@ -193,3 +197,14 @@ export const handlers: RequestHandler[] = [
     return HttpResponse.json<Paginated<ListingSummary>>({ items, nextCursor: null, total: items.length })
   }),
 ]
+
+/**
+ * The handlers the in-browser mock should register (src/lib/features.ts): everything in `mock` mode, the areas
+ * still on the mock in `hybrid`, and only the labelled demo areas in `live`. Everything else goes to the real API.
+ */
+export function mockHandlers(): RequestHandler[] {
+  return handlers.filter((handler) => {
+    const area = areaOf(handler)
+    return area ? isAreaMocked(area) : apiMode === 'mock'
+  })
+}

@@ -1,13 +1,13 @@
 import { http, HttpResponse, type RequestHandler } from 'msw'
 import { toPayload, validateTerms } from '@/features/offers/offer-terms'
 import { apiBaseUrl } from '@/lib/env'
-import { authDb } from '@/mocks/db/auth'
 import { listingsDb } from '@/mocks/db/listings'
 import { currentVersion, offersDb, turnOf, type StoredOffer } from '@/mocks/db/offers'
 import { trustDb } from '@/mocks/db/trust'
 import { runtimeConfig } from '@/mocks/fixtures/config'
 import { network } from '@/mocks/handlers/network'
 import type { Me, NewOffer, OfferItemInput, OfferTerms } from '@/types/api'
+import { mockViewer } from '@/mocks/viewer'
 
 const API = apiBaseUrl
 
@@ -75,7 +75,7 @@ function itemProblem(terms: OfferTerms, offererId: string): string | null {
 async function readMe() {
   const failure = await network()
   if (failure) return { response: failure }
-  const me = authDb.current()
+  const me = mockViewer()
   return me ? { me } : { response: authRequired() }
 }
 

@@ -35,11 +35,15 @@ describe('apiClient', () => {
   })
 
   it('treats server errors as an unknown outcome', async () => {
-    server.use(http.post(url('/offers/1/accept'), () => new HttpResponse(null, { status: 503 })))
+    server.use(http.post(url('/offers/1/accept'), () => new HttpResponse(null, { status: 500 })))
 
     const error = await apiClient.post('/offers/1/accept').catch((e: unknown) => e)
 
     expect(error).toMatchObject({ code: 'SERVER_ERROR', isOutcomeUnknown: true })
+
+    server.use(http.post(url('/offers/1/accept'), () => new HttpResponse(null, { status: 503 })))
+    const busy = await apiClient.post('/offers/1/accept').catch((e: unknown) => e)
+    expect(busy).toMatchObject({ code: 'SERVICE_UNAVAILABLE', isOutcomeUnknown: true })
   })
 
   it('reads Retry-After on rate limiting', async () => {

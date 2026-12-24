@@ -1,9 +1,9 @@
 import { http, HttpResponse, type RequestHandler } from 'msw'
 import { apiBaseUrl } from '@/lib/env'
-import { authDb } from '@/mocks/db/auth'
 import { transactionsDb, type StoredTransaction } from '@/mocks/db/transactions'
 import { network } from '@/mocks/handlers/network'
 import type { CancelReason, ConfirmCheck, DisputeCategory, Me } from '@/types/api'
+import { mockViewer } from '@/mocks/viewer'
 
 const API = apiBaseUrl
 const json = (status: number, code: string, message: string, extra: object = {}) =>
@@ -18,7 +18,7 @@ const categories: DisputeCategory[] = ['CONDITION', 'NO_SHOW', 'PAYMENT', 'UNSAF
 async function readMe() {
   const failure = await network()
   if (failure) return { response: failure }
-  const me = authDb.current()
+  const me = mockViewer()
   return me ? { me } : { response: json(401, 'AUTH_REQUIRED', 'Sign in to continue') }
 }
 

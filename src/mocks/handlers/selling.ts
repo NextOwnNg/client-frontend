@@ -1,12 +1,12 @@
 import { http, HttpResponse, type RequestHandler } from 'msw'
 import { emptyListingInput, ownToInput, validateListing } from '@/features/selling/listing-input'
 import { apiBaseUrl } from '@/lib/env'
-import { authDb } from '@/mocks/db/auth'
 import { listingsDb } from '@/mocks/db/listings'
 import { mediaDb } from '@/mocks/db/media'
 import { runtimeConfig } from '@/mocks/fixtures/config'
 import { network } from '@/mocks/handlers/network'
 import type { ListingInput, MediaRef, OwnListing } from '@/types/api'
+import { mockViewer } from '@/mocks/viewer'
 
 const API = apiBaseUrl
 const HOUR = 3_600_000
@@ -30,7 +30,7 @@ const deadline = (hours: number | null | undefined) =>
 
 /** The signed-in owner's listing, or the response to send instead. */
 function ownListing(id: string): { listing: OwnListing } | { response: Response } {
-  const me = authDb.current()
+  const me = mockViewer()
   if (!me) return { response: authRequired() }
   const owner = listingsDb.ownerOf(id)
   if (!owner) return { response: notFound() }
@@ -42,7 +42,7 @@ export const sellingHandlers: RequestHandler[] = [
   http.post(`${API}/media`, async ({ request }) => {
     const failure = await network()
     if (failure) return failure
-    if (!authDb.current()) return authRequired()
+    if (!mockViewer()) return authRequired()
 
     const form = await request.formData()
     const file = form.get('file')
@@ -72,7 +72,7 @@ export const sellingHandlers: RequestHandler[] = [
   http.get(`${API}/me/listings`, async () => {
     const failure = await network()
     if (failure) return failure
-    const me = authDb.current()
+    const me = mockViewer()
     return me ? HttpResponse.json<OwnListing[]>(listingsDb.ownedBy(me.id)) : authRequired()
   }),
 
@@ -88,7 +88,7 @@ export const sellingHandlers: RequestHandler[] = [
   http.post(`${API}/listings`, async ({ request }) => {
     const failure = await network()
     if (failure) return failure
-    const me = authDb.current()
+    const me = mockViewer()
     if (!me) return authRequired()
 
     const body = pickInput((await request.json()) as Partial<ListingInput>)
@@ -151,7 +151,7 @@ export const sellingHandlers: RequestHandler[] = [
 
     const key = (l: Pick<OwnListing, 'title' | 'categoryId'>) => `${l.categoryId}:${l.title.trim().toLowerCase()}`
     const duplicate = listingsDb
-      .ownedBy(authDb.current()!.id)
+      .ownedBy(mockViewer()!.id)
       .find((l) => l.id !== listing.id && LIVE.includes(l.status) && key(l) === key(listing))
     if (duplicate) {
       return json(409, 'DUPLICATE_ITEM', 'You already have this item listed', {

@@ -5,6 +5,7 @@ import { transactionsDb } from '@/mocks/db/transactions'
 import { mockTrust, trustDb } from '@/mocks/db/trust'
 import { seedConversations, type StoredConversation, type StoredMessage } from '@/mocks/fixtures/community'
 import type { ChatMessage, Conversation, ConversationDetail } from '@/types/api'
+import { mockViewer } from '@/mocks/viewer'
 
 /**
  * The mock API's chats (MSG-01). FICTIONAL. One conversation per listing and pair of people, opened from an
@@ -209,7 +210,7 @@ export const messagesDb = {
 
 /** The dev toolbar's target: the given conversation, or the member's newest one. */
 function target(id?: string) {
-  const me = authDb.current()?.id
+  const me = mockViewer()?.id
   if (!me) return undefined
   if (id) return messagesDb.get(id, me)
   const newest = messagesDb.forUser(me)[0]
@@ -226,7 +227,7 @@ const replies = [
 export const mockMessages = {
   otherPartyReplies(id?: string, body?: string) {
     const conv = target(id)
-    const me = authDb.current()?.id
+    const me = mockViewer()?.id
     if (!conv || !me) return false
     const other = conv.userIds.find((u) => u !== me)!
     const text = body ?? replies[messages.filter((m) => m.conversationId === conv.id).length % replies.length]!
@@ -235,7 +236,7 @@ export const mockMessages = {
   },
   moderateLastFromOther(id?: string) {
     const conv = target(id)
-    const me = authDb.current()?.id
+    const me = mockViewer()?.id
     const last = conv && [...messages].reverse().find((m) => m.conversationId === conv.id && m.senderId !== me)
     if (!last) return false
     last.moderated = true
@@ -244,7 +245,7 @@ export const mockMessages = {
   },
   toggleBlockedByOther(id?: string) {
     const conv = target(id)
-    const me = authDb.current()?.id
+    const me = mockViewer()?.id
     if (!conv || !me) return false
     mockTrust.toggleBlockedBy(
       conv.userIds.find((u) => u !== me)!,
