@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { routes } from '@/app/router'
 import { isApiError } from '@/lib/api/api-error'
 import { apiClient } from '@/lib/api/client'
+import { getCsrf } from '@/lib/api/csrf'
 import { mockAuth, SAMPLE_MEMBER_EMAIL, SAMPLE_MEMBER_ID } from '@/mocks/db/auth'
 import { signInWithForm } from '@/test/auth'
 import { server } from '@/test/msw/server'
@@ -21,7 +22,7 @@ async function renderSettings() {
 }
 
 const nameInput = () => screen.getByRole('textbox', { name: 'Display name' })
-const me = async () => (await apiClient.get<Me>('/me')).data
+const me = async () => (await apiClient.get<{ data: Me }>('/me')).data.data
 
 describe('Account settings', () => {
   it('starts from the saved profile', async () => {
@@ -61,12 +62,13 @@ describe('Account settings', () => {
     expect(nameInput()).toHaveValue('Tolu A.x')
   })
 
-  it('shows the phone masked and read-only', async () => {
+  it('shows the sign-in email, and no phone', async () => {
     await renderSettings()
 
-    expect(screen.getByText(SAMPLE_MEMBER_EMAIL)).toBeInTheDocument()
-    expect(screen.getByText('+234 ••• ••• 0001')).toBeInTheDocument()
-    expect(screen.queryByRole('textbox', { name: /phone/i })).not.toBeInTheDocument()
+    const section = screen.getByRole('region', { name: 'Email' })
+    expect(within(section).getByText(SAMPLE_MEMBER_EMAIL)).toBeInTheDocument()
+    // The footer's support line has a number; the member's own settings show none
+    expect(within(screen.getByRole('main')).queryByText(/\+234|\bphone\b/i)).not.toBeInTheDocument()
   })
 
   it('keeps marketing separate from essential messages and saves it on its own', async () => {
@@ -88,6 +90,7 @@ describe('Account settings', () => {
     expect(await screen.findByRole('link', { name: 'Sign in' })).toBeInTheDocument()
     const error = await apiClient.get('/me').catch((e: unknown) => e)
     expect(isApiError(error) && error.status).toBe(401)
+    expect(getCsrf()).toEqual({ session: null, refresh: null })
   })
 
   it('asks before requesting deletion, then keeps showing the request', async () => {

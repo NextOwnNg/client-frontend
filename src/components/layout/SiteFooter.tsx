@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { BrandIcon, brandNames } from '@/components/brand/BrandIcon'
 import { Logo } from '@/components/brand/Logo'
-import { useRuntimeConfig } from '@/features/config/api'
+import { citiesText, useRuntimeConfig } from '@/features/config/api'
 import { copy } from '@/lib/copy/copy'
 import { cx } from '@/lib/cx'
 
@@ -44,7 +44,6 @@ function Column({ title, children, className }: { title: string; children: React
     </nav>
   )
 }
-
 
 export function SiteFooter() {
   const { data: config } = useRuntimeConfig()
@@ -133,7 +132,7 @@ export function SiteFooter() {
       </div>
       <div className="border-t border-border">
         <p className="mx-auto w-full max-w-content px-4 py-4 text-caption text-muted tablet:px-6">
-          © {new Date().getFullYear()} NextOwn. Pilot in {config?.cityName ?? 'the pilot city'}.
+          © {new Date().getFullYear()} NextOwn. Pilot in {citiesText(config) ?? 'Nigeria'}.
         </p>
       </div>
     </footer>

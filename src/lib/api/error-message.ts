@@ -73,24 +73,64 @@ export function errorMessage(error: unknown, failed?: string, { field }: { field
 }
 
 /** Which auth screen a request came from: the API answers a wrong password and a wrong code alike (401). */
-export type AuthStep = 'sign-in' | 'sign-up' | 'verify' | 'reset'
+export type AuthStep = 'sign-in' | 'sign-up' | 'verify' | 'forgot' | 'reset'
 
-const wrongCode = 'That code doesn’t work. Check the latest email, or send a new code.'
+/** What went wrong on an auth screen, so it can offer the right way on (e.g. "Create an account instead"). */
+export type AuthProblemKind = 'no-account' | 'wrong-password' | 'existing-account' | 'wrong-code' | 'code-sent-recently'
 
-/**
- * What went wrong on an auth screen, in words, or null to fall back to `errorMessage`. The API currently
- * returns 401 AUTH_REQUIRED for a wrong password and for a wrong or expired code, so the screen decides
- * what it means (roadmap fact 4, backend question 3).
- */
-export function authProblem(error: unknown, step: AuthStep): string | null {
+export type AuthProblem = { kind: AuthProblemKind; title: string; message: string }
+
+const authProblems: Record<AuthProblemKind, Omit<AuthProblem, 'kind'>> = {
+  'no-account': {
+    title: 'No account for this email',
+    message: 'Check the spelling, or create an account with this email.',
+  },
+  'wrong-password': {
+    title: 'Check your email and password',
+    message: 'That email and password don’t match. Check them and try again.',
+  },
+  'existing-account': {
+    title: 'This email already has an account',
+    message: 'Sign in instead, or reset your password if you’ve forgotten it.',
+  },
+  'wrong-code': {
+    title: 'That code doesn’t work',
+    message: 'That code doesn’t work. Check the latest email, or send a new code.',
+  },
+  'code-sent-recently': {
+    title: 'Check your email',
+    message: 'We sent a code recently. Check your email, then try again in a minute.',
+  },
+}
+
+function authProblemKind(error: unknown, step: AuthStep): AuthProblemKind | null {
   const e = toApiError(error)
-  if (e.code === 'ACCOUNT_NOT_FOUND') return 'There’s no account for this email yet.'
-  if (e.code === 'EMAIL_VERIFICATION_RESEND_LIMIT') {
-    return 'We sent a code recently. Check your email, then try again in a minute.'
+  if (e.code === 'ACCOUNT_NOT_FOUND') return 'no-account'
+  if (e.code === 'EMAIL_VERIFICATION_RESEND_LIMIT' || e.code === 'PASSWORD_RESET_RESEND_LIMIT') {
+    return 'code-sent-recently'
   }
   if (e.status === 401 && e.code === 'AUTH_REQUIRED') {
-    if (step === 'sign-in') return 'That email and password don’t match. Check them and try again.'
-    if (step === 'verify' || step === 'reset') return wrongCode
+    if (step === 'sign-in') return 'wrong-password'
+    // Sign-up with an email that has a verified account and a different password
+    if (step === 'sign-up') return 'existing-account'
+    if (step === 'verify' || step === 'reset') return 'wrong-code'
   }
   return null
+}
+
+/**
+ * What went wrong on an auth screen, with a title and a sentence, or null to fall back to `errorMessage`.
+ * The API returns 401 AUTH_REQUIRED for a wrong password and for a wrong or expired code, so the screen
+ * decides what it means (roadmap fact 4, backend question 3). A missing account is a 401 from sign-in and a
+ * 404 from asking for a verification code; both read the same.
+ */
+/** The words for an auth problem the screen found itself (e.g. a reset code for an email without an account). */
+export function authProblemFor(kind: AuthProblemKind): AuthProblem {
+  return { kind, ...authProblems[kind] }
+}
+
+export function authProblem(error: unknown, step: AuthStep): AuthProblem | null {
+  if (!error) return null
+  const kind = authProblemKind(error, step)
+  return kind ? authProblemFor(kind) : null
 }

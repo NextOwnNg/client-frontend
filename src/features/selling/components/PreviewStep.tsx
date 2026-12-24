@@ -1,3 +1,4 @@
+import { onlyCity } from '@/features/config/api'
 import { Eye, PartyPopper, PencilLine } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
@@ -58,7 +59,7 @@ export function PreviewStep({
     seller,
     config,
   })
-  const area = config.areas.find((a) => a.id === input.areaId)?.name ?? config.cityName
+  const area = config.areas.find((a) => a.id === input.areaId)?.name ?? onlyCity(config) ?? ''
 
   return (
     <div className="flex flex-col gap-6">

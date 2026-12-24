@@ -170,7 +170,7 @@ export function inputToDetail(input: ListingInput, meta: DetailMeta): ListingDet
     defectSummary: defects[0],
     acceptedModes: input.modes,
     askingKobo: input.modes.includes('CASH') ? input.askingKobo : null,
-    areaName: meta.config.areas.find((a) => a.id === input.areaId)?.name ?? meta.config.cityName,
+    areaName: meta.config.areas.find((a) => a.id === input.areaId)?.name ?? '',
     status: meta.status,
     urgencyEndsAt: meta.urgencyEndsAt,
     promoted: false,

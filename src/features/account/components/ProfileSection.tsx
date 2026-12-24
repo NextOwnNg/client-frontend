@@ -13,6 +13,7 @@ import { displayNameSchema } from '@/features/account/profile-schema'
 import { errorMessage, fieldError, isSignedOut } from '@/lib/api/error-message'
 import { useFormDraft } from '@/stores/drafts'
 import type { Me, RuntimeConfig } from '@/types/api'
+import { areaOptions } from '@/features/config/api'
 
 const profileSchema = z.object({
   displayName: displayNameSchema,
@@ -94,7 +95,7 @@ export function ProfileSection({ me, config }: { me: Me; config?: RuntimeConfig 
           render={({ field }) => (
             <CheckList
               label="Your area"
-              options={(config?.areas ?? []).map((a) => ({ value: a.id, label: a.name }))}
+              options={areaOptions(config)}
               value={field.value ? [field.value] : []}
               onChange={([areaId]) => field.onChange(areaId ?? null)}
               single

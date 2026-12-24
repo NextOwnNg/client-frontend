@@ -32,6 +32,8 @@ const fail = (promise: Promise<unknown>) =>
   )
 
 const get = async <T>(path: string) => (await apiClient.get<T>(path)).data
+/** `/me` is on the live contract: wrapped as `{ success, data, request_id }`. */
+const getMe = async () => (await apiClient.get<{ data: Me }>('/me')).data.data
 const report = (input: Partial<NewReport>) =>
   apiClient.post<ReportReceipt>('/reports', {
     targetType: 'listing',
@@ -209,7 +211,7 @@ describe('mock appeals API (ruling R7-5)', () => {
     const { data } = await appeal('I think the listing was flagged by mistake. It is my own phone.')
     expect(data.caseRef).toMatch(/^NX-\d{6}$/)
     expect(data.status).toBe('RECEIVED')
-    expect((await get<Me>('/me')).appeal?.caseRef).toBe(data.caseRef)
+    expect((await getMe()).appeal?.caseRef).toBe(data.caseRef)
 
     const second = await fail(appeal('Following up on my earlier request, please review.'))
     expect(second.status).toBe(409)
@@ -224,13 +226,13 @@ describe('mock profile photos (FE-SET-01)', () => {
     form.append('file', file)
     const media = (await apiClient.post<MediaRef>('/media', form)).data
 
-    const me = (await apiClient.patch<Me>('/me', { avatarId: media.id })).data
+    const me = (await apiClient.patch<{ data: Me }>('/me', { avatarId: media.id })).data.data
     expect(me.avatarUrl).toBe(media.url)
     expect((await get<{ avatarUrl?: string }>(`/users/${SAMPLE_MEMBER_ID}`)).avatarUrl).toBe(media.url)
     expect((await get<ListingDetail>('/listings/l1')).seller.avatarUrl).toBe(media.url)
 
     await apiClient.patch('/me', { avatarId: null })
-    expect((await get<Me>('/me')).avatarUrl).toBeUndefined()
+    expect((await getMe()).avatarUrl).toBeUndefined()
   })
 
   it('refuses a photo that was never uploaded', async () => {

@@ -1,4 +1,5 @@
 import { http, HttpResponse, type RequestHandler } from 'msw'
+import { mockCatalog } from '@/mocks/catalog'
 import { categories, runtimeConfig } from '@/mocks/fixtures/config'
 import { apiBaseUrl } from '@/lib/env'
 import { apiMode } from '@/lib/env'
@@ -34,7 +35,7 @@ const PAGE_SIZE = 12
 function filterListings(params: URLSearchParams): ListingDetail[] {
   const q = params.get('q')?.trim().toLowerCase()
   const categoryIds = list(params.get('category'))
-  const areaNames = list(params.get('area')).map((id) => runtimeConfig.areas.find((a) => a.id === id)?.name)
+  const areaNames = list(params.get('area')).map((id) => mockCatalog().areas.find((a) => a.id === id)?.name)
   const modes = list(params.get('mode'))
   const conditions = list(params.get('condition')) as ItemCondition[]
   const urgent = params.get('urgent') === 'true'
@@ -97,6 +98,9 @@ const nairaParam = (value: string | null) => {
   return Number.isFinite(n) && n >= 0 ? n * 100 : null
 }
 
+/** A success on the live contract: `{ success, data, request_id }`. */
+const enveloped = (data: unknown) => HttpResponse.json({ success: true, data, request_id: crypto.randomUUID() })
+
 const notFound = (message: string) => HttpResponse.json({ code: 'NOT_FOUND', message }, { status: 404 })
 
 export const handlers: RequestHandler[] = [
@@ -108,7 +112,25 @@ export const handlers: RequestHandler[] = [
   ...trustHandlers,
   ...promotionsHandlers,
 
-  http.get(`${API}/config`, async () => (await network()) ?? HttpResponse.json(runtimeConfig)),
+  // The catalog on the live contract: wrapped, cities with their areas, categories with their fields
+  http.get(`${API}/cities`, async () => {
+    const failure = await network()
+    if (failure) return failure
+    return enveloped(
+      runtimeConfig.cities.map((c) => ({
+        ...c,
+        slug: c.id,
+        areas: runtimeConfig.areas.filter((a) => a.cityId === c.id).map(({ id, name }) => ({ id, name, slug: id })),
+      })),
+    )
+  }),
+  http.get(`${API}/categories`, async () => {
+    const failure = await network()
+    if (failure) return failure
+    return enveloped(
+      categories.map((c) => ({ ...c, slug: c.id, isActive: true, createdAt: '2026-10-01T00:00:00.000Z' })),
+    )
+  }),
 
   http.get(`${API}/listings/suggest`, async ({ request }) => {
     const failure = await network()

@@ -2,17 +2,18 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { Button } from '@heroui/react'
 import { Controller, useForm } from 'react-hook-form'
 import { z } from 'zod'
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
+import { Link, useLocation, useSearchParams } from 'react-router'
 import { Seo } from '@/components/seo/Seo'
 import { Banner } from '@/components/ui/Banner'
 import { PasswordField } from '@/components/ui/PasswordField'
 import { TextField } from '@/components/ui/TextField'
-import { useSignUp } from '@/features/account/api'
+import { useSignUp } from '@/features/account/auth-api'
 import { emailSchema, newPasswordSchema, PASSWORD_MAX } from '@/features/account/auth-schema'
 import { PasswordStrengthMeter } from '@/features/account/components/PasswordStrengthMeter'
-import { errorReason, fieldError, fieldErrorsOf, waitSeconds } from '@/lib/api/error-message'
-import { loginPath, safeNext, verifyPath } from '@/lib/auth/next'
-import type { AuthState, VerifyState } from '@/pages/auth/LoginPage'
+import { useStartedSession } from '@/features/account/use-started-session'
+import { authProblem, errorReason, fieldError, fieldErrorsOf, waitSeconds } from '@/lib/api/error-message'
+import { loginPath, safeNext } from '@/lib/auth/next'
+import type { AuthState } from '@/pages/auth/LoginPage'
 
 const signUpSchema = z.object({ email: emailSchema, password: newPasswordSchema })
 
@@ -20,11 +21,11 @@ type SignUpInput = z.input<typeof signUpSchema>
 type SignUpForm = z.output<typeof signUpSchema>
 
 export function SignupPage() {
-  const navigate = useNavigate()
   const [params] = useSearchParams()
   const next = safeNext(params.get('next'))
   const carried = (useLocation().state as AuthState | null)?.email ?? ''
   const signUp = useSignUp()
+  const startSession = useStartedSession(next)
   const { control, handleSubmit, setError, watch } = useForm<SignUpInput, unknown, SignUpForm>({
     resolver: zodResolver(signUpSchema),
     defaultValues: { email: carried, password: '' },
@@ -33,13 +34,7 @@ export function SignupPage() {
 
   const submit = handleSubmit(async (values) => {
     try {
-      const { resendAfterSeconds } = await signUp.mutateAsync(values)
-      const state: VerifyState = {
-        email: values.email,
-        resendAt: Date.now() + resendAfterSeconds * 1000,
-        from: 'signup',
-      }
-      void navigate(verifyPath(next), { state })
+      startSession(values.email, await signUp.mutateAsync(values), 'signup')
     } catch (error) {
       for (const field of ['email', 'password'] as const) {
         const message = fieldError(error, field)
@@ -55,7 +50,7 @@ export function SignupPage() {
       <p className="mt-2 text-body text-muted">We’ll email you a 6-digit code to confirm it’s you.</p>
 
       <form noValidate onSubmit={(e) => void submit(e)} className="mt-6 flex flex-col gap-5">
-        <SignUpError error={signUp.error} />
+        <SignUpError error={signUp.error} email={email.trim()} next={next} />
         <Controller
           control={control}
           name="email"
@@ -122,16 +117,28 @@ export function SignupPage() {
   )
 }
 
-function SignUpError({ error }: { error: Error | null }) {
+function SignUpError({ error, email, next }: { error: Error | null; email: string; next: string }) {
   // A rejected email or password shows on its field instead
   if (!error || fieldErrorsOf(error)) return null
-  const waiting = waitSeconds(error) !== undefined
+  const problem = authProblem(error, 'sign-up')
+  const waiting = !problem && waitSeconds(error) !== undefined
   return (
     <Banner
-      tone={waiting ? 'warning' : 'danger'}
-      title={waiting ? 'Please wait before asking for another code' : "We couldn't send the code"}
+      tone={problem || waiting ? 'warning' : 'danger'}
+      title={problem?.title ?? (waiting ? 'Please wait a moment' : "We couldn't create your account")}
+      action={
+        problem?.kind === 'existing-account' ? (
+          <Link
+            to={loginPath(next)}
+            state={{ email } satisfies AuthState}
+            className="inline-flex min-h-11 items-center text-compact font-semibold text-action underline-offset-4 hover:underline"
+          >
+            Sign in instead
+          </Link>
+        ) : undefined
+      }
     >
-      {errorReason(error)}
+      {problem?.message ?? errorReason(error)}
     </Banner>
   )
 }

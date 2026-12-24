@@ -40,9 +40,11 @@ const ready = { source: 'mock', production: 'on' } as const
 const hidden = { source: 'mock', production: 'hidden' } as const
 
 export const AREAS: Record<Area, AreaRule> = {
-  // Ready on the server; each phase switches its own to live (roadmap phases 1–5)
-  auth: ready,
-  catalog: ready,
+  // Live: sign-in, sign-up, email codes, password reset and the account (Phase 1)
+  auth: { source: 'live', production: 'on' },
+  // Live: cities, areas and categories (Phase 1). Mock areas check IDs against it through mockCatalog()
+  catalog: { source: 'live', production: 'on' },
+  // Ready on the server; each phase switches its own to live (roadmap phases 2–5)
   discovery: ready,
   selling: ready,
   media: ready,

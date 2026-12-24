@@ -1,22 +1,28 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Button, toast } from '@heroui/react'
+import { Button } from '@heroui/react'
 import { Controller, useForm } from 'react-hook-form'
 import { z } from 'zod'
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
+import { Link, useLocation, useSearchParams } from 'react-router'
 import { Seo } from '@/components/seo/Seo'
 import { Banner } from '@/components/ui/Banner'
 import { PasswordField } from '@/components/ui/PasswordField'
 import { TextField } from '@/components/ui/TextField'
-import { useResendEmailCode, useSignIn } from '@/features/account/api'
+import { useSignIn } from '@/features/account/auth-api'
 import { emailSchema } from '@/features/account/auth-schema'
 import { authCopy } from '@/features/account/copy'
-import { toApiError } from '@/lib/api/api-error'
-import { errorReason, fieldError, fieldErrorsOf, inputProblem, waitSeconds } from '@/lib/api/error-message'
-import { forgotPasswordPath, onboardingPath, safeNext, signupPath, verifyPath } from '@/lib/auth/next'
+import { useStartedSession } from '@/features/account/use-started-session'
+import { authProblem, errorReason, fieldError, fieldErrorsOf, inputProblem, waitSeconds } from '@/lib/api/error-message'
+import { forgotPasswordPath, safeNext, signupPath } from '@/lib/auth/next'
 
-export type AuthState = { email?: string }
+/** What one auth page hands the next: the typed email, and a notice to show on arrival. Never a token. */
+export type AuthState = { email?: string; notice?: 'email-confirmed' | 'password-changed' }
 
-export type VerifyState = { email: string; resendAt: number; from: 'login' | 'signup' }
+export type { VerifyState } from '@/features/account/use-started-session'
+
+const notices = {
+  'email-confirmed': { title: 'Your email is confirmed', body: 'Sign in to continue.' },
+  'password-changed': { title: 'Password changed', body: 'Sign in with your new password.' },
+} as const
 
 const signInSchema = z.object({
   email: emailSchema,
@@ -27,12 +33,13 @@ type SignInInput = z.input<typeof signInSchema>
 type SignInForm = z.output<typeof signInSchema>
 
 export function LoginPage() {
-  const navigate = useNavigate()
   const [params] = useSearchParams()
   const next = safeNext(params.get('next'))
-  const carried = (useLocation().state as AuthState | null)?.email ?? ''
+  const arrived = useLocation().state as AuthState | null
+  const carried = arrived?.email ?? ''
+  const notice = arrived?.notice ? notices[arrived.notice] : null
   const signIn = useSignIn()
-  const resend = useResendEmailCode()
+  const startSession = useStartedSession(next)
   const { control, handleSubmit, setError, watch } = useForm<SignInInput, unknown, SignInForm>({
     resolver: zodResolver(signInSchema),
     defaultValues: { email: carried, password: '' },
@@ -41,32 +48,14 @@ export function LoginPage() {
 
   const submit = handleSubmit(async (values) => {
     try {
-      const { user } = await signIn.mutateAsync(values)
-      if (!user.onboarded) {
-        void navigate(onboardingPath(next), { replace: true })
-        return
-      }
-      toast.success('Welcome back.')
-      void navigate(next, { replace: true })
+      startSession(values.email, await signIn.mutateAsync(values), 'login')
     } catch (error) {
-      if (toApiError(error).code === 'EMAIL_UNVERIFIED') return confirmEmailFirst(values.email)
       for (const field of ['email', 'password'] as const) {
         const message = fieldError(error, field)
         if (message) setError(field, { message })
       }
     }
   })
-
-  // The password was right but the email was never confirmed: send a fresh code and finish that first
-  async function confirmEmailFirst(address: string) {
-    try {
-      const { resendAfterSeconds } = await resend.mutateAsync(address)
-      const state: VerifyState = { email: address, resendAt: Date.now() + resendAfterSeconds * 1000, from: 'login' }
-      void navigate(verifyPath(next), { state })
-    } catch {
-      // Shown by the banner
-    }
-  }
 
   const carry: AuthState = { email: email.trim() }
 
@@ -77,7 +66,12 @@ export function LoginPage() {
       <p className="mt-2 text-body text-muted">Welcome back. Sign in with your email and password.</p>
 
       <form noValidate onSubmit={(e) => void submit(e)} className="mt-6 flex flex-col gap-5">
-        <SignInError error={signIn.error ?? resend.error} />
+        {notice && !signIn.error && (
+          <Banner tone="success" title={notice.title}>
+            {notice.body}
+          </Banner>
+        )}
+        <SignInError error={signIn.error} email={email.trim()} next={next} />
         <Controller
           control={control}
           name="email"
@@ -120,7 +114,7 @@ export function LoginPage() {
             Forgot password?
           </Link>
         </div>
-        <Button type="submit" fullWidth isPending={signIn.isPending || resend.isPending}>
+        <Button type="submit" fullWidth isPending={signIn.isPending}>
           Sign in
         </Button>
       </form>
@@ -139,17 +133,28 @@ export function LoginPage() {
   )
 }
 
-function SignInError({ error }: { error: Error | null }) {
-  // A rejected field shows on the field; an unconfirmed email moves on to the code step instead
-  if (!error || fieldErrorsOf(error) || toApiError(error).code === 'EMAIL_UNVERIFIED') return null
-  const waiting = waitSeconds(error) !== undefined
-  const wrong = toApiError(error).code === 'INVALID_CREDENTIALS'
+function SignInError({ error, email, next }: { error: Error | null; email: string; next: string }) {
+  // A rejected field shows on the field
+  if (!error || fieldErrorsOf(error)) return null
+  const problem = authProblem(error, 'sign-in')
+  const waiting = !problem && waitSeconds(error) !== undefined
   return (
     <Banner
-      tone={waiting ? 'warning' : 'danger'}
-      title={waiting ? 'Too many tries' : wrong ? 'Check your email and password' : "We couldn't sign you in"}
+      tone={waiting || problem?.kind === 'code-sent-recently' ? 'warning' : 'danger'}
+      title={problem?.title ?? (waiting ? 'Too many tries' : "We couldn't sign you in")}
+      action={
+        problem?.kind === 'no-account' ? (
+          <Link
+            to={signupPath(next)}
+            state={{ email } satisfies AuthState}
+            className="inline-flex min-h-11 items-center text-compact font-semibold text-action underline-offset-4 hover:underline"
+          >
+            Create an account instead
+          </Link>
+        ) : undefined
+      }
     >
-      {inputProblem(error) ?? errorReason(error)}
+      {problem?.message ?? inputProblem(error) ?? errorReason(error)}
     </Banner>
   )
 }

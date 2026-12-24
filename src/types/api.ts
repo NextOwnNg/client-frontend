@@ -9,6 +9,8 @@ export type ItemCondition = 'LIKE_NEW' | 'GOOD' | 'FAIR' | 'FOR_PARTS'
 
 export type CashDirection = 'OFFERER_PAYS_OWNER' | 'OWNER_PAYS_OFFERER' | 'NONE'
 
+export type City = { id: string; name: string }
+
 export type Area = { id: string; name: string; cityId: string }
 
 export type CategoryField = {
@@ -81,9 +83,9 @@ export type Me = {
   displayName: string | null
   areaId: string | null
   interests: string[]
-  /** The sign-in email, confirmed with a code at sign-up. Never shown to other people. */
-  email: string
-  /** Null until onboarding collects the phone. It's a contact detail only: never verified, never shown to others. */
+  /** The sign-in email, confirmed with a code at sign-up. Never shown to other people. Null for legacy accounts. */
+  email: string | null
+  /** The server still sends it for older accounts; the app no longer collects or shows a phone. */
   phoneLast4: string | null
   onboarded: boolean
   restricted: boolean
@@ -102,8 +104,6 @@ export type Appeal = { caseRef: string; status: 'RECEIVED' | 'IN_REVIEW' | 'DECI
 
 /** `PATCH /me`. `acceptTerms` records the terms and 18+ acknowledgment that completes onboarding (ACC-04). */
 export type MeUpdate = Partial<Pick<Me, 'displayName' | 'areaId' | 'interests' | 'marketingOptIn'>> & {
-  /** A Nigerian mobile in international form (+234…). Required before onboarding can complete. */
-  phone?: string
   acceptTerms?: { version: string; adult: boolean }
   /** An uploaded photo's media id, or null to remove the profile photo. */
   avatarId?: string | null
@@ -201,7 +201,8 @@ export type ListingSuggestion =
 export type Paginated<T> = { items: T[]; nextCursor: string | null; total?: number }
 
 export type RuntimeConfig = {
-  cityName: string
+  /** The cities with active areas, in the server's display order (`GET /cities`). */
+  cities: City[]
   areas: Area[]
   categories: Category[]
   offerLifetimeHours: number

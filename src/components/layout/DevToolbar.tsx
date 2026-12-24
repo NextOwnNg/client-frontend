@@ -3,6 +3,7 @@ import { FlaskConical, X } from 'lucide-react'
 import { useState } from 'react'
 import { useMatch } from 'react-router'
 import { meKey, useMe } from '@/features/account/api'
+import { isAreaMocked } from '@/lib/features'
 import { mockAuth, SAMPLE_CODE, SAMPLE_MEMBER_EMAIL, SAMPLE_MEMBER_ID, SAMPLE_PASSWORD } from '@/mocks/db/auth'
 import { mockFeed } from '@/mocks/db/feed'
 import { mockMessages } from '@/mocks/db/messages'
@@ -154,63 +155,72 @@ export function DevToolbar() {
         </button>
       </div>
 
-      <div className="mt-4 border-t border-white/15 pt-3">
-        <p className="font-semibold">Account</p>
-        <p className="mt-1 font-medium">{me ? `Signed in as ${me.displayName ?? 'a new member'}` : 'Signed out'}</p>
-        <p className="mt-1 text-white/70">
-          Sample member: <span className="font-semibold break-all text-paper">{SAMPLE_MEMBER_EMAIL}</span> with password{' '}
-          <span className="font-semibold text-paper">{SAMPLE_PASSWORD}</span>. Emailed codes are always{' '}
-          <span className="tabular font-semibold text-paper">{SAMPLE_CODE}</span>.
-        </p>
-        <div className="mt-2 flex gap-2">
-          {me ? (
-            <button type="button" onClick={() => act('Signed out.', () => mockAuth.expireSession())} className={tool}>
-              Sign out
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => act('Signed in as the sample member.', () => mockAuth.signInAs(SAMPLE_MEMBER_ID))}
-              className={tool}
-            >
-              Sign in as sample member
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => act('Next code request will be refused.', () => mockAuth.rateLimitNextRequest())}
-            className={tool}
-          >
-            Rate-limit next code
-          </button>
-        </div>
-        {me && (
+      {/* Mock sign-in controls only while sign-in itself is mocked; a live session lives on the server */}
+      {isAreaMocked('auth') ? (
+        <div className="mt-4 border-t border-white/15 pt-3">
+          <p className="font-semibold">Account</p>
+          <p className="mt-1 font-medium">{me ? `Signed in as ${me.displayName ?? 'a new member'}` : 'Signed out'}</p>
+          <p className="mt-1 text-white/70">
+            Sample member: <span className="font-semibold break-all text-paper">{SAMPLE_MEMBER_EMAIL}</span> with
+            password <span className="font-semibold text-paper">{SAMPLE_PASSWORD}</span>. Emailed codes are always{' '}
+            <span className="tabular font-semibold text-paper">{SAMPLE_CODE}</span>.
+          </p>
           <div className="mt-2 flex gap-2">
+            {me ? (
+              <button type="button" onClick={() => act('Signed out.', () => mockAuth.expireSession())} className={tool}>
+                Sign out
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => act('Signed in as the sample member.', () => mockAuth.signInAs(SAMPLE_MEMBER_ID))}
+                className={tool}
+              >
+                Sign in as sample member
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => {
-                // The server forgets the session but the app isn't told: the next member request finds out
-                mockAuth.expireSession()
-                setNote('Session expired. Save something to see the prompt.')
-              }}
+              onClick={() => act('Next code request will be refused.', () => mockAuth.rateLimitNextRequest())}
               className={tool}
             >
-              Expire session
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                act(me.restricted ? 'Restriction lifted.' : 'Account restricted.', () =>
-                  mockAuth.setRestricted(!me.restricted),
-                )
-              }
-              className={tool}
-            >
-              {me.restricted ? 'Lift restriction' : 'Restrict account'}
+              Rate-limit next code
             </button>
           </div>
-        )}
-      </div>
+          {me && (
+            <div className="mt-2 flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  // The server forgets the session but the app isn't told: the next member request finds out
+                  mockAuth.expireSession()
+                  setNote('Session expired. Save something to see the prompt.')
+                }}
+                className={tool}
+              >
+                Expire session
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  act(me.restricted ? 'Restriction lifted.' : 'Account restricted.', () =>
+                    mockAuth.setRestricted(!me.restricted),
+                  )
+                }
+                className={tool}
+              >
+                {me.restricted ? 'Lift restriction' : 'Restrict account'}
+              </button>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="mt-4 border-t border-white/15 pt-3">
+          <p className="font-semibold">Account</p>
+          <p className="mt-1 font-medium">{me ? `Signed in as ${me.displayName ?? 'a new member'}` : 'Signed out'}</p>
+          <p className="mt-1 text-white/70">Sign-in uses the real API. Codes arrive by email.</p>
+        </div>
+      )}
 
       {me && (
         <div className="mt-4 border-t border-white/15 pt-3">

@@ -25,6 +25,7 @@ export type ApiErrorCode =
   | 'SERVICE_UNAVAILABLE'
   | 'ACCOUNT_NOT_FOUND'
   | 'EMAIL_VERIFICATION_RESEND_LIMIT'
+  | 'PASSWORD_RESET_RESEND_LIMIT'
   | 'IDEMPOTENCY_KEY_REUSED'
   /** A response didn't match the agreed shape (src/lib/api/envelope.ts). */
   | 'CONTRACT_MISMATCH'

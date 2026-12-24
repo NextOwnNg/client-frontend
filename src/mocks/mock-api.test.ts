@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { isApiError } from '@/lib/api/api-error'
+import { fetchRuntimeConfig } from '@/features/config/api'
 import { apiClient } from '@/lib/api/client'
-import type { ListingDetail, ListingSuggestion, ListingSummary, Paginated, RuntimeConfig } from '@/types/api'
+import type { ListingDetail, ListingSuggestion, ListingSummary, Paginated } from '@/types/api'
 
 describe('mock API', () => {
-  it('serves runtime config with mock categories and pilot defaults', async () => {
-    const { data } = await apiClient.get<RuntimeConfig>('/config')
+  it('serves the mock catalog, from which the app builds runtime config with pilot defaults', async () => {
+    const data = await fetchRuntimeConfig()
 
     expect(data.categories.map((c) => c.id)).toEqual(['phones', 'laptops', 'gaming', 'home'])
     expect(data.offerLifetimeHours).toBe(72)

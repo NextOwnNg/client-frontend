@@ -15,6 +15,7 @@ import { formatWAT } from '@/lib/time/time'
 import type { TradeMode } from '@/types/api'
 import type { StepProps } from '@/features/selling/components/wizard-step'
 import { FieldAnchor } from '@/components/ui/FieldAnchor'
+import { areaOptions } from '@/features/config/api'
 
 type ModeChoice = 'CASH' | 'SWAP' | 'BOTH'
 
@@ -95,7 +96,7 @@ export function TradeStep({ input, change, errors, config, published }: StepProp
       <FieldAnchor name="areaId" className="flex flex-col gap-1">
         <CheckList
           label="Where will you meet?"
-          options={config.areas.map((a) => ({ value: a.id, label: a.name }))}
+          options={areaOptions(config)}
           value={input.areaId ? [input.areaId] : []}
           onChange={([areaId]) => change({ areaId: areaId ?? null })}
           single

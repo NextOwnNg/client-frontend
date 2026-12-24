@@ -12,6 +12,7 @@ import { mockListings } from '@/mocks/db/listings'
 import { mockOffers } from '@/mocks/db/offers'
 import { mockTransactions } from '@/mocks/db/transactions'
 import { mediaDb } from '@/mocks/db/media'
+import { useChallengeStore } from '@/features/account/challenge'
 import { useDraftStore } from '@/stores/drafts'
 import { useSessionStore } from '@/stores/session'
 import { resetAreaOverrides } from '@/lib/features'
@@ -63,6 +64,7 @@ afterEach(() => {
   // Client stores outlive a render; every test starts signed out with no drafts
   useSessionStore.setState({ status: 'unknown', userId: null, onboarded: false, restricted: false, expired: false })
   useDraftStore.setState({ drafts: {} })
+  useChallengeStore.getState().clear()
   sessionStorage.clear()
   cleanup()
 })

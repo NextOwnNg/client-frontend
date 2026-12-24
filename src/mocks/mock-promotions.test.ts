@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { isApiError } from '@/lib/api/api-error'
+import { fetchRuntimeConfig } from '@/features/config/api'
 import { apiClient } from '@/lib/api/client'
 import { mockAuth, SAMPLE_MEMBER_ID } from '@/mocks/db/auth'
 import { listingReview } from '@/mocks/db/listing-review'
@@ -13,7 +14,6 @@ import type {
   OwnListing,
   OwnPromotion,
   Paginated,
-  RuntimeConfig,
 } from '@/types/api'
 
 const DAY = 86_400_000
@@ -76,8 +76,8 @@ async function promoted(options?: { live?: boolean }) {
 beforeEach(() => mockAuth.signInAs(SAMPLE_MEMBER_ID))
 
 describe('mock promotions', () => {
-  it('serves the promotion packages in config', async () => {
-    const { data } = await apiClient.get<RuntimeConfig>('/config')
+  it('serves the promotion packages in config while promotion is mocked', async () => {
+    const data = await fetchRuntimeConfig()
 
     expect(data.promotionPackages.map((p) => [p.id, p.days, p.priceKobo])).toEqual([
       ['p3', 3, 150_000],

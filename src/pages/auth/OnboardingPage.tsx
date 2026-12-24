@@ -8,16 +8,13 @@ import { Seo } from '@/components/seo/Seo'
 import { Banner } from '@/components/ui/Banner'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { CheckList } from '@/components/ui/ChoiceList'
-import { PhoneField } from '@/components/ui/PhoneField'
 import { TextField } from '@/components/ui/TextField'
 import { useUpdateMe } from '@/features/account/api'
-import { phoneSchema } from '@/features/account/auth-schema'
 import { InterestPicker } from '@/features/account/components/InterestPicker'
-import { authCopy } from '@/features/account/copy'
 import { TERMS_VERSION } from '@/features/account/policy'
 import { displayNameSchema } from '@/features/account/profile-schema'
 import { RestrictedBanner } from '@/features/account/RestrictedBanner'
-import { useRuntimeConfig } from '@/features/config/api'
+import { areaOptions, cityOfArea, onlyCity, useRuntimeConfig } from '@/features/config/api'
 import { errorMessage, fieldError, isSignedOut } from '@/lib/api/error-message'
 import { safeNext } from '@/lib/auth/next'
 import { copy } from '@/lib/copy/copy'
@@ -30,7 +27,6 @@ const UNLISTED = 'unlisted'
 
 const onboardingSchema = z.object({
   displayName: displayNameSchema,
-  phone: phoneSchema,
   areaId: z.string().nullable(),
   interests: z.array(z.string()),
   terms: z.boolean().refine(Boolean, 'Agree to the Terms and Privacy Policy to continue.'),
@@ -43,7 +39,6 @@ type OnboardingForm = z.output<typeof onboardingSchema>
 
 const emptyForm: OnboardingInput = {
   displayName: '',
-  phone: null,
   areaId: null,
   interests: [],
   terms: false,
@@ -81,8 +76,6 @@ export function OnboardingPage() {
 
   if (onboarded) return <Navigate to={next} replace />
 
-  const city = config?.cityName ?? 'the pilot city'
-
   function goToStep(target: 1 | 2) {
     const nextParams = new URLSearchParams(params)
     if (target === 2) nextParams.set('step', '2')
@@ -92,7 +85,7 @@ export function OnboardingPage() {
 
   // Step 1 checks only its own fields; the rest are checked when the whole form is sent
   async function submitStepOne() {
-    if (await trigger(['displayName', 'phone'])) goToStep(2)
+    if (await trigger(['displayName'])) goToStep(2)
   }
 
   const submitStepTwo = handleSubmit(
@@ -101,7 +94,6 @@ export function OnboardingPage() {
       try {
         await update.mutateAsync({
           displayName: values.displayName,
-          phone: values.phone,
           areaId: area,
           interests: values.interests,
           marketingOptIn: values.marketing,
@@ -111,17 +103,16 @@ export function OnboardingPage() {
         if (area) setAreaIds([area])
         toast.success('You’re all set.')
       } catch (error) {
-        // The name and phone have their fields on step 1, so a problem with either goes back there
-        const stepOne = (['displayName', 'phone'] as const).filter((field) => {
-          const message = fieldError(error, field)
-          if (message) setError(field, { message })
-          return Boolean(message)
-        })
-        if (stepOne.length) goToStep(1)
+        // The name has its field on step 1, so a problem with it goes back there
+        const message = fieldError(error, 'displayName')
+        if (message) {
+          setError('displayName', { message })
+          goToStep(1)
+        }
       }
     },
     // A name that became invalid (for example, edited in another tab) sends the person back to fix it
-    (errors) => (errors.displayName || errors.phone) && goToStep(1),
+    (errors) => errors.displayName && goToStep(1),
   )
 
   return (
@@ -158,18 +149,6 @@ export function OnboardingPage() {
               />
             )}
           />
-          <Controller
-            control={control}
-            name="phone"
-            render={({ field, fieldState }) => (
-              <PhoneField
-                value={field.value ? field.value.replace(/^\+234/, '') : ''}
-                onChange={field.onChange}
-                error={fieldState.error?.message}
-                hint={authCopy.whyPhone}
-              />
-            )}
-          />
           <div className="flex flex-col gap-2">
             <Controller
               control={control}
@@ -177,10 +156,7 @@ export function OnboardingPage() {
               render={({ field }) => (
                 <CheckList
                   label="Your area"
-                  options={[
-                    ...(config?.areas ?? []).map((a) => ({ value: a.id, label: a.name })),
-                    { value: UNLISTED, label: 'My area isn’t listed' },
-                  ]}
+                  options={[...areaOptions(config), { value: UNLISTED, label: 'My area isn’t listed' }]}
                   value={field.value ? [field.value] : []}
                   onChange={([chosen]) => field.onChange(chosen ?? null)}
                   single
@@ -189,8 +165,8 @@ export function OnboardingPage() {
             />
             <p className="text-compact text-muted">
               {areaId === UNLISTED
-                ? `That’s fine. You’ll see items from across ${city}, and you can choose an area later.`
-                : `The part of ${city} where you usually meet to trade. We never ask for your address.`}
+                ? `That’s fine. You’ll see items from across ${onlyCity(config) ?? 'every area'}, and you can choose an area later.`
+                : `The part of ${cityOfArea(config, areaId) ?? onlyCity(config) ?? 'your city'} where you usually meet to trade. We never ask for your address.`}
             </p>
           </div>
           <Button type="submit" fullWidth>
@@ -199,15 +175,12 @@ export function OnboardingPage() {
         </form>
       ) : (
         <form noValidate onSubmit={(e) => void submitStepTwo(e)} className="mt-6 flex flex-col gap-6">
-          {/* The name and phone have their own fields on step 1; an ended session gets the sign-in prompt */}
-          {update.error &&
-            !fieldError(update.error, 'displayName') &&
-            !fieldError(update.error, 'phone') &&
-            !isSignedOut(update.error) && (
-              <Banner tone="danger" title="We couldn't save your profile">
-                {errorMessage(update.error)} Your answers are kept.
-              </Banner>
-            )}
+          {/* The name has its own field on step 1; an ended session gets the sign-in prompt */}
+          {update.error && !fieldError(update.error, 'displayName') && !isSignedOut(update.error) && (
+            <Banner tone="danger" title="We couldn't save your profile">
+              {errorMessage(update.error)} Your answers are kept.
+            </Banner>
+          )}
           <div className="flex flex-col gap-2">
             <p id={interestsLabel} className="text-compact font-semibold text-ink">
               What are you interested in? <span className="font-normal text-muted">Optional</span>

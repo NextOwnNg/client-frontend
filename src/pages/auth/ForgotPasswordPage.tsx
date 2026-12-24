@@ -6,13 +6,15 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { Seo } from '@/components/seo/Seo'
 import { Banner } from '@/components/ui/Banner'
 import { TextField } from '@/components/ui/TextField'
-import { useForgotPassword } from '@/features/account/api'
+import { useRequestPasswordReset } from '@/features/account/auth-api'
 import { emailSchema } from '@/features/account/auth-schema'
-import { errorReason, fieldError, fieldErrorsOf, waitSeconds } from '@/lib/api/error-message'
+import { resetChallenge, useChallengeStore } from '@/features/account/challenge'
+import { authProblem, errorReason, fieldError, fieldErrorsOf, waitSeconds } from '@/lib/api/error-message'
 import { loginPath, resetPasswordPath, safeNext } from '@/lib/auth/next'
 import type { AuthState } from '@/pages/auth/LoginPage'
 
-export type ResetState = { email: string; resendAt: number }
+/** `/reset-password`'s router state. The challenge token stays in the in-memory challenge store. */
+export type ResetState = { email: string }
 
 const forgotSchema = z.object({ email: emailSchema })
 
@@ -24,7 +26,8 @@ export function ForgotPasswordPage() {
   const [params] = useSearchParams()
   const next = safeNext(params.get('next'))
   const carried = (useLocation().state as AuthState | null)?.email ?? ''
-  const forgot = useForgotPassword()
+  const forgot = useRequestPasswordReset()
+  const setChallenge = useChallengeStore((s) => s.set)
   const { control, handleSubmit, setError, watch } = useForm<ForgotInput, unknown, ForgotForm>({
     resolver: zodResolver(forgotSchema),
     defaultValues: { email: carried },
@@ -33,8 +36,8 @@ export function ForgotPasswordPage() {
 
   const submit = handleSubmit(async (values) => {
     try {
-      const { resendAfterSeconds } = await forgot.mutateAsync(values.email)
-      const state: ResetState = { email: values.email, resendAt: Date.now() + resendAfterSeconds * 1000 }
+      setChallenge(resetChallenge(values.email, await forgot.mutateAsync(values.email)))
+      const state: ResetState = { email: values.email }
       void navigate(resetPasswordPath(next), { state })
     } catch (error) {
       const message = fieldError(error, 'email')
@@ -55,12 +58,13 @@ export function ForgotPasswordPage() {
           <Banner
             tone={waitSeconds(forgot.error) !== undefined ? 'warning' : 'danger'}
             title={
-              waitSeconds(forgot.error) !== undefined
+              authProblem(forgot.error, 'forgot')?.title ??
+              (waitSeconds(forgot.error) !== undefined
                 ? 'Please wait before asking for another code'
-                : "We couldn't send the code"
+                : "We couldn't send the code")
             }
           >
-            {errorReason(forgot.error)}
+            {authProblem(forgot.error, 'forgot')?.message ?? errorReason(forgot.error)}
           </Banner>
         )}
         <Controller

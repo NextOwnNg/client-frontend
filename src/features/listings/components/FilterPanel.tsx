@@ -15,6 +15,7 @@ import {
 } from '@/features/listings/filters'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import type { ItemCondition, RuntimeConfig } from '@/types/api'
+import { areaOptions } from '@/features/config/api'
 
 const conditionOptions: { value: ItemCondition; label: string }[] = [
   { value: 'LIKE_NEW', label: 'Like new' },
@@ -89,7 +90,7 @@ export function FilterPanel({
       {/* Every list works the same way: tick as many as you like, or none for all */}
       <CheckList
         label="Area"
-        options={(config?.areas ?? []).map((a) => ({ value: a.id, label: a.name }))}
+        options={areaOptions(config)}
         value={filters.areas}
         onChange={(areas) => onChange({ ...filters, areas })}
       />

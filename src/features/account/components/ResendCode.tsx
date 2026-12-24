@@ -1,7 +1,7 @@
 import { Button } from '@heroui/react'
 import { Link } from 'react-router'
 import { formatCountdown } from '@/features/account/use-countdown'
-import { useMockApi } from '@/lib/env'
+import { isAreaMocked } from '@/lib/features'
 import { SAMPLE_CODE } from '@/mocks/sample-code'
 
 type ResendCodeProps = {
@@ -35,7 +35,8 @@ export function ResendCode({ secondsLeft, isPending, onSend, notice }: ResendCod
         </Link>
         .
       </p>
-      {(import.meta.env.DEV || useMockApi) && (
+      {/* Only the mock sends this code; a live sign-in sends a real email */}
+      {isAreaMocked('auth') && (
         <p className="mt-3 rounded-control border border-dashed border-border px-3 py-2 text-caption text-muted">
           Sample data: the code is <span className="tabular font-semibold text-ink">{SAMPLE_CODE}</span>
         </p>

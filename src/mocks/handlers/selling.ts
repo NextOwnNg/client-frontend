@@ -3,7 +3,7 @@ import { emptyListingInput, ownToInput, validateListing } from '@/features/selli
 import { apiBaseUrl } from '@/lib/env'
 import { listingsDb } from '@/mocks/db/listings'
 import { mediaDb } from '@/mocks/db/media'
-import { runtimeConfig } from '@/mocks/fixtures/config'
+import { mockCatalog } from '@/mocks/catalog'
 import { network } from '@/mocks/handlers/network'
 import type { ListingInput, MediaRef, OwnListing } from '@/types/api'
 import { mockViewer } from '@/mocks/viewer'
@@ -111,7 +111,7 @@ export const sellingHandlers: RequestHandler[] = [
     if (listing.status === 'DRAFT') return HttpResponse.json(listingsDb.update(listing.id, input))
 
     // Published listings must stay complete
-    const errors = validateListing(input, runtimeConfig)
+    const errors = validateListing(input, mockCatalog())
     if (Object.keys(errors).length) {
       return json(422, 'VALIDATION_ERROR', 'Check the highlighted fields', { field_errors: errors })
     }
@@ -144,7 +144,7 @@ export const sellingHandlers: RequestHandler[] = [
     if (listing.status !== 'DRAFT') return json(409, 'INVALID_STATE', 'This listing is already published')
 
     const input = ownToInput(listing)
-    const errors = validateListing(input, runtimeConfig)
+    const errors = validateListing(input, mockCatalog())
     if (Object.keys(errors).length) {
       return json(422, 'VALIDATION_ERROR', 'Some details are missing', { field_errors: errors })
     }
@@ -190,7 +190,7 @@ export const sellingHandlers: RequestHandler[] = [
     if (listing.status !== 'EXPIRED') return json(409, 'INVALID_STATE', 'Only expired listings can be renewed')
 
     const { quickSellHours = null } = (await request.json()) as { quickSellHours?: number | null }
-    if (quickSellHours !== null && !runtimeConfig.quickSellOptionsHours.includes(quickSellHours)) {
+    if (quickSellHours !== null && !mockCatalog().quickSellOptionsHours.includes(quickSellHours)) {
       return json(422, 'VALIDATION_ERROR', 'Choose a Quick Sell length', {
         field_errors: { quickSellHours: 'Choose how long Quick Sell runs.' },
       })

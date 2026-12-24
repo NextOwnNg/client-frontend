@@ -27,3 +27,13 @@ export function parseGap<S extends z.ZodType>(schema: S, value: unknown, where: 
   const path = issue?.path.length ? issue.path.join('.') : 'body'
   throw contractMismatch(where, `${path}: ${issue?.message ?? 'unexpected shape'}`)
 }
+
+/**
+ * The payload of a response the OpenAPI document types as `unknown` (some auth responses). Pass the result
+ * to `parseGap` with its contract-gaps schema. No body, or a body without the envelope, gives `undefined`.
+ */
+export function unwrapUnknown(res: { data?: unknown }): unknown {
+  const body = res.data
+  if (typeof body === 'object' && body !== null && 'data' in body) return body.data
+  return undefined
+}

@@ -4,7 +4,8 @@ import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
 import { routes } from '@/app/router'
 import { apiClient } from '@/lib/api/client'
-import { SAMPLE_MEMBER_EMAIL, SAMPLE_PASSWORD } from '@/mocks/db/auth'
+import { useChallengeStore } from '@/features/account/challenge'
+import { mockAuth, SAMPLE_MEMBER_EMAIL, SAMPLE_PASSWORD } from '@/mocks/db/auth'
 import { server } from '@/test/msw/server'
 import { renderWithProviders } from '@/test/utils'
 
@@ -53,7 +54,7 @@ describe('Email sign-in', () => {
   it('checks the fields before sending anything', async () => {
     let called = false
     server.use(
-      http.post(`${API}/auth/login`, () => {
+      http.post(`${API}/auth/session`, () => {
         called = true
         return HttpResponse.json({}, { status: 500 })
       }),
@@ -90,7 +91,7 @@ describe('Email sign-in', () => {
 
   it('asks for a wait after too many tries', async () => {
     server.use(
-      http.post(`${API}/auth/login`, () =>
+      http.post(`${API}/auth/session`, () =>
         HttpResponse.json({ code: 'RATE_LIMITED' }, { status: 429, headers: { 'Retry-After': '600' } }),
       ),
     )
@@ -102,8 +103,21 @@ describe('Email sign-in', () => {
     expect(await banner(/Wait 10 minutes/)).toHaveTextContent('Too many tries')
   })
 
+  it('says there’s no account for an unknown email, and offers to create one with it', async () => {
+    renderLogin()
+
+    await fillIn('nobody@example.com', 'correct horse')
+    await submit()
+
+    expect(await banner(/Check the spelling, or create an account/)).toHaveTextContent('No account for this email')
+    await userEvent.click(screen.getByRole('link', { name: 'Create an account instead' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Create an account' })).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: /Email/ })).toHaveValue('nobody@example.com')
+  })
+
   it('sends an account whose email was never confirmed on to the code step', async () => {
-    await apiClient.post('/auth/signup', { email: 'new@example.com', password: 'correct horse' })
+    await apiClient.post('/auth/session', { email: 'new@example.com', password: 'correct horse', createAccount: true })
+    mockAuth.clearCooldowns()
     const { router } = renderLogin()
 
     await fillIn('new@example.com', 'correct horse')
@@ -112,6 +126,26 @@ describe('Email sign-in', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Check your email' })).toBeInTheDocument()
     expect(screen.getByText('new@example.com')).toBeInTheDocument()
     expect(path(router)).toBe('/verify?next=%2Fsettings')
+    expect(useChallengeStore.getState().challenge).toMatchObject({ purpose: 'verify', email: 'new@example.com' })
+  })
+
+  it('says a code was sent recently when an unconfirmed account signs in again within the wait', async () => {
+    await apiClient.post('/auth/session', { email: 'new@example.com', password: 'correct horse', createAccount: true })
+    renderLogin()
+
+    await fillIn('new@example.com', 'correct horse')
+    await submit()
+
+    expect(await banner(/We sent a code recently/)).toHaveTextContent('Check your email')
+  })
+
+  it('shows that the email was just confirmed, with the email filled in', async () => {
+    renderWithProviders(routes, {
+      initialPath: { pathname: '/login', state: { email: 'ada@example.com', notice: 'email-confirmed' } },
+    })
+
+    expect(await screen.findByText('Your email is confirmed')).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Email' })).toHaveValue('ada@example.com')
   })
 
   it('takes a member who hasn’t finished their profile to onboarding', async () => {

@@ -27,23 +27,49 @@ describe('status codes without a body', () => {
 })
 
 describe('authProblem', () => {
-  it('reads a sign-in 401 as a wrong password and a verify 401 as a wrong code', () => {
+  const wrongCode = 'That code doesn’t work. Check the latest email, or send a new code.'
+
+  it('reads a sign-in 401 as a wrong password and a verify or reset 401 as a wrong code', () => {
     const e = httpError(401, 'AUTH_REQUIRED')
-    expect(authProblem(e, 'sign-in')).toBe('That email and password don’t match. Check them and try again.')
-    expect(authProblem(e, 'verify')).toBe('That code doesn’t work. Check the latest email, or send a new code.')
-    expect(authProblem(e, 'reset')).toBe('That code doesn’t work. Check the latest email, or send a new code.')
+    expect(authProblem(e, 'sign-in')).toEqual({
+      kind: 'wrong-password',
+      title: 'Check your email and password',
+      message: 'That email and password don’t match. Check them and try again.',
+    })
+    expect(authProblem(e, 'verify')).toMatchObject({ kind: 'wrong-code', message: wrongCode })
+    expect(authProblem(e, 'reset')).toMatchObject({ kind: 'wrong-code', message: wrongCode })
+  })
+
+  it('reads a sign-up 401 as an email that already has an account', () => {
+    expect(authProblem(httpError(401, 'AUTH_REQUIRED'), 'sign-up')).toEqual({
+      kind: 'existing-account',
+      title: 'This email already has an account',
+      message: 'Sign in instead, or reset your password if you’ve forgotten it.',
+    })
   })
 
   it('names a missing account and a resend that came too soon', () => {
-    expect(authProblem(httpError(401, 'ACCOUNT_NOT_FOUND'), 'sign-in')).toBe('There’s no account for this email yet.')
-    expect(authProblem(httpError(429, 'EMAIL_VERIFICATION_RESEND_LIMIT'), 'sign-in')).toBe(
-      'We sent a code recently. Check your email, then try again in a minute.',
-    )
+    expect(authProblem(httpError(401, 'ACCOUNT_NOT_FOUND'), 'sign-in')).toEqual({
+      kind: 'no-account',
+      title: 'No account for this email',
+      message: 'Check the spelling, or create an account with this email.',
+    })
+    expect(authProblem(httpError(429, 'EMAIL_VERIFICATION_RESEND_LIMIT'), 'sign-in')).toEqual({
+      kind: 'code-sent-recently',
+      title: 'Check your email',
+      message: 'We sent a code recently. Check your email, then try again in a minute.',
+    })
+  })
+
+  it('treats the reset resend limit like the verification one, and a 404 missing account like a 401', () => {
+    expect(authProblem(httpError(429, 'PASSWORD_RESET_RESEND_LIMIT'), 'reset')?.kind).toBe('code-sent-recently')
+    expect(authProblem(httpError(404, 'ACCOUNT_NOT_FOUND'), 'verify')?.kind).toBe('no-account')
   })
 
   it('leaves everything else to errorMessage', () => {
     expect(authProblem(httpError(500, 'SERVER_ERROR'), 'sign-in')).toBeNull()
-    expect(authProblem(httpError(401, 'AUTH_REQUIRED'), 'sign-up')).toBeNull()
+    expect(authProblem(httpError(429, 'RATE_LIMITED'), 'sign-in')).toBeNull()
+    expect(authProblem(httpError(401, 'AUTH_REQUIRED'), 'forgot')).toBeNull()
   })
 })
 

@@ -26,6 +26,7 @@ describe('mockViewer', () => {
   })
 
   it('uses the mock account while auth is mocked', () => {
+    setAreaOverrides({ auth: 'mock' })
     authDb.signIn(SAMPLE_MEMBER_EMAIL, SAMPLE_PASSWORD)
     expect(authDb.current()).not.toBeNull()
     expect(mockViewer()?.id).toBe(authDb.current()?.id)

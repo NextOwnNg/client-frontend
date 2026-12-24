@@ -304,7 +304,7 @@ function Wizard({ id, listing, config, me, userId, onCreated }: WizardProps) {
         displayName: me.displayName ?? 'You',
         emailConfirmed: true,
         reviewCount: 0,
-        areaName: config.cityName,
+        areaName: config.areas.find((a) => a.id === me.areaId)?.name ?? '',
       }
 
   return (
