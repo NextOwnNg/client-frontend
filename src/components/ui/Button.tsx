@@ -1,6 +1,7 @@
 import type { ButtonVariants } from '@heroui/react'
 import type { ButtonHTMLAttributes } from 'react'
 import { Link, type LinkProps } from 'react-router'
+import { PendingContent } from '@/components/ui/Spinner'
 import { cx } from '@/lib/cx'
 
 type ButtonLinkProps = LinkProps & Pick<ButtonVariants, 'variant' | 'size' | 'fullWidth'>
@@ -18,12 +19,18 @@ export function ButtonLink({ variant = 'primary', size = 'md', fullWidth, classN
   )
 }
 
-type PlainButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & Pick<ButtonVariants, 'variant' | 'size' | 'fullWidth'>
+type PlainButtonProps = ButtonHTMLAttributes<HTMLButtonElement> &
+  Pick<ButtonVariants, 'variant' | 'size' | 'fullWidth'> & {
+    /** While true: a spinner and `pendingLabel` replace the label, and clicks are ignored. */
+    pending?: boolean
+    /** What the button says while pending, e.g. "Marking…". */
+    pendingLabel?: string
+  }
 
 /**
  * A native button with HeroUI's button styles (its CSS covers hover, active, disabled and focus-visible).
  * For simple actions on first-load screens (Home, empty and error states): HeroUI's `Button` brings
- * react-aria and tailwind-variants into the entry chunk. Dialogs and forms keep using `Button`.
+ * react-aria and tailwind-variants into the entry chunk. Dialogs and forms use `ActionButton` or `Button`.
  */
 export function PlainButton({
   variant = 'primary',
@@ -31,13 +38,23 @@ export function PlainButton({
   fullWidth,
   className,
   type = 'button',
+  pending,
+  pendingLabel,
+  onClick,
+  children,
   ...props
 }: PlainButtonProps) {
   return (
     <button
       type={type}
       className={cx('button', fullWidth && 'button--full-width', `button--${size}`, `button--${variant}`, className)}
+      data-pending={pending || undefined}
+      onClick={pending ? (event) => event.preventDefault() : onClick}
       {...props}
-    />
+    >
+      <PendingContent pending={pending} pendingLabel={pendingLabel}>
+        {children}
+      </PendingContent>
+    </button>
   )
 }

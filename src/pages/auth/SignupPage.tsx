@@ -1,9 +1,9 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Button } from '@heroui/react'
 import { Controller, useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { Link, useLocation, useSearchParams } from 'react-router'
 import { Seo } from '@/components/seo/Seo'
+import { ActionButton } from '@/components/ui/ActionButton'
 import { Banner } from '@/components/ui/Banner'
 import { PasswordField } from '@/components/ui/PasswordField'
 import { TextField } from '@/components/ui/TextField'
@@ -87,9 +87,9 @@ export function SignupPage() {
             />
           )}
         />
-        <Button type="submit" fullWidth isPending={signUp.isPending}>
+        <ActionButton type="submit" fullWidth isPending={signUp.isPending} pendingLabel="Creating account…">
           Create account
-        </Button>
+        </ActionButton>
       </form>
 
       <p className="mt-6 text-compact text-muted">

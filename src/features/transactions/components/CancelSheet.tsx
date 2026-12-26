@@ -2,6 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { Button } from '@heroui/react'
 import { Controller, useForm } from 'react-hook-form'
 import { z } from 'zod'
+import { ActionButton } from '@/components/ui/ActionButton'
 import { RadioCards } from '@/components/ui/RadioCards'
 import { Sheet } from '@/components/ui/Sheet'
 import { TextAreaField } from '@/components/ui/TextAreaField'
@@ -61,9 +62,9 @@ export function CancelSheet({
           <Button variant="tertiary" isDisabled={pending} onPress={() => onOpenChange(false)} className={wide}>
             Keep the deal
           </Button>
-          <Button isPending={pending} onPress={() => void submit()} className={wide}>
+          <ActionButton isPending={pending} pendingLabel="Sending…" onPress={() => void submit()} className={wide}>
             Send request
-          </Button>
+          </ActionButton>
         </div>
       }
     >

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { Seo } from '@/components/seo/Seo'
+import { ActionButton } from '@/components/ui/ActionButton'
 import { Banner } from '@/components/ui/Banner'
 import { ButtonLink } from '@/components/ui/Button'
 import { ErrorSummary, type SummaryItem } from '@/components/ui/ErrorSummary'
@@ -279,11 +280,18 @@ function Wizard({ id, listing, config, me, userId, onCreated }: WizardProps) {
       : chosenPackage
         ? promotionCopy.publishAndPay(chosenPackage.priceKobo)
         : 'Publish listing'
+  const submittingLabel = published ? 'Saving…' : sentBack ? 'Sending…' : 'Publishing…'
   const submitting = action.isPending || startPromotion.isPending || draft.state === 'saving'
   const submitButton = (
-    <Button fullWidth isPending={submitting} isDisabled={!id && !published} onPress={() => void submit()}>
+    <ActionButton
+      fullWidth
+      isPending={submitting}
+      pendingLabel={submittingLabel}
+      isDisabled={!id && !published}
+      onPress={() => void submit()}
+    >
       {submitLabel}
-    </Button>
+    </ActionButton>
   )
 
   const summaryItems: SummaryItem[] =

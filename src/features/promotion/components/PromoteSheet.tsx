@@ -1,8 +1,8 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Button } from '@heroui/react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { useNavigate } from 'react-router'
 import { z } from 'zod'
+import { ActionButton } from '@/components/ui/ActionButton'
 import { Sheet } from '@/components/ui/Sheet'
 import { useRuntimeConfig } from '@/features/config/api'
 import { goToCheckout, useStartPromotion } from '@/features/promotion/api'
@@ -56,9 +56,15 @@ export function PromoteSheet({
               {errorMessage(start.error, 'We couldn’t start payment.')}
             </p>
           )}
-          <Button fullWidth isPending={start.isPending} isDisabled={!chosen} onPress={() => void submit()}>
+          <ActionButton
+            fullWidth
+            isPending={start.isPending}
+            pendingLabel="Starting payment…"
+            isDisabled={!chosen}
+            onPress={() => void submit()}
+          >
             {chosen ? promotionCopy.pay(chosen.priceKobo) : promotionCopy.getMoreViews}
-          </Button>
+          </ActionButton>
         </div>
       }
     >

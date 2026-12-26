@@ -1,10 +1,11 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Button, toast } from '@heroui/react'
+import { toast } from '@heroui/react'
 import { useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { Seo } from '@/components/seo/Seo'
+import { ActionButton } from '@/components/ui/ActionButton'
 import { Banner } from '@/components/ui/Banner'
 import { PasswordField } from '@/components/ui/PasswordField'
 import {
@@ -78,13 +79,14 @@ function SendCodeStep({ email, next }: { email: string; next: string }) {
             {problem?.message ?? errorReason(request.error)}
           </Banner>
         )}
-        <Button
+        <ActionButton
           fullWidth
           isPending={request.isPending}
+          pendingLabel="Sending…"
           onPress={() => request.mutate(email, { onSuccess: (sent) => setChallenge(resetChallenge(email, sent)) })}
         >
           Send a new code
-        </Button>
+        </ActionButton>
       </div>
     </>
   )
@@ -202,9 +204,9 @@ function ResetStep({ email, token, next }: { email: string; token: string | null
             />
           )}
         />
-        <Button type="submit" fullWidth isPending={complete.isPending}>
+        <ActionButton type="submit" fullWidth isPending={complete.isPending} pendingLabel="Changing password…">
           Change password
-        </Button>
+        </ActionButton>
       </form>
 
       <ResendCode

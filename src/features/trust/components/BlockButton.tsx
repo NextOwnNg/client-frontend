@@ -2,6 +2,7 @@ import { toast } from '@heroui/react'
 import { Undo2, UserX } from 'lucide-react'
 import { useState } from 'react'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
+import { Spinner } from '@/components/ui/Spinner'
 import { useIsBlocked, useSetBlocked } from '@/features/trust/api'
 import { blockEffect, endsWith } from '@/features/trust/copy'
 import { errorMessage } from '@/lib/api/error-message'
@@ -43,12 +44,21 @@ export function BlockButton({
       {blocked ? (
         <button
           type="button"
-          disabled={setBlocked.isPending}
-          onClick={() => void change(false).catch(() => {})}
+          data-pending={setBlocked.isPending || undefined}
+          onClick={() => !setBlocked.isPending && void change(false).catch(() => {})}
           className={cx(control, 'text-action', className)}
         >
-          <Undo2 aria-hidden className="size-4" />
-          Unblock {person.displayName}
+          {setBlocked.isPending ? (
+            <>
+              <Spinner />
+              Unblocking…
+            </>
+          ) : (
+            <>
+              <Undo2 aria-hidden className="size-4" />
+              Unblock {person.displayName}
+            </>
+          )}
         </button>
       ) : (
         <button
@@ -72,6 +82,7 @@ export function BlockButton({
         title={`Block ${person.displayName}?`}
         body={blockEffect(person.displayName)}
         confirmLabel="Block"
+        pendingLabel="Blocking…"
         tone="danger"
         onConfirm={() => change(true)}
       />

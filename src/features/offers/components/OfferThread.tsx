@@ -299,6 +299,7 @@ export function OfferThread({
         title="Decline this offer?"
         body={`${other.displayName} will see that you declined. They can make a new offer while the item is available.`}
         confirmLabel="Decline offer"
+        pendingLabel="Declining…"
         tone="danger"
         onConfirm={() => end('decline')}
       />
@@ -308,6 +309,7 @@ export function OfferThread({
         title="Withdraw this offer?"
         body={`${other.displayName} will no longer be able to accept it. You can make a new offer while the item is available.`}
         confirmLabel="Withdraw offer"
+        pendingLabel="Withdrawing…"
         tone="danger"
         onConfirm={() => end('withdraw')}
       />

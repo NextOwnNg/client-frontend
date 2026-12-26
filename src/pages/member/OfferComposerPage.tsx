@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { Seo } from '@/components/seo/Seo'
+import { ActionButton } from '@/components/ui/ActionButton'
 import { Banner } from '@/components/ui/Banner'
 import { ButtonLink } from '@/components/ui/Button'
 import { ErrorSummary } from '@/components/ui/ErrorSummary'
@@ -354,14 +355,15 @@ function Composer({
               Back
             </Button>
           )}
-          <Button
+          <ActionButton
             type="submit"
             isPending={sending}
+            pendingLabel="Sending offer…"
             isDisabled={step === 'review' && outcome?.kind === 'unavailable'}
             className="flex-1 tablet:ml-auto tablet:flex-none tablet:px-8"
           >
             {step === 'review' ? 'Send offer' : 'Continue'}
-          </Button>
+          </ActionButton>
         </StepFooter>
       </form>
     </div>

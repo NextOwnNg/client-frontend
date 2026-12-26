@@ -44,6 +44,15 @@
     --button-fg: var(--nx-teal);
   }
 
+  /*
+   * Pending (ActionButton, PlainButton): react-aria also marks the button aria-disabled, which HeroUI greys
+   * out. A pending button keeps its colour so the spinner and "Saving…" read as work in progress.
+   */
+  .button[data-pending='true'] {
+    opacity: 1;
+    cursor: progress;
+  }
+
   /* Fields: 48px height, 16px text at every breakpoint (avoids iOS zoom), visible outline */
   .input,
   .textarea {

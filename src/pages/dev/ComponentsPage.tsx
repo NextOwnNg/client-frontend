@@ -1,6 +1,7 @@
 import { Button, toast } from '@heroui/react'
 import { Inbox } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
+import { ActionButton } from '@/components/ui/ActionButton'
 import { ListingRow, ListingTile } from '@/features/listings/components/ListingCards'
 import { Deadline } from '@/components/domain/Deadline'
 import { OfferSum } from '@/components/domain/OfferSum'
@@ -307,9 +308,9 @@ export function ComponentsPage() {
           <Button variant="secondary">Counter</Button>
           <Button variant="tertiary">Review terms</Button>
           <Button variant="danger">Close listing</Button>
-          <Button variant="primary" isPending>
-            Sending
-          </Button>
+          <ActionButton variant="primary" isPending pendingLabel="Sending…">
+            Send offer
+          </ActionButton>
           <Button variant="primary" isDisabled>
             Disabled
           </Button>
@@ -425,6 +426,7 @@ export function ComponentsPage() {
         title="Accept this offer?"
         body="Both items will be reserved and other offers on them will close. You'll arrange the handover next."
         confirmLabel="Accept offer"
+        pendingLabel="Accepting…"
         onConfirm={() => new Promise((resolve) => setTimeout(resolve, 900))}
       />
     </div>

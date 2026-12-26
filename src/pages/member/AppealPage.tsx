@@ -1,8 +1,8 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Button } from '@heroui/react'
 import { Controller, useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { Seo } from '@/components/seo/Seo'
+import { ActionButton } from '@/components/ui/ActionButton'
 import { Banner } from '@/components/ui/Banner'
 import { ButtonLink } from '@/components/ui/Button'
 import { StatusBadge } from '@/components/ui/StatusBadge'
@@ -131,9 +131,14 @@ function AppealForm({ reason }: { reason?: string }) {
         )}
       />
       {formState.errors.root && <Banner tone="danger" title={formState.errors.root.message ?? ''} />}
-      <Button type="submit" isPending={formState.isSubmitting} className="self-start px-8">
+      <ActionButton
+        type="submit"
+        isPending={formState.isSubmitting}
+        pendingLabel="Sending…"
+        className="self-start px-8"
+      >
         Ask for a review
-      </Button>
+      </ActionButton>
     </form>
   )
 }

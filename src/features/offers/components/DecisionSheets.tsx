@@ -5,6 +5,7 @@ import { useMemo } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { OfferSum } from '@/components/domain/OfferSum'
+import { ActionButton } from '@/components/ui/ActionButton'
 import { MoneyField } from '@/components/ui/MoneyField'
 import { RadioCards } from '@/components/ui/RadioCards'
 import { Sheet } from '@/components/ui/Sheet'
@@ -59,9 +60,14 @@ export function AcceptSheet({
           >
             Cancel
           </Button>
-          <Button isPending={pending} onPress={onConfirm} className="w-full tablet:w-auto">
+          <ActionButton
+            isPending={pending}
+            pendingLabel="Accepting…"
+            onPress={onConfirm}
+            className="w-full tablet:w-auto"
+          >
             Accept offer
-          </Button>
+          </ActionButton>
         </div>
       }
     >
@@ -179,9 +185,14 @@ export function CounterSheet({
           >
             Cancel
           </Button>
-          <Button isPending={pending} onPress={() => void submit()} className="w-full tablet:w-auto">
+          <ActionButton
+            isPending={pending}
+            pendingLabel="Sending…"
+            onPress={() => void submit()}
+            className="w-full tablet:w-auto"
+          >
             Send counteroffer
-          </Button>
+          </ActionButton>
         </div>
       }
     >

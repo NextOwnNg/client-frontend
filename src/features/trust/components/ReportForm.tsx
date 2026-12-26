@@ -1,8 +1,8 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Button } from '@heroui/react'
 import { Phone } from 'lucide-react'
 import { useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
+import { ActionButton } from '@/components/ui/ActionButton'
 import { Banner } from '@/components/ui/Banner'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { RadioCards } from '@/components/ui/RadioCards'
@@ -148,9 +148,15 @@ export function ReportForm({
       </div>
       <PolicyLinks />
       {errors.root && <Banner tone="danger" title={errors.root.message ?? ''} />}
-      <Button type="submit" isPending={formState.isSubmitting} isDisabled={uploading} className="self-start px-8">
+      <ActionButton
+        type="submit"
+        isPending={formState.isSubmitting}
+        pendingLabel="Sending…"
+        isDisabled={uploading}
+        className="self-start px-8"
+      >
         Send report
-      </Button>
+      </ActionButton>
     </form>
   )
 }

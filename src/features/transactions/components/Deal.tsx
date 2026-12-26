@@ -241,6 +241,7 @@ export function Deal({ tx, viewerId, onRefetch }: { tx: Transaction; viewerId: s
         title="Cancel this deal?"
         body="Both items are released and can take offers again. This can’t be undone."
         confirmLabel="Cancel deal"
+        pendingLabel="Cancelling…"
         cancelLabel="Go back"
         tone="danger"
         onConfirm={async () => {

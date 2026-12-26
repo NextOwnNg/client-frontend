@@ -63,7 +63,7 @@ export function MockCheckoutPage() {
         <>
           {pay.isError && <Banner tone="danger" title={errorMessage(pay.error, 'The payment didn’t go through.')} />}
           <div className="flex flex-wrap gap-3">
-            <PlainButton onClick={() => pay.mutate()} disabled={pay.isPending}>
+            <PlainButton onClick={() => pay.mutate()} pending={pay.isPending} pendingLabel="Paying…">
               Pay
             </PlainButton>
             <PlainButton variant="secondary" onClick={backToApp} disabled={pay.isPending}>

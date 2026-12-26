@@ -2,6 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { Button } from '@heroui/react'
 import { Controller, useForm } from 'react-hook-form'
 import { z } from 'zod'
+import { ActionButton } from '@/components/ui/ActionButton'
 import { TextAreaField } from '@/components/ui/TextAreaField'
 import { TextField } from '@/components/ui/TextField'
 import type { FieldErrors } from '@/features/selling/listing-input'
@@ -97,9 +98,9 @@ export function MeetingForm({
         />
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button isPending={pending} onPress={() => void submit()}>
+        <ActionButton isPending={pending} pendingLabel="Sending…" onPress={() => void submit()}>
           Send suggestion
-        </Button>
+        </ActionButton>
         <Button variant="tertiary" isDisabled={pending} onPress={onCancel}>
           Cancel
         </Button>

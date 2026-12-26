@@ -3,6 +3,7 @@ import { Button } from '@heroui/react'
 import { useEffect, useId, useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { z } from 'zod'
+import { ActionButton } from '@/components/ui/ActionButton'
 import { Banner } from '@/components/ui/Banner'
 import { CheckList } from '@/components/ui/ChoiceList'
 import { TextField } from '@/components/ui/TextField'
@@ -120,9 +121,9 @@ export function ProfileSection({ me, config }: { me: Me; config?: RuntimeConfig 
           />
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" isPending={update.isPending} isDisabled={!dirty}>
+          <ActionButton type="submit" isPending={update.isPending} pendingLabel="Saving…" isDisabled={!dirty}>
             Save changes
-          </Button>
+          </ActionButton>
           {dirty && (
             <Button variant="tertiary" onPress={discard} isDisabled={update.isPending}>
               Discard changes

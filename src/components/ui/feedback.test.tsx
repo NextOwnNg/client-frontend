@@ -16,6 +16,7 @@ describe('ConfirmModal', () => {
         title="Accept this offer?"
         body="Both items will be reserved."
         confirmLabel="Accept offer"
+        pendingLabel="Accepting…"
         onConfirm={onConfirm}
       />,
     )

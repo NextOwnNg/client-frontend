@@ -1,10 +1,10 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Button } from '@heroui/react'
 import { useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { Seo } from '@/components/seo/Seo'
+import { ActionButton } from '@/components/ui/ActionButton'
 import { Banner } from '@/components/ui/Banner'
 import { useRequestEmailCode, useResendEmailCode, useVerifyEmail } from '@/features/account/auth-api'
 import { codeSchema } from '@/features/account/auth-schema'
@@ -71,9 +71,9 @@ function SendCodeStep({ email, from, next }: StepProps) {
             {problem?.message ?? errorReason(request.error)}
           </Banner>
         )}
-        <Button fullWidth isPending={request.isPending} onPress={send}>
+        <ActionButton fullWidth isPending={request.isPending} pendingLabel="Sending…" onPress={send}>
           Send a new code
-        </Button>
+        </ActionButton>
       </div>
     </>
   )
@@ -166,9 +166,9 @@ function CodeStep({ email, token, from, next }: StepProps & { token: string }) {
             <CodeField value={field.value} onChange={field.onChange} error={fieldState.error?.message} />
           )}
         />
-        <Button type="submit" fullWidth isPending={verify.isPending}>
+        <ActionButton type="submit" fullWidth isPending={verify.isPending} pendingLabel="Confirming…">
           Confirm email
-        </Button>
+        </ActionButton>
       </form>
 
       <ResendCode secondsLeft={secondsLeft} isPending={resend.isPending} onSend={sendAgain} notice={notice} />

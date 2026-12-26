@@ -3,6 +3,7 @@ import { Button } from '@heroui/react'
 import { useMemo } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { z } from 'zod'
+import { ActionButton } from '@/components/ui/ActionButton'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { Sheet } from '@/components/ui/Sheet'
 import { requiredChecks, sidesOf } from '@/features/transactions/transaction-view'
@@ -67,9 +68,15 @@ export function ConfirmSheet({
           <Button variant="tertiary" isDisabled={pending} onPress={() => onOpenChange(false)} className={wide}>
             Not yet
           </Button>
-          <Button isDisabled={!ready} isPending={pending} onPress={() => void submit()} className={wide}>
+          <ActionButton
+            isDisabled={!ready}
+            isPending={pending}
+            pendingLabel="Confirming…"
+            onPress={() => void submit()}
+            className={wide}
+          >
             Confirm my side of exchange
-          </Button>
+          </ActionButton>
         </div>
       }
     >

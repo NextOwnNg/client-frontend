@@ -4,6 +4,7 @@ import { Phone } from 'lucide-react'
 import { useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { z } from 'zod'
+import { ActionButton } from '@/components/ui/ActionButton'
 import { Banner } from '@/components/ui/Banner'
 import { RadioCards } from '@/components/ui/RadioCards'
 import { Sheet } from '@/components/ui/Sheet'
@@ -103,9 +104,15 @@ export function ReportSheet({
           <Button variant="tertiary" isDisabled={pending} onPress={() => onOpenChange(false)} className={wide}>
             Cancel
           </Button>
-          <Button isPending={pending} isDisabled={uploading} onPress={() => void submit()} className={wide}>
+          <ActionButton
+            isPending={pending}
+            pendingLabel="Sending…"
+            isDisabled={uploading}
+            onPress={() => void submit()}
+            className={wide}
+          >
             Send report
-          </Button>
+          </ActionButton>
         </div>
       }
     >

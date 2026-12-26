@@ -158,6 +158,7 @@ export function OwnListingRow({ listing, quickSellOptions }: { listing: OwnListi
         title="Close this listing?"
         body="It stops showing on Explore and can’t take new offers. You can still see it under Closed."
         confirmLabel="Close listing"
+        pendingLabel="Closing…"
         tone="danger"
         onConfirm={async () => {
           await action.mutateAsync({ id, action: 'close' })
@@ -169,6 +170,7 @@ export function OwnListingRow({ listing, quickSellOptions }: { listing: OwnListi
         title="Discard this draft?"
         body="The draft and its photos are deleted. This can’t be undone."
         confirmLabel="Discard draft"
+        pendingLabel="Discarding…"
         tone="danger"
         onConfirm={async () => {
           await discard.mutateAsync(id)

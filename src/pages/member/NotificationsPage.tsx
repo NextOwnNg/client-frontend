@@ -66,7 +66,13 @@ export function NotificationsPage() {
           </p>
         </div>
         {unread > 0 && (
-          <PlainButton variant="secondary" size="sm" disabled={markAll.isPending} onClick={() => markAll.mutate()}>
+          <PlainButton
+            variant="secondary"
+            size="sm"
+            pending={markAll.isPending}
+            pendingLabel="Marking…"
+            onClick={() => markAll.mutate()}
+          >
             Mark all as read
           </PlainButton>
         )}

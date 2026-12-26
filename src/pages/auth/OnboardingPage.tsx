@@ -5,6 +5,7 @@ import { Controller, useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router'
 import { Seo } from '@/components/seo/Seo'
+import { ActionButton } from '@/components/ui/ActionButton'
 import { Banner } from '@/components/ui/Banner'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { CheckList } from '@/components/ui/ChoiceList'
@@ -253,9 +254,15 @@ export function OnboardingPage() {
             <Button variant="tertiary" onPress={() => goToStep(1)} className="tablet:w-auto">
               Back
             </Button>
-            <Button type="submit" fullWidth isPending={update.isPending} className="tablet:flex-1">
+            <ActionButton
+              type="submit"
+              fullWidth
+              isPending={update.isPending}
+              pendingLabel="Saving…"
+              className="tablet:flex-1"
+            >
               Continue to marketplace
-            </Button>
+            </ActionButton>
           </div>
         </form>
       )}

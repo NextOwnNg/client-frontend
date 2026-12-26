@@ -1,9 +1,9 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Button } from '@heroui/react'
 import { Controller, useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { Seo } from '@/components/seo/Seo'
+import { ActionButton } from '@/components/ui/ActionButton'
 import { Banner } from '@/components/ui/Banner'
 import { TextField } from '@/components/ui/TextField'
 import { useRequestPasswordReset } from '@/features/account/auth-api'
@@ -86,9 +86,9 @@ export function ForgotPasswordPage() {
             />
           )}
         />
-        <Button type="submit" fullWidth isPending={forgot.isPending}>
+        <ActionButton type="submit" fullWidth isPending={forgot.isPending} pendingLabel="Sending code…">
           Send code
-        </Button>
+        </ActionButton>
       </form>
 
       <p className="mt-6 text-compact text-muted">

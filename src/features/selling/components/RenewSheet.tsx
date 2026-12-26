@@ -1,7 +1,8 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Button, toast } from '@heroui/react'
+import { toast } from '@heroui/react'
 import { Controller, useForm } from 'react-hook-form'
 import { z } from 'zod'
+import { ActionButton } from '@/components/ui/ActionButton'
 import { RadioCards } from '@/components/ui/RadioCards'
 import { Sheet } from '@/components/ui/Sheet'
 import { useListingAction } from '@/features/selling/api'
@@ -56,9 +57,9 @@ export function RenewSheet({
               {errorMessage(renew.error, 'We couldn’t renew it.')}
             </p>
           )}
-          <Button fullWidth isPending={renew.isPending} onPress={() => void submit()}>
+          <ActionButton fullWidth isPending={renew.isPending} pendingLabel="Renewing…" onPress={() => void submit()}>
             Renew listing
-          </Button>
+          </ActionButton>
         </div>
       }
     >

@@ -1,8 +1,8 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Button } from '@heroui/react'
 import { PackageOpen } from 'lucide-react'
 import { Controller, useForm } from 'react-hook-form'
 import { z } from 'zod'
+import { ActionButton } from '@/components/ui/ActionButton'
 import { Banner } from '@/components/ui/Banner'
 import { ButtonLink } from '@/components/ui/Button'
 import { RadioCards } from '@/components/ui/RadioCards'
@@ -70,9 +70,14 @@ export function ShareSheet({ open, onClose, onShared }: { open: boolean; onClose
       title="Share a listing"
       footer={
         active.length > 0 && (
-          <Button fullWidth isPending={formState.isSubmitting} onPress={() => void submit()}>
+          <ActionButton
+            fullWidth
+            isPending={formState.isSubmitting}
+            pendingLabel="Sharing…"
+            onPress={() => void submit()}
+          >
             Share to the feed
-          </Button>
+          </ActionButton>
         )
       }
     >

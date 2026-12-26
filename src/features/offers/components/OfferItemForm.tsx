@@ -4,6 +4,7 @@ import { EyeOff } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { z } from 'zod'
+import { ActionButton } from '@/components/ui/ActionButton'
 import { Banner } from '@/components/ui/Banner'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { RadioCards } from '@/components/ui/RadioCards'
@@ -216,15 +217,16 @@ export function OfferItemForm({
 
       {failure && <Banner tone="danger" title={failure} />}
       <div className="flex flex-col gap-2 tablet:flex-row">
-        <Button
+        <ActionButton
           variant="secondary"
           isPending={formState.isSubmitting}
+          pendingLabel="Adding item…"
           isDisabled={uploading}
           onPress={() => void submit()}
           className="tablet:px-6"
         >
           Use this item
-        </Button>
+        </ActionButton>
         {onCancel && (
           <Button variant="tertiary" onPress={onCancel}>
             Cancel
