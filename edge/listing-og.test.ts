@@ -89,9 +89,15 @@ describe('createApiFetcher', () => {
   it('maps 404 to null, picks only public fields, and throws on server errors', async () => {
     const fetchImpl = vi
       .fn()
-      .mockResolvedValueOnce(new Response(JSON.stringify({ ...listing, phone: '+2348000000000' }), { status: 200 }))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ success: true, data: { ...listing, phone: '+2348000000000' }, request_id: 'r' }),
+          { status: 200 },
+        ),
+      )
       .mockResolvedValueOnce(new Response('{}', { status: 404 }))
       .mockResolvedValueOnce(new Response('{}', { status: 503 }))
+    // The live API wraps every success as { success, data, request_id }
     const fetchListing = createApiFetcher('https://api.nextown.ng/v1', fetchImpl)
     const signal = new AbortController().signal
 

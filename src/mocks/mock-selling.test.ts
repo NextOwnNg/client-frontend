@@ -4,6 +4,7 @@ import { apiClient } from '@/lib/api/client'
 import { mockAuth, SAMPLE_MEMBER_ID } from '@/mocks/db/auth'
 import { CHANGES_SAMPLE_ID, mockListings } from '@/mocks/db/listings'
 import type { ListingDetail, ListingSummary, MediaRef, OwnListing, Paginated } from '@/types/api'
+import { publicGet } from '@/test/public-api'
 
 const fail = (promise: Promise<unknown>) =>
   promise.then(
@@ -95,7 +96,7 @@ describe('mock selling API', () => {
       params: { q: 'galaxy s21' },
     })
     expect(results.items.map((l) => l.id)).toContain(draft.id)
-    const { data: detail } = await apiClient.get<ListingDetail>(`/listings/${published.slug}`)
+    const detail = await publicGet<ListingDetail>(`/listings/${published.slug}`)
     expect(detail.seller.displayName).toBe('Tolu A.')
     expect(detail.defects).toEqual([])
   })
@@ -148,7 +149,7 @@ describe('mock selling API', () => {
     expect(own).toMatchObject({ title: 'iPhone 12 Pro · 128GB', categoryId: 'phones', ownershipConfirmed: true })
     const { data } = await apiClient.patch<OwnListing>(`/listings/${own.id}`, { askingKobo: 36_000_000 })
     expect(data.askingKobo).toBe(36_000_000)
-    expect((await apiClient.get<ListingDetail>(`/listings/${own.slug}`)).data.askingKobo).toBe(36_000_000)
+    expect((await publicGet<ListingDetail>(`/listings/${own.slug}`)).askingKobo).toBe(36_000_000)
   })
 
   it('refuses to save an edit that would make a published listing incomplete', async () => {
@@ -211,9 +212,9 @@ describe('mock selling API', () => {
     const { data: mine } = await apiClient.get<OwnListing>(`/me/listings/${CHANGES_SAMPLE_ID}`)
 
     const pages = [
-      (await apiClient.get('/listings')).data,
-      (await apiClient.get(`/listings/${mine.slug}`)).data,
-      (await apiClient.get('/users/u-tolu/listings')).data,
+      await publicGet('/listings'),
+      await publicGet(`/listings/${mine.slug}`),
+      await publicGet('/users/u-tolu/listings'),
     ]
     // `reviewCount` (the seller's ratings) is public; the listing's own review is not
     expect(JSON.stringify(pages)).not.toMatch(/"review"|reasonLabel|changes_needed/)

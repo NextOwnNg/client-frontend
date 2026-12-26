@@ -11,7 +11,7 @@ export function SavedListings() {
   const { data, isPending, isError, refetch } = useSavedListings()
   const ids = useSavedIds().data?.listings
   // Unsaving hides the row at once, before the list is fetched again
-  const items = data?.filter((l) => !ids || ids.includes(l.id)) ?? []
+  const items = data?.filter((saved) => !ids || ids.includes(saved.id)) ?? []
 
   if (isPending) return <SavedSkeleton />
   if (isError) return <ErrorState title="We couldn't load your saved items" onRetry={() => void refetch()} />
@@ -29,22 +29,31 @@ export function SavedListings() {
     <>
       <h2 className="sr-only">Saved listings</h2>
       <ul aria-label="Saved listings" className="grid gap-2 tablet:grid-cols-2 tablet:gap-x-4">
-        {items.map((listing) => (
-          <li key={listing.id} className="flex flex-col">
-            {listing.status === 'REMOVED' ? (
-              <div className="flex h-30 flex-col justify-center rounded-card border border-dashed border-border bg-surface px-4">
-                <p className="text-body font-semibold text-muted">Listing removed</p>
-                <p className="text-compact text-muted">This item is no longer on NextOwn.</p>
-              </div>
+        {items.map(({ id, listing }) => (
+          <li key={id} className="flex flex-col">
+            {!listing ? (
+              <Gone title="This listing is no longer available" body="It isn’t on NextOwn any more." />
+            ) : listing.status === 'REMOVED' ? (
+              <Gone title="Listing removed" body="This item is no longer on NextOwn." />
             ) : (
               <ListingRow listing={listing} />
             )}
             <div className="-mb-2 flex justify-end">
-              <RemoveSavedButton listing={listing} />
+              <RemoveSavedButton id={id} listing={listing} />
             </div>
           </li>
         ))}
       </ul>
     </>
+  )
+}
+
+/** In place of a card, for a saved listing that can't be shown. */
+function Gone({ title, body }: { title: string; body: string }) {
+  return (
+    <div className="flex h-30 flex-col justify-center rounded-card border border-dashed border-border bg-surface px-4">
+      <p className="text-body font-semibold text-muted">{title}</p>
+      <p className="text-compact text-muted">{body}</p>
+    </div>
   )
 }

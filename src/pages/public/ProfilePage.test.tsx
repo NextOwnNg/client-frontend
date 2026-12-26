@@ -1,6 +1,6 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { http, HttpResponse } from 'msw'
+import { delay, http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
 import { routes } from '@/app/router'
 import { copy } from '@/lib/copy/copy'
@@ -12,12 +12,38 @@ const API = import.meta.env.VITE_API_BASE_URL
 const renderProfile = (id: string) => renderWithProviders(routes, { initialPath: `/users/${id}` })
 
 describe('Public profile', () => {
+  it('shows a profile-shaped placeholder while loading, with the listings arriving alongside', async () => {
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    server.use(
+      http.get(`${API}/users/:id`, async () => {
+        await held
+        await delay(0)
+        return undefined
+      }),
+    )
+    renderProfile('u-chidi')
+
+    const placeholder = await screen.findByRole('status', { name: 'Loading profile' })
+    expect(placeholder).toHaveAttribute('aria-busy', 'true')
+    // Shapes in Mint, which shows against the page (Cloud is the page colour, so it was invisible)
+    expect(placeholder.querySelector('.bg-mint')).not.toBeNull()
+    expect(placeholder.querySelector('.bg-cloud')).toBeNull()
+    expect(await screen.findByRole('list', { name: 'Active listings' })).toHaveTextContent('MacBook Air M1')
+
+    release()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Chidi O.' })).toBeInTheDocument()
+    expect(screen.queryByRole('status', { name: 'Loading profile' })).not.toBeInTheDocument()
+  })
+
   it('shows who they are, explains phone confirmation, and lists only active items', async () => {
     renderProfile('u-chidi')
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Chidi O.' })).toBeInTheDocument()
-    expect(screen.getByText('[Pilot Area] North')).toBeInTheDocument()
-    expect(screen.getByText(/^Member since/)).toBeInTheDocument()
+    // The listing cards also name the area, so look inside the profile card
+    const card = screen.getByRole('region', { name: 'Chidi O.' })
+    expect(within(card).getByText('[Pilot Area] North')).toBeInTheDocument()
+    expect(within(card).getByText(/^Member since/)).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: 'Email confirmed' }))
     expect(screen.getByText(copy.emailBadgeExplainer)).toBeInTheDocument()
@@ -53,7 +79,9 @@ describe('Public profile', () => {
 
   it('shows a calm empty state when nothing is listed', async () => {
     server.use(
-      http.get(`${API}/users/:id/listings`, () => HttpResponse.json({ items: [], nextCursor: null, total: 0 })),
+      http.get(`${API}/users/:id/listings`, () =>
+        HttpResponse.json({ success: true, data: { items: [], nextCursor: null, total: 0 }, request_id: 'r' }),
+      ),
     )
     renderProfile('u-amaka')
 

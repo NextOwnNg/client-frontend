@@ -15,6 +15,7 @@ import type {
   OwnPromotion,
   Paginated,
 } from '@/types/api'
+import { publicGet } from '@/test/public-api'
 
 const DAY = 86_400_000
 const WEEK_SECONDS = 7 * 86_400
@@ -61,7 +62,7 @@ const start = (listingId: string, packageId = 'p7') =>
 const pay = (promotionId: string) => apiClient.post(`/mock-checkout/${promotionId}/pay`)
 const own = async (id: string) => (await apiClient.get<OwnListing>(`/me/listings/${id}`)).data
 const promotion = async (id: string) => (await own(id)).promotion as OwnPromotion
-const publicListing = async (slug: string) => (await apiClient.get<ListingDetail>(`/listings/${slug}`)).data
+const publicListing = async (slug: string) => await publicGet<ListingDetail>(`/listings/${slug}`)
 const promotedIds = async (query = '') =>
   (await apiClient.get<Paginated<ListingSummary>>(`/listings/promoted${query}`)).data.items.map((l) => l.id)
 const alerts = async () => (await apiClient.get<AppNotification[]>('/notifications')).data
@@ -222,7 +223,7 @@ describe('mock promotions', () => {
 
     mockAuth.signInAs('u-chidi')
     expect((await fail(apiClient.get(`/promotions/${promotionId}`))).status).toBe(404)
-    const seen = JSON.stringify([await publicListing(listing.slug), (await apiClient.get('/listings')).data])
+    const seen = JSON.stringify([await publicListing(listing.slug), await publicGet('/listings')])
     expect(seen).not.toMatch(/remainingSeconds|priceKobo|"promotion"/)
   })
 })

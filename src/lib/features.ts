@@ -44,8 +44,9 @@ export const AREAS: Record<Area, AreaRule> = {
   auth: { source: 'live', production: 'on' },
   // Live: cities, areas and categories (Phase 1). Mock areas check IDs against it through mockCatalog()
   catalog: { source: 'live', production: 'on' },
-  // Ready on the server; each phase switches its own to live (roadmap phases 2–5)
-  discovery: ready,
+  // Live: Home, Explore, search suggestions, listing pages and public profiles (Phase 2)
+  discovery: { source: 'live', production: 'on' },
+  // Ready on the server; each phase switches its own to live (roadmap phases 3–5)
   selling: ready,
   media: ready,
   offers: ready,

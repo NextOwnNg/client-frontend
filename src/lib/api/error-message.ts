@@ -1,7 +1,14 @@
 import { toApiError, type ApiErrorCode } from '@/lib/api/api-error'
 
 // The yes/no checks live apart so first-load code (session, query retries) doesn't carry the wording
-export { isMissingOrPrivate, isNotFound, isRefused, isRetryable, isSignedOut } from '@/lib/api/error-checks'
+export {
+  isMissingOrPrivate,
+  isNotFound,
+  isRefused,
+  isRetryable,
+  isSignedOut,
+  isStaleCursor,
+} from '@/lib/api/error-checks'
 
 /**
  * The one place that reads a failed request (PRD §4.4). Screens ask questions in words ("is it a field

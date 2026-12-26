@@ -3,6 +3,7 @@ import { isApiError } from '@/lib/api/api-error'
 import { apiClient } from '@/lib/api/client'
 import { mockAuth, SAMPLE_CODE, SAMPLE_MEMBER_EMAIL, SAMPLE_PASSWORD } from '@/mocks/db/auth'
 import type { ListingSummary, Me, Paginated, PublicProfile } from '@/types/api'
+import { publicGet } from '@/test/public-api'
 
 const NEW_EMAIL = 'ada@example.com'
 const PASSWORD = 'correct horse'
@@ -251,7 +252,7 @@ describe('mock auth API (live contract)', () => {
   })
 
   it('serves a public profile without any email or phone details', async () => {
-    const { data } = await apiClient.get<PublicProfile>('/users/u-tolu')
+    const data = await publicGet<PublicProfile>('/users/u-tolu')
 
     expect(data).toMatchObject({ id: 'u-tolu', displayName: 'Tolu A.', emailConfirmed: true, reviewCount: 12 })
     expect(data.memberSince).toBeTruthy()
@@ -259,7 +260,7 @@ describe('mock auth API (live contract)', () => {
   })
 
   it("lists only a person's active listings", async () => {
-    const { data } = await apiClient.get<Paginated<ListingSummary>>('/users/u-tolu/listings')
+    const data = await publicGet<Paginated<ListingSummary>>('/users/u-tolu/listings')
 
     expect(data.items.length).toBeGreaterThan(0)
     expect(data.items.every((l) => l.status === 'ACTIVE')).toBe(true)

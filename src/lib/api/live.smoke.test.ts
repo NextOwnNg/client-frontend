@@ -1,6 +1,7 @@
 import { http, passthrough } from 'msw'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { passwordResetRequestedSchema, sessionStartResponseSchema } from '@/lib/api/contract-gaps'
+import { isApiError } from '@/lib/api/api-error'
 import { parseGap, unwrap, unwrapUnknown } from '@/lib/api/envelope'
 import {
   authControllerCreateSession,
@@ -8,7 +9,13 @@ import {
   citiesControllerListActive,
   client,
   publicCategoriesControllerList,
+  publicListingsControllerGetBySlugOrId,
+  publicListingsControllerList,
+  publicListingsControllerSuggest,
+  publicUsersControllerGetListings,
 } from '@/lib/api/sdk'
+import { toListingDetail, toListingPage, toSuggestion } from '@/features/listings/listing-dto'
+import { toApiParams, defaultFilters } from '@/features/listings/filters'
 import { server } from '@/test/msw/server'
 
 /**
@@ -54,5 +61,49 @@ describe.skipIf(!process.env.LIVE_API)('staging API', () => {
     const res = await authControllerRequestPasswordReset({ body: { email } })
     const sent = parseGap(passwordResetRequestedSchema, unwrapUnknown(res), 'POST /auth/password/reset/request')
     expect(sent).toMatchObject({ challengeToken: null, next_step: 'check_email' })
+  }, 120_000)
+
+  // Read-only: Phase 2 discovery, through the same mappers and filter converter the app uses
+  it('lists, filters, opens and suggests real listings, and pages a seller’s listings', async () => {
+    const page = toListingPage(unwrap(await publicListingsControllerList()))
+    expect(page.items.length).toBeGreaterThan(0)
+    const first = page.items[0]!
+    expect(first.promoted).toBe(false)
+
+    // Every parameter the converter sends is one the server accepts (it rejects unknown ones)
+    const filters = { ...defaultFilters, modes: ['CASH', 'SWAP'] as const, conditions: ['GOOD'] as const }
+    const query = toApiParams({
+      ...filters,
+      modes: [...filters.modes],
+      conditions: [...filters.conditions],
+      priceMin: 1,
+    })
+    // Comma lists for mode and condition, whole-naira prices: a 422 here would fail the test
+    const filtered = unwrap(await publicListingsControllerList({ query }))
+    expect(Array.isArray(filtered.items)).toBe(true)
+
+    const detail = toListingDetail(
+      unwrap(await publicListingsControllerGetBySlugOrId({ path: { slugOrId: first.slug } })),
+    )
+    expect(detail.seller.displayName).toBeTruthy()
+    expect(detail.seller).not.toHaveProperty('rating')
+
+    const sellerListings = unwrap(await publicUsersControllerGetListings({ path: { id: detail.seller.id } }))
+    expect(sellerListings.items.some((l) => l.id === detail.id)).toBe(true)
+
+    const suggestions = unwrap(await publicListingsControllerSuggest({ query: { q: first.title.slice(0, 3) } }))
+    expect(suggestions.map(toSuggestion).filter(Boolean).length).toBeGreaterThan(0)
+  }, 120_000)
+
+  it('answers an unknown listing with LISTING_NOT_FOUND and a bad cursor with a 422 on cursor', async () => {
+    await expect(
+      publicListingsControllerGetBySlugOrId({ path: { slugOrId: `nope-${Date.now()}` } }),
+    ).rejects.toMatchObject({
+      status: 404,
+      code: 'LISTING_NOT_FOUND',
+    })
+    const stale = await publicListingsControllerList({ query: { cursor: 'bogus' } }).catch((e: unknown) => e)
+    expect(stale).toMatchObject({ status: 422 })
+    expect(isApiError(stale) && stale.fieldErrors?.cursor).toBeTruthy()
   }, 120_000)
 })

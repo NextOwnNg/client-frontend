@@ -4,6 +4,7 @@ import { apiClient, idempotencyHeaders } from '@/lib/api/client'
 import { mockAuth, SAMPLE_MEMBER_ID } from '@/mocks/db/auth'
 import { mockTransactions } from '@/mocks/db/transactions'
 import type { ListingDetail, Offer, PublicProfile, ReviewWithContext, Transaction } from '@/types/api'
+import { publicGet } from '@/test/public-api'
 
 const fail = (promise: Promise<unknown>) =>
   promise.then(
@@ -20,7 +21,7 @@ let keys = 0
 const post = (path: string, body: object = {}, key = `tx-key-${keys++}`) =>
   apiClient.post<Transaction>(path, body, { headers: idempotencyHeaders(key) })
 const get = async (id: string) => (await apiClient.get<Transaction>(`/transactions/${id}`)).data
-const listing = async (id: string) => (await apiClient.get<ListingDetail>(`/listings/${id}`)).data
+const listing = async (id: string) => await publicGet<ListingDetail>(`/listings/${id}`)
 
 const XBOX = 't-o-xbox-accepted'
 const IPAD = 't-o-ipad-completed'
@@ -157,12 +158,12 @@ describe('mock transactions API', () => {
 
   it('takes one review per person after completion, and counts it on the profile', async () => {
     mockAuth.signInAs(SAMPLE_MEMBER_ID)
-    const before = (await apiClient.get<PublicProfile>('/users/u-ibrahim')).data.reviewCount
+    const before = (await publicGet<PublicProfile>('/users/u-ibrahim')).reviewCount
 
     const { data } = await post(`/transactions/${IPAD}/review`, { rating: 5, note: 'Smooth and on time.' })
     expect(data.review.mine).toMatchObject({ rating: 5, note: 'Smooth and on time.' })
     expect((await fail(post(`/transactions/${IPAD}/review`, { rating: 4 }))).code).toBe('ALREADY_REVIEWED')
-    expect((await apiClient.get<PublicProfile>('/users/u-ibrahim')).data.reviewCount).toBe(before + 1)
+    expect((await publicGet<PublicProfile>('/users/u-ibrahim')).reviewCount).toBe(before + 1)
 
     const reviews = (await apiClient.get<{ given: ReviewWithContext[] }>('/me/reviews')).data
     expect(reviews.given[0]).toMatchObject({

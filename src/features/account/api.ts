@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router'
 import { isNotFound, isSignedOut } from '@/lib/api/error-checks'
 import { apiClient } from '@/lib/api/client'
@@ -8,11 +8,15 @@ import type {
   AuthControllerGetMeResponse,
   AuthControllerRequestDeletionResponse,
   AuthControllerUpdateMeResponse,
+  PublicUsersControllerGetListingsResponse,
+  PublicUsersControllerGetProfileResponse,
 } from '@/lib/api/generated/types.gen'
+import { useRestartOnStaleCursor } from '@/features/listings/api'
+import { toListingPage, toPublicProfile } from '@/features/listings/listing-dto'
 import { toMe } from '@/features/account/me-dto'
 import { useChallengeStore } from '@/features/account/challenge'
 import { applyMe } from '@/stores/session'
-import type { ListingSummary, Me, MeUpdate, Paginated, PublicProfile } from '@/types/api'
+import type { Me, MeUpdate } from '@/types/api'
 
 export const meKey = ['me'] as const
 
@@ -81,17 +85,31 @@ export function useDeleteRequest() {
 export function usePublicProfile(id: string) {
   return useQuery({
     queryKey: accountKeys.profile(id),
-    queryFn: ({ signal }) => apiClient.get<PublicProfile>(`/users/${id}`, { signal }).then((r) => r.data),
+    queryFn: ({ signal }) =>
+      apiClient
+        .get<PublicUsersControllerGetProfileResponse>(`/users/${encodeURIComponent(id)}`, { signal })
+        .then((r) => toPublicProfile(unwrap(r))),
     retry: (count, error) => !isNotFound(error) && count < 2,
   })
 }
 
+/** A person's active listings, a page at a time (cursor paging, like Explore). */
 export function useUserListings(id: string) {
-  return useQuery({
-    queryKey: accountKeys.listings(id),
-    queryFn: ({ signal }) =>
-      apiClient.get<Paginated<ListingSummary>>(`/users/${id}/listings`, { signal }).then((r) => r.data),
+  const queryKey = accountKeys.listings(id)
+  const query = useInfiniteQuery({
+    queryKey,
+    queryFn: ({ pageParam, signal }) =>
+      apiClient
+        .get<PublicUsersControllerGetListingsResponse>(`/users/${encodeURIComponent(id)}/listings`, {
+          params: { cursor: pageParam ?? undefined },
+          signal,
+        })
+        .then((r) => toListingPage(unwrap(r))),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
   })
+  useRestartOnStaleCursor(query, queryKey)
+  return query
 }
 
 /** Signs the client out: the session store, and every cached query that belonged to the member. */

@@ -19,6 +19,7 @@ import type {
   ReportReceipt,
   ReportTarget,
 } from '@/types/api'
+import { publicGet } from '@/test/public-api'
 
 const fail = (promise: Promise<unknown>) =>
   promise.then(
@@ -174,13 +175,13 @@ describe('mock blocks API (DSC-08, QA-18)', () => {
     expect(error.status).toBe(403)
     expect(error.code).toBe('BLOCKED')
     // The listing doesn't say the seller blocked you
-    expect((await get<ListingDetail>('/listings/l3')).viewer).toEqual({ blockedSeller: false })
+    expect((await publicGet<ListingDetail>('/listings/l3')).viewer).toEqual({ blockedSeller: false })
   })
 
   it('tells the listing page when you blocked the seller', async () => {
     await apiClient.put('/me/blocks/u-amaka')
 
-    expect((await get<ListingDetail>('/listings/l3')).viewer).toEqual({ blockedSeller: true })
+    expect((await publicGet<ListingDetail>('/listings/l3')).viewer).toEqual({ blockedSeller: true })
   })
 
   it('hides their posts and comments from you', async () => {
@@ -228,8 +229,8 @@ describe('mock profile photos (FE-SET-01)', () => {
 
     const me = (await apiClient.patch<{ data: Me }>('/me', { avatarId: media.id })).data.data
     expect(me.avatarUrl).toBe(media.url)
-    expect((await get<{ avatarUrl?: string }>(`/users/${SAMPLE_MEMBER_ID}`)).avatarUrl).toBe(media.url)
-    expect((await get<ListingDetail>('/listings/l1')).seller.avatarUrl).toBe(media.url)
+    expect((await publicGet<{ avatarUrl?: string }>(`/users/${SAMPLE_MEMBER_ID}`)).avatarUrl).toBe(media.url)
+    expect((await publicGet<ListingDetail>('/listings/l1')).seller.avatarUrl).toBe(media.url)
 
     await apiClient.patch('/me', { avatarId: null })
     expect((await getMe()).avatarUrl).toBeUndefined()

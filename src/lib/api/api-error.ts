@@ -27,6 +27,8 @@ export type ApiErrorCode =
   | 'EMAIL_VERIFICATION_RESEND_LIMIT'
   | 'PASSWORD_RESET_RESEND_LIMIT'
   | 'IDEMPOTENCY_KEY_REUSED'
+  | 'LISTING_NOT_FOUND'
+  | 'USER_NOT_FOUND'
   /** A response didn't match the agreed shape (src/lib/api/envelope.ts). */
   | 'CONTRACT_MISMATCH'
   | 'UNKNOWN'

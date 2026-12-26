@@ -13,6 +13,7 @@ import type {
   Paginated,
   SwapItem,
 } from '@/types/api'
+import { publicGet } from '@/test/public-api'
 
 const fail = (promise: Promise<unknown>) =>
   promise.then(
@@ -188,8 +189,8 @@ describe('mock offers API', () => {
 
     expect(data).toMatchObject({ status: 'ACCEPTED', turnUserId: null })
     expect(data.transactionId).toBeTruthy()
-    expect((await apiClient.get<ListingDetail>('/listings/l1')).data.status).toBe('RESERVED')
-    const results = (await apiClient.get<Paginated<ListingSummary>>('/listings')).data.items
+    expect((await publicGet<ListingDetail>('/listings/l1')).status).toBe('RESERVED')
+    const results = (await publicGet<Paginated<ListingSummary>>('/listings')).items
     expect(results.some((l) => l.id === 'l1')).toBe(false)
 
     mockAuth.signInAs('u-zainab')
@@ -204,8 +205,8 @@ describe('mock offers API', () => {
 
     await act(offer.id, 'accept', { expectedVersionId: current(offer).id })
 
-    expect((await apiClient.get<ListingDetail>('/listings/l6')).data.status).toBe('RESERVED')
-    expect((await apiClient.get<ListingDetail>('/listings/l3')).data.status).toBe('RESERVED')
+    expect((await publicGet<ListingDetail>('/listings/l6')).status).toBe('RESERVED')
+    expect((await publicGet<ListingDetail>('/listings/l3')).status).toBe('RESERVED')
   })
 
   it('only lets the person whose turn it is accept or counter', async () => {

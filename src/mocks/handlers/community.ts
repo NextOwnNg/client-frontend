@@ -3,15 +3,16 @@ import { CAPTION_MAX, COMMENT_MAX } from '@/features/feed/feed-limits'
 import { MESSAGE_MAX } from '@/features/messages/message-limits'
 import { apiBaseUrl } from '@/lib/env'
 import { feedDb } from '@/mocks/db/feed'
-import { listingsDb, toSummary } from '@/mocks/db/listings'
+import { listingsDb } from '@/mocks/db/listings'
 import { messagesDb } from '@/mocks/db/messages'
 import { notificationsDb } from '@/mocks/db/notifications'
 import { offersDb } from '@/mocks/db/offers'
+import { isAreaMocked } from '@/lib/features'
 import { savedDb } from '@/mocks/db/saved'
 import { transactionsDb } from '@/mocks/db/transactions'
 import { trustDb } from '@/mocks/db/trust'
 import { network } from '@/mocks/handlers/network'
-import type { FeedComment, FeedPost, ListingSummary, NotificationCounts, Paginated, SavedKind } from '@/types/api'
+import type { FeedComment, FeedPost, NotificationCounts, Paginated, SavedKind } from '@/types/api'
 import { mockViewer } from '@/mocks/viewer'
 
 const API = apiBaseUrl
@@ -32,23 +33,6 @@ async function readMe() {
 
 const body = async (request: Request) => ((await request.json().catch(() => ({}))) ?? {}) as Record<string, unknown>
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
-
-/** Saved listings keep only what's safe once a listing is removed (as on the listing page). */
-function savedListing(id: string): ListingSummary[] {
-  const detail = listingsDb.byIdOrSlug(id)?.detail
-  if (!detail || detail.status === 'DRAFT') return []
-  const summary = toSummary(detail)
-  if (summary.status !== 'REMOVED') return [summary]
-  return [
-    {
-      ...summary,
-      title: 'Listing removed',
-      defectSummary: undefined,
-      askingKobo: null,
-      cover: { url: '', alt: '', width: 1, height: 1 },
-    },
-  ]
-}
 
 const feedHandlers: RequestHandler[] = [
   http.get(`${API}/feed`, async ({ request }) => {
@@ -129,12 +113,6 @@ const savedHandlers: RequestHandler[] = [
     return HttpResponse.json(savedDb.ids(auth.me.id))
   }),
 
-  http.get(`${API}/saved/listings`, async () => {
-    const auth = await readMe()
-    if ('response' in auth) return auth.response
-    return HttpResponse.json(savedDb.ids(auth.me.id).listings.flatMap(savedListing))
-  }),
-
   http.get(`${API}/saved/posts`, async () => {
     const auth = await readMe()
     if ('response' in auth) return auth.response
@@ -148,7 +126,10 @@ const savedHandlers: RequestHandler[] = [
       const kind = String(params.kind) as SavedKind
       const id = String(params.id)
       if (!kinds.includes(kind)) return notFound('Nothing to save')
-      const exists = kind === 'listing' ? Boolean(listingsDb.byIdOrSlug(id)) : Boolean(feedDb.get(id))
+      // Once listings come from the real API, the mock can't check them: it keeps the id, and the Saved tab
+      // loads each one from GET /listings/:id (a listing that's gone shows as unavailable)
+      const exists =
+        kind === 'listing' ? !isAreaMocked('discovery') || Boolean(listingsDb.byIdOrSlug(id)) : Boolean(feedDb.get(id))
       if (method === 'put' && !exists) return notFound('Nothing to save')
       savedDb.set(auth.me.id, kind, id, method === 'put')
       return HttpResponse.json(savedDb.ids(auth.me.id))

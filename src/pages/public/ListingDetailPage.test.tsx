@@ -124,7 +124,9 @@ describe('Listing detail', () => {
 
     const iphone = listings.find((l) => l.slug === 'iphone-12-pro-128gb')!
     server.use(
-      http.get(`${API}/listings/iphone-12-pro-128gb`, () => HttpResponse.json({ ...iphone, status: 'RESERVED' })),
+      http.get(`${API}/listings/iphone-12-pro-128gb`, () =>
+        HttpResponse.json({ success: true, data: { ...iphone, status: 'RESERVED' }, request_id: 'r' }),
+      ),
     )
     await user.click(cta)
 

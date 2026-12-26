@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { listingQueryOptions } from '@/features/listings/api'
 import { apiClient } from '@/lib/api/client'
+import { isNotFound } from '@/lib/api/error-checks'
 import { useSessionStore } from '@/stores/session'
 import type { FeedPost, ListingSummary, SavedIds, SavedKind } from '@/types/api'
 
@@ -63,10 +65,31 @@ export function useToggleSave() {
   })
 }
 
+/** A saved listing as it is now; `listing` is null when the listing no longer exists (a 404). */
+export type SavedListing = { id: string; listing: ListingSummary | null }
+
+/**
+ * The Listings tab (FE-SAV-01). Saved stores ids only, so each listing is read from the public listing
+ * endpoint: it shows its true state, and saved real listings work while Saved itself stays on the mock.
+ */
 export function useSavedListings() {
+  const queryClient = useQueryClient()
   return useQuery({
     queryKey: savedKeys.listings,
-    queryFn: ({ signal }) => apiClient.get<ListingSummary[]>('/saved/listings', { signal }).then((r) => r.data),
+    queryFn: async ({ signal }): Promise<SavedListing[]> => {
+      const { listings } = await apiClient.get<SavedIds>('/saved/ids', { signal }).then((r) => r.data)
+      return Promise.all(
+        listings.map((id) =>
+          queryClient.fetchQuery({ ...listingQueryOptions(queryClient, id), staleTime: 10_000 }).then(
+            (listing): SavedListing => ({ id, listing }),
+            (error: unknown) => {
+              if (isNotFound(error)) return { id, listing: null }
+              throw error
+            },
+          ),
+        ),
+      )
+    },
   })
 }
 

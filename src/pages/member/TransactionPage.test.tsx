@@ -8,6 +8,7 @@ import { mockAuth, SAMPLE_MEMBER_ID } from '@/mocks/db/auth'
 import { mockTransactions } from '@/mocks/db/transactions'
 import { renderWithProviders } from '@/test/utils'
 import type { ListingDetail } from '@/types/api'
+import { publicGet } from '@/test/public-api'
 
 const XBOX = 't-o-xbox-accepted'
 const HANDOVER =
@@ -54,7 +55,7 @@ describe('Transaction page: the agreement (FE-TRX-01..04)', () => {
 
     expect(screen.getAllByText('You pay ₦570,000 directly at the exchange.').length).toBeGreaterThan(0)
     expect(screen.queryByText('₦990,000')).not.toBeInTheDocument()
-    expect((await apiClient.get<ListingDetail>('/listings/l10')).data.askingKobo).toBe(99_000_000)
+    expect((await publicGet<ListingDetail>('/listings/l10')).askingKobo).toBe(99_000_000)
   })
 
   it('follows the server’s progress, and always shows the handover notice', async () => {
@@ -178,7 +179,7 @@ describe('Transaction page: ways out (FE-TRX-08, FE-TRX-09, UX-23)', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel deal' }))
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Deal cancelled' })).toBeInTheDocument()
-    expect((await apiClient.get<ListingDetail>('/listings/l10')).data.status).toBe('ACTIVE')
+    expect((await publicGet<ListingDetail>('/listings/l10')).status).toBe('ACTIVE')
   })
 
   it('keeps the deal when the reader says so', async () => {

@@ -5,11 +5,22 @@ import {
   useQueryClient,
   type InfiniteData,
   type QueryClient,
+  type QueryKey,
+  type UseInfiniteQueryResult,
 } from '@tanstack/react-query'
+import { useEffect } from 'react'
 import { apiClient } from '@/lib/api/client'
+import { unwrap } from '@/lib/api/envelope'
+import { isStaleCursor } from '@/lib/api/error-checks'
+import type {
+  PublicListingsControllerGetBySlugOrIdResponse,
+  PublicListingsControllerListResponse,
+  PublicListingsControllerSuggestResponse,
+} from '@/lib/api/generated/types.gen'
 import { savesData } from '@/lib/network/save-data'
 import { toApiParams, type ListingFilters } from '@/features/listings/filters'
-import type { ListingDetail, ListingSuggestion, ListingSummary, Paginated } from '@/types/api'
+import { toListingDetail, toListingPage, toSuggestion } from '@/features/listings/listing-dto'
+import type { ListingDetail, ListingSummary, Paginated } from '@/types/api'
 
 export const listingKeys = {
   all: ['listings'] as const,
@@ -21,22 +32,37 @@ export const listingKeys = {
 
 type ListPages = InfiniteData<Paginated<ListingSummary>, string | null>
 
+/**
+ * When the next page fails because its cursor went stale (the results changed), "Try again" would ask for the
+ * same dead page. The list starts again from the first page instead.
+ */
+export function useRestartOnStaleCursor(query: UseInfiniteQueryResult, queryKey: QueryKey) {
+  const queryClient = useQueryClient()
+  const stale = query.isFetchNextPageError && isStaleCursor(query.error)
+  useEffect(() => {
+    if (stale) void queryClient.resetQueries({ queryKey, exact: true })
+  }, [stale, queryClient, queryKey])
+}
+
 export function useListings(filters: ListingFilters, { enabled = true }: { enabled?: boolean } = {}) {
-  return useInfiniteQuery({
-    queryKey: listingKeys.list(filters),
+  const queryKey = listingKeys.list(filters)
+  const query = useInfiniteQuery({
+    queryKey,
     queryFn: ({ pageParam, signal }) =>
       apiClient
-        .get<Paginated<ListingSummary>>('/listings', {
+        .get<PublicListingsControllerListResponse>('/listings', {
           params: { ...toApiParams(filters), cursor: pageParam ?? undefined },
           signal,
         })
-        .then((r) => r.data),
+        .then((r) => toListingPage(unwrap(r))),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
     // Keep the old results on screen while a changed filter loads, so the grid doesn't flash empty
     placeholderData: keepPreviousData,
     enabled,
   })
+  useRestartOnStaleCursor(query, queryKey)
+  return query
 }
 
 /** Any card already on screen for this slug, used as a placeholder while the detail loads. */
@@ -78,10 +104,13 @@ function syncCards(queryClient: QueryClient, detail: ListingDetail) {
 }
 
 function fetchListing(queryClient: QueryClient, slug: string, signal?: AbortSignal) {
-  return apiClient.get<ListingDetail>(`/listings/${encodeURIComponent(slug)}`, { signal }).then((r) => {
-    syncCards(queryClient, r.data)
-    return r.data
-  })
+  return apiClient
+    .get<PublicListingsControllerGetBySlugOrIdResponse>(`/listings/${encodeURIComponent(slug)}`, { signal })
+    .then((r) => {
+      const detail = toListingDetail(unwrap(r))
+      syncCards(queryClient, detail)
+      return detail
+    })
 }
 
 export function listingQueryOptions(queryClient: QueryClient, slug: string) {
@@ -117,7 +146,9 @@ export function useListingSuggestions(q: string) {
   return useQuery({
     queryKey: listingKeys.suggest(term.toLowerCase()),
     queryFn: ({ signal }) =>
-      apiClient.get<ListingSuggestion[]>('/listings/suggest', { params: { q: term }, signal }).then((r) => r.data),
+      apiClient
+        .get<PublicListingsControllerSuggestResponse>('/listings/suggest', { params: { q: term }, signal })
+        .then((r) => unwrap(r).flatMap((dto) => toSuggestion(dto) ?? [])),
     enabled: term.length >= 2,
     staleTime: 60_000,
   })

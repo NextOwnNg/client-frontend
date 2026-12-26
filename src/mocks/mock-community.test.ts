@@ -6,13 +6,13 @@ import { mockFeed } from '@/mocks/db/feed'
 import { mockListings } from '@/mocks/db/listings'
 import { mockMessages } from '@/mocks/db/messages'
 import { mockOffers } from '@/mocks/db/offers'
+import { setApiModeOverride, setAreaOverrides } from '@/lib/features'
 import type {
   AppNotification,
   ChatMessage,
   ConversationDetail,
   FeedComment,
   FeedPost,
-  ListingSummary,
   NotificationCounts,
   Paginated,
   SavedIds,
@@ -150,11 +150,20 @@ describe('mock saved API', () => {
     expect((await get<SavedIds>('/saved/ids')).listings).not.toContain('l2')
   })
 
-  it('returns saved listings in their true state (FE-SAV-01)', async () => {
-    const saved = await get<ListingSummary[]>('/saved/listings')
+  it('saves a listing it doesn’t know once listings come from the real API (hybrid)', async () => {
+    setApiModeOverride('hybrid')
+    // Mock sign-in stays on for the test; only listings move to the real API
+    setAreaOverrides({ discovery: 'live', auth: 'mock' })
 
-    expect(saved.find((l) => l.id === 'l15')!.status).toBe('EXPIRED')
-    expect(saved.find((l) => l.id === 'l5')!.status).toBe('ACTIVE')
+    await apiClient.put('/saved/listing/cmxz2c4q5000jsbbf6y0vyoqn')
+
+    expect((await get<SavedIds>('/saved/ids')).listings).toContain('cmxz2c4q5000jsbbf6y0vyoqn')
+  })
+
+  it('still refuses an unknown listing while listings are mocked', async () => {
+    const error = await apiClient.put('/saved/listing/nope').catch((e: unknown) => e)
+
+    expect(error).toMatchObject({ status: 404 })
   })
 
   it('returns saved posts with their live listing', async () => {

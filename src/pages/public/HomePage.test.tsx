@@ -97,7 +97,11 @@ describe('Home', () => {
   it('offers next steps when the area has nothing listed yet', async () => {
     const user = userEvent.setup()
     useUiStore.getState().setAreaIds(['east'])
-    server.use(http.get(`${API}/listings`, () => HttpResponse.json({ items: [], nextCursor: null, total: 0 })))
+    server.use(
+      http.get(`${API}/listings`, () =>
+        HttpResponse.json({ success: true, data: { items: [], nextCursor: null, total: 0 }, request_id: 'r' }),
+      ),
+    )
     renderWithProviders(routes)
 
     expect(await screen.findByRole('heading', { name: 'Nothing listed in [Pilot Area] East yet' })).toBeInTheDocument()
