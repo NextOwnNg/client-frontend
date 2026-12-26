@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Button, toast } from '@heroui/react'
 import { CircleCheck, CloudOff, LoaderCircle, SearchX, X } from 'lucide-react'
@@ -18,8 +19,9 @@ import { useRuntimeConfig } from '@/features/config/api'
 import { goToCheckout, useStartPromotion } from '@/features/promotion/api'
 import { GetMoreViews } from '@/features/promotion/components/GetMoreViews'
 import { promotionCopy } from '@/features/promotion/copy'
-import { useListingAction, useOwnListing } from '@/features/selling/api'
+import { ownListingKeys, useListingAction, useOwnListing } from '@/features/selling/api'
 import { ChangesNeededNotice } from '@/features/selling/components/ChangesNeededNotice'
+import { LockedListing } from '@/features/selling/components/LockedListing'
 import { PreviewStep, PublishResult } from '@/features/selling/components/PreviewStep'
 import { reviewCopy } from '@/features/selling/copy'
 import { BasicsStep } from '@/features/selling/components/BasicsStep'
@@ -37,12 +39,12 @@ import {
 import { fieldsOfStep, listingSchema } from '@/features/selling/listing-schema'
 import { draftKey, moveDraft, useListingDraft } from '@/features/selling/use-listing-draft'
 import { toApiError } from '@/lib/api/api-error'
-import { errorMessage, fieldErrorsOf, isNotFound } from '@/lib/api/error-message'
+import { errorMessage, fieldErrorsOf, isConflict, isNotFound } from '@/lib/api/error-message'
 import { flattenErrors } from '@/lib/forms/form-errors'
 import { needsChanges } from '@/lib/copy/status'
 import { cx } from '@/lib/cx'
 import { useSessionStore } from '@/stores/session'
-import type { ListingInput, Me, OwnListing, PublicSeller, RuntimeConfig } from '@/types/api'
+import type { ListingInput, Me, OwnListing, PublicProfile, PublicSeller, RuntimeConfig } from '@/types/api'
 
 const parseStep = (raw: string | null): WizardStep => wizardSteps.find((s) => s.id === raw)?.id ?? 'basics'
 
@@ -54,8 +56,11 @@ export function ListingWizardPage() {
   const { data: config } = useRuntimeConfig()
   const { data: me } = useMe()
   const own = useOwnListing(id)
+  const profile = useMeProfile()
   // A draft created on this page keeps the same wizard through the URL change, so uploads in progress carry on
   const [createdHere, setCreatedHere] = useState<string | null>(null)
+  // Published on this page: the wizard stays to show what happens next, instead of the read-only view
+  const [publishedHere, setPublishedHere] = useState<string | null>(null)
 
   if (restricted) {
     return (
@@ -99,6 +104,11 @@ export function ListingWizardPage() {
     )
   }
 
+  // The server changes drafts only: anything past draft is shown as it is, with what can still be done
+  if (own.data && own.data.status !== 'DRAFT' && own.data.id !== publishedHere) {
+    return <LockedListing listing={own.data} seller={sellerOf(profile, me, config)} config={config} />
+  }
+
   return (
     <Wizard
       key={id && id !== createdHere ? id : 'new'}
@@ -108,6 +118,7 @@ export function ListingWizardPage() {
       me={me}
       userId={userId}
       onCreated={setCreatedHere}
+      onPublished={setPublishedHere}
     />
   )
 }
@@ -119,9 +130,10 @@ type WizardProps = {
   me: Me
   userId: string | null
   onCreated: (id: string) => void
+  onPublished: (id: string) => void
 }
 
-function Wizard({ id, listing, config, me, userId, onCreated }: WizardProps) {
+function Wizard({ id, listing, config, me, userId, onCreated, onPublished }: WizardProps) {
   const navigate = useNavigate()
   const location = useLocation()
   const [params] = useSearchParams()
@@ -129,6 +141,7 @@ function Wizard({ id, listing, config, me, userId, onCreated }: WizardProps) {
   const stepIndex = wizardSteps.findIndex((s) => s.id === step)
   const published = Boolean(listing && listing.status !== 'DRAFT')
   const profile = useMeProfile()
+  const queryClient = useQueryClient()
   const action = useListingAction()
   const [uploading, setUploading] = useState(false)
   const [waitForPhotos, setWaitForPhotos] = useState(false)
@@ -221,6 +234,10 @@ function Wizard({ id, listing, config, me, userId, onCreated }: WizardProps) {
     } catch (error) {
       const fields = fieldErrorsOf(error)
       if (fields) return showServerErrors(fields)
+      if (isConflict(error) && id) {
+        setFailure('This listing changed since you opened it. We’ve reloaded it.')
+        return void queryClient.invalidateQueries({ queryKey: ownListingKeys.one(id) })
+      }
       return setFailure(errorMessage(error, 'We couldn’t save your changes.'))
     }
     if (published) {
@@ -233,6 +250,7 @@ function Wizard({ id, listing, config, me, userId, onCreated }: WizardProps) {
       { id: id!, action: 'publish' },
       {
         onSuccess: (listing) => {
+          onPublished(listing.id)
           draft.discardLocal()
           const showResult = () => {
             window.scrollTo(0, 0)
@@ -262,6 +280,11 @@ function Wizard({ id, listing, config, me, userId, onCreated }: WizardProps) {
               slug: typeof existingSlug === 'string' ? existingSlug : '',
               id: typeof existingId === 'string' ? existingId : '',
             })
+          }
+          // It moved on elsewhere (another tab, or a review): reload it, which shows it as it now is
+          if (isConflict(error)) {
+            setFailure('This listing changed since you opened it. We’ve reloaded it.')
+            return void queryClient.invalidateQueries({ queryKey: ownListingKeys.one(id!) })
           }
           setFailure(`${errorMessage(error, 'We couldn’t publish your listing.')} Your draft is saved.`)
         },
@@ -305,15 +328,7 @@ function Wizard({ id, listing, config, me, userId, onCreated }: WizardProps) {
         ]
 
   const stepProps = { input, change, errors: visibleErrors, config }
-  const seller: PublicSeller = profile
-    ? (({ memberSince: _memberSince, ...rest }) => rest)(profile)
-    : {
-        id: me.id,
-        displayName: me.displayName ?? 'You',
-        emailConfirmed: true,
-        reviewCount: 0,
-        areaName: config.areas.find((a) => a.id === me.areaId)?.name ?? '',
-      }
+  const seller = sellerOf(profile, me, config)
 
   return (
     <div
@@ -479,4 +494,19 @@ function SaveIndicator({
       Draft saved
     </p>
   )
+}
+
+/** The owner as buyers will see them on the listing: their public profile, or what their account says. */
+function sellerOf(profile: PublicProfile | undefined, me: Me, config: RuntimeConfig): PublicSeller {
+  if (profile) {
+    const { memberSince: _memberSince, ...seller } = profile
+    return seller
+  }
+  return {
+    id: me.id,
+    displayName: me.displayName ?? 'You',
+    emailConfirmed: true,
+    reviewCount: 0,
+    areaName: config.areas.find((a) => a.id === me.areaId)?.name ?? '',
+  }
 }

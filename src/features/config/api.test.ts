@@ -88,6 +88,16 @@ describe('runtime config from /cities and /categories', () => {
     expect((await fetchRuntimeConfig()).promotionPackages).toEqual([])
   })
 
+  it('offers no promotion packages once selling is live, since promotions attach to the mock’s own listings', async () => {
+    stagingCatalog()
+    setApiModeOverride('hybrid')
+    setAreaOverrides({ catalog: 'live', selling: 'mock', promotion: 'mock' })
+    expect((await fetchRuntimeConfig()).promotionPackages.length).toBeGreaterThan(0)
+
+    setAreaOverrides({ catalog: 'live', selling: 'live', promotion: 'mock' })
+    expect((await fetchRuntimeConfig()).promotionPackages).toEqual([])
+  })
+
   it('names each area with its city when there is more than one city', async () => {
     stagingCatalog()
     const config = await fetchRuntimeConfig()
@@ -120,7 +130,9 @@ describe('mock areas accept the live catalog', () => {
     queryClient.setQueryData(configQueryKey, await fetchRuntimeConfig())
 
     const photo = { id: 'm-live', url: 'https://example.com/p.webp', alt: 'Front', width: 1600, height: 1200 }
-    const { data: draft } = await apiClient.post<OwnListing>('/listings', { title: 'Galaxy S21 · 128GB' })
+    const {
+      data: { data: draft },
+    } = await apiClient.post<{ data: OwnListing }>('/listings', { title: 'Galaxy S21 · 128GB' })
     await apiClient.patch(`/listings/${draft.id}`, {
       categoryId: 'c1',
       categoryFields: { storage: '64 GB' },
@@ -134,7 +146,9 @@ describe('mock areas accept the live catalog', () => {
       askingKobo: 25_000_000,
       areaId: 'a2',
     })
-    const { data } = await apiClient.post<OwnListing>(`/listings/${draft.id}/publish`)
+    const {
+      data: { data },
+    } = await apiClient.post<{ data: OwnListing }>(`/listings/${draft.id}/publish`)
 
     // Accepted (a new listing goes to review first), with the live IDs kept
     expect(data.status).toBe('PENDING_REVIEW')

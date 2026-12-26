@@ -15,11 +15,11 @@ beforeEach(() => setApiModeOverride('hybrid'))
 afterEach(() => resetAreaOverrides())
 
 describe('areas', () => {
-  it('runs sign-in, the account, the catalog (Phase 1) and discovery (Phase 2) live; the rest start on the mock', () => {
+  it('runs sign-in, the account, the catalog (1), discovery (2), selling and media (3) live; the rest on the mock', () => {
     const live = Object.entries(AREAS)
       .filter(([, a]) => a.source === 'live')
       .map(([name]) => name)
-    expect(live).toEqual(['auth', 'catalog', 'discovery'])
+    expect(live).toEqual(['auth', 'catalog', 'discovery', 'selling', 'media'])
     expect(isAreaLive('auth')).toBe(true)
   })
 

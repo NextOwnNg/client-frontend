@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState, type DragEvent, type ReactNode } fr
 import { Button, Menu, MenuItem, MenuTrigger, Popover } from 'react-aria-components'
 import { uploadPhoto } from '@/features/selling/api'
 import { useSortable } from '@/features/selling/use-sortable'
-import { errorMessage } from '@/lib/api/error-message'
+import { photoProblem } from '@/lib/api/error-message'
 import { ACCEPTED_PHOTO_TYPES, isAcceptedPhoto, preparePhoto } from '@/lib/images/compress'
 import { cx } from '@/lib/cx'
 import type { MediaRef } from '@/types/api'
@@ -92,7 +92,7 @@ export function PhotoUploader({ value, onChange, limits, itemName, error, onBusy
       // The newest onChange: the form may have moved on (a new draft gets its id) while this was uploading
       onChangeRef.current(latest.current)
     } catch (e) {
-      if (!controller.signal.aborted) patch(entry.key, { status: 'failed', error: errorMessage(e) })
+      if (!controller.signal.aborted) patch(entry.key, { status: 'failed', error: photoProblem(e) })
     } finally {
       controllers.current.delete(entry.key)
     }

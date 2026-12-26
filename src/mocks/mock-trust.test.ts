@@ -225,7 +225,7 @@ describe('mock profile photos (FE-SET-01)', () => {
     const file = new File([new Uint8Array([1, 2, 3])], 'me.jpg', { type: 'image/jpeg' })
     const form = new FormData()
     form.append('file', file)
-    const media = (await apiClient.post<MediaRef>('/media', form)).data
+    const media = (await apiClient.post<{ data: MediaRef }>('/media', form)).data.data
 
     const me = (await apiClient.patch<{ data: Me }>('/me', { avatarId: media.id })).data.data
     expect(me.avatarUrl).toBe(media.url)

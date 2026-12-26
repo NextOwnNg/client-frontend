@@ -36,8 +36,9 @@ function hybrid() {
 type Tagged = { from?: string }
 
 describe('hybrid bridge for listings the mock areas made', () => {
-  it('belongs to the selling area, so it goes once selling is live and never runs in production', () => {
-    expect(discoveryBridge.map(areaOf)).toEqual(['selling', 'selling', 'selling'])
+  it('belongs to the feed area, which stays on the mock, so it never runs in production', () => {
+    // The feed, promotions and offers on the mock all point at the mock's own listings and members
+    expect(discoveryBridge.map(areaOf)).toEqual(['feed', 'feed', 'feed'])
   })
 
   it('serves a listing the mock knows, so links from My listings or the feed still open', async () => {

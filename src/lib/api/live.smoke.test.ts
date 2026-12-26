@@ -2,6 +2,7 @@ import { http, passthrough } from 'msw'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { passwordResetRequestedSchema, sessionStartResponseSchema } from '@/lib/api/contract-gaps'
 import { isApiError } from '@/lib/api/api-error'
+import { getCsrf } from '@/lib/api/csrf'
 import { parseGap, unwrap, unwrapUnknown } from '@/lib/api/envelope'
 import {
   authControllerCreateSession,
@@ -13,7 +14,14 @@ import {
   publicListingsControllerList,
   publicListingsControllerSuggest,
   publicUsersControllerGetListings,
+  listingsControllerCreateDraft,
+  listingsControllerDeleteDraft,
+  listingsControllerGetMine,
+  listingsControllerListMine,
+  listingsControllerUpdateDraft,
+  mediaControllerUpload,
 } from '@/lib/api/sdk'
+import { toListingBody, toOwnListing } from '@/features/selling/own-listing-dto'
 import { toListingDetail, toListingPage, toSuggestion } from '@/features/listings/listing-dto'
 import { toApiParams, defaultFilters } from '@/features/listings/filters'
 import { server } from '@/test/msw/server'
@@ -107,3 +115,77 @@ describe.skipIf(!process.env.LIVE_API)('staging API', () => {
     expect(isApiError(stale) && stale.fieldErrors?.cursor).toBeTruthy()
   }, 120_000)
 })
+
+/**
+ * Phase 3 selling against staging. Needs a verified, onboarded staging account, which can't be made without an
+ * inbox, so it's skipped unless one is given:
+ *   LIVE_API=1 LIVE_API_EMAIL=… LIVE_API_PASSWORD=… npx vitest run src/lib/api/live.smoke.test.ts
+ * It makes one draft with one photo and deletes it again; it never publishes (that would reach staff review).
+ */
+describe.skipIf(!process.env.LIVE_API || !process.env.LIVE_API_EMAIL || !process.env.LIVE_API_PASSWORD)(
+  'staging selling (verified account)',
+  () => {
+    // Node's HTTP adapter keeps no cookie jar: carry the session cookies by hand
+    let cookies = new Map<string, string>()
+    beforeAll(() => {
+      client.setConfig({ baseURL: STAGING, adapter: 'http', timeout: 90_000 })
+      client.instance.interceptors.response.use((res) => {
+        for (const line of res.headers['set-cookie'] ?? []) {
+          const [pair = ''] = line.split(';')
+          const [name = '', ...value] = pair.split('=')
+          cookies = new Map(cookies).set(name.trim(), value.join('='))
+        }
+        return res
+      })
+      client.instance.interceptors.request.use((config) => {
+        if (cookies.size) config.headers.set('Cookie', [...cookies].map(([k, v]) => `${k}=${v}`).join('; '))
+        return config
+      })
+    })
+    beforeEach(() => server.use(http.all('*', () => passthrough())))
+
+    it('makes a draft, adds a photo, saves, reads it back and deletes it, through the app’s mappers', async () => {
+      await authControllerCreateSession({
+        body: { email: process.env.LIVE_API_EMAIL!, password: process.env.LIVE_API_PASSWORD! },
+      })
+
+      // The interceptor sends the token too; the generated types want it named on each write
+      const csrf = () => ({ 'X-CSRF-Token': getCsrf().session ?? '' })
+
+      const draft = toOwnListing(
+        unwrap(await listingsControllerCreateDraft({ headers: csrf(), body: toListingBody({ title: 'Smoke test' }) })),
+      )
+      expect(draft).toMatchObject({ status: 'DRAFT', title: 'Smoke test', promotion: null })
+
+      // A 1×1 PNG: the server verifies the bytes, so it must be a real image
+      const png = Uint8Array.from(
+        atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='),
+        (c) => c.charCodeAt(0),
+      )
+      const media = unwrap(
+        await mediaControllerUpload({
+          headers: csrf(),
+          body: { file: new Blob([png], { type: 'image/png' }), alt: 'Smoke test photo' },
+        }),
+      )
+      expect(media).toMatchObject({ alt: 'Smoke test photo' })
+
+      const saved = toOwnListing(
+        unwrap(
+          await listingsControllerUpdateDraft({
+            headers: csrf(),
+            path: { id: draft.id },
+            body: toListingBody({ photos: [media], condition: 'GOOD' }),
+          }),
+        ),
+      )
+      expect(saved.photos.map((p) => p.id)).toEqual([media.id])
+
+      const mine = unwrap(await listingsControllerListMine()).map(toOwnListing)
+      expect(mine.some((l) => l.id === draft.id)).toBe(true)
+
+      await listingsControllerDeleteDraft({ headers: csrf(), path: { id: draft.id } })
+      await expect(listingsControllerGetMine({ path: { id: draft.id } })).rejects.toMatchObject({ status: 404 })
+    }, 180_000)
+  },
+)

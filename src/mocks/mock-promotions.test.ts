@@ -39,8 +39,10 @@ async function publishedListing({ live = true, title = 'Galaxy S21 · 128GB' } =
   form.append('width', '1600')
   form.append('height', '1200')
   form.append('alt', 'Front of the item')
-  const photo = (await apiClient.post<MediaRef>('/media', form)).data
-  const { data: draft } = await apiClient.post<OwnListing>('/listings', { title })
+  const photo = (await apiClient.post<{ data: MediaRef }>('/media', form)).data.data
+  const {
+    data: { data: draft },
+  } = await apiClient.post<{ data: OwnListing }>('/listings', { title })
   await apiClient.patch(`/listings/${draft.id}`, {
     categoryId: 'phones',
     categoryFields: { storage: '128GB', battery: '88' },
@@ -54,13 +56,13 @@ async function publishedListing({ live = true, title = 'Galaxy S21 · 128GB' } =
     askingKobo: 25_000_000,
     areaId: 'central',
   })
-  return (await apiClient.post<OwnListing>(`/listings/${draft.id}/publish`)).data
+  return (await apiClient.post<{ data: OwnListing }>(`/listings/${draft.id}/publish`)).data.data
 }
 
 const start = (listingId: string, packageId = 'p7') =>
   apiClient.post<{ promotionId: string; checkoutUrl: string }>(`/listings/${listingId}/promotion`, { packageId })
 const pay = (promotionId: string) => apiClient.post(`/mock-checkout/${promotionId}/pay`)
-const own = async (id: string) => (await apiClient.get<OwnListing>(`/me/listings/${id}`)).data
+const own = async (id: string) => (await apiClient.get<{ data: OwnListing }>(`/me/listings/${id}`)).data.data
 const promotion = async (id: string) => (await own(id)).promotion as OwnPromotion
 const publicListing = async (slug: string) => await publicGet<ListingDetail>(`/listings/${slug}`)
 const promotedIds = async (query = '') =>

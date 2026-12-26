@@ -94,7 +94,8 @@ export function OfferActions({ listing, recheck, layout }: OfferActionsProps) {
       <>
         <p className={cx('text-compact text-muted', bar && 'sr-only')}>This is your listing.</p>
         <ButtonLink
-          to={`/listings/${listing.id}/edit`}
+          // Published details are fixed; My listings has what can change (close, renew, promote)
+          to="/me/listings"
           variant="secondary"
           fullWidth={!bar}
           className={cx(bar && 'flex-1')}

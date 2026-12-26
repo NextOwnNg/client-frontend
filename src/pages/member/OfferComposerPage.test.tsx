@@ -69,7 +69,7 @@ describe('Offer composer: choosing the kind of offer (FE-OFF-01)', () => {
     await open('l1')
 
     expect(screen.getByRole('heading', { level: 1, name: 'This is your listing' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Manage listing' })).toHaveAttribute('href', '/listings/l1/edit')
+    expect(screen.getByRole('link', { name: 'Manage listing' })).toHaveAttribute('href', '/me/listings')
   })
 
   it('blocks an offer on an item that is no longer available', async () => {

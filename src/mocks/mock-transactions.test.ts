@@ -3,6 +3,8 @@ import { isApiError } from '@/lib/api/api-error'
 import { apiClient, idempotencyHeaders } from '@/lib/api/client'
 import { mockAuth, SAMPLE_MEMBER_ID } from '@/mocks/db/auth'
 import { mockTransactions } from '@/mocks/db/transactions'
+import { listingsDb } from '@/mocks/db/listings'
+import { ownToInput } from '@/features/selling/listing-input'
 import type { ListingDetail, Offer, PublicProfile, ReviewWithContext, Transaction } from '@/types/api'
 import { publicGet } from '@/test/public-api'
 
@@ -43,7 +45,9 @@ describe('mock transactions API', () => {
     const offer = await acceptMacbookOffer()
     expect(offer.transactionId).toBe('t-o-macbook-for-iphone')
 
-    await apiClient.patch('/listings/l1', { title: 'iPhone 12 Pro (renamed)', askingKobo: 50_000_000 })
+    // The API changes drafts only, so the listing is changed straight in the mock database: terms must hold anyway
+    const l1 = listingsDb.own('l1')!
+    listingsDb.update('l1', { ...ownToInput(l1), title: 'iPhone 12 Pro (renamed)', askingKobo: 50_000_000 })
     const tx = await get('t-o-macbook-for-iphone')
 
     expect(tx).toMatchObject({ status: 'AWAITING_HANDOVER', viewerRole: 'owner' })

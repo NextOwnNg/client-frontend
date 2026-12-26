@@ -1,6 +1,6 @@
 import { Check } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { Label, Radio, RadioGroup, Text } from 'react-aria-components'
+import { FieldError, Label, Radio, RadioGroup, Text } from 'react-aria-components'
 import { cx } from '@/lib/cx'
 
 export type RadioCardOption<T extends string> = {
@@ -19,6 +19,8 @@ type RadioCardsProps<T extends string> = {
   onChange: (value: T) => void
   hideLabel?: boolean
   columns?: 1 | 2 | 3
+  /** A problem with the choice, announced with the group. */
+  error?: string
 }
 
 /** Single-choice cards with real radio semantics (arrow keys move and select). */
@@ -29,9 +31,16 @@ export function RadioCards<T extends string>({
   onChange,
   hideLabel,
   columns = 1,
+  error,
 }: RadioCardsProps<T>) {
   return (
-    <RadioGroup value={value} onChange={(v) => onChange(v as T)} className="flex flex-col gap-2">
+    <RadioGroup
+      value={value}
+      onChange={(v) => onChange(v as T)}
+      isInvalid={Boolean(error)}
+      validationBehavior="aria"
+      className="flex flex-col gap-2"
+    >
       <Label className={hideLabel ? 'sr-only' : 'text-compact font-medium text-ink'}>{label}</Label>
       <div className={cx('grid gap-2', columns === 2 && 'tablet:grid-cols-2', columns === 3 && 'tablet:grid-cols-3')}>
         {options.map((option) => (
@@ -84,6 +93,7 @@ export function RadioCards<T extends string>({
           </Radio>
         ))}
       </div>
+      <FieldError className="text-compact text-danger">{error}</FieldError>
     </RadioGroup>
   )
 }

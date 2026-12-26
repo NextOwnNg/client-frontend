@@ -19,8 +19,10 @@ const tools = () => screen.getByRole('region', { name: 'Developer tools' })
 async function completeDraft() {
   const form = new FormData()
   form.append('file', new File([new Uint8Array(100)], 'p.jpg', { type: 'image/jpeg' }))
-  const photo = (await apiClient.post<MediaRef>('/media', form)).data
-  const { data } = await apiClient.post<OwnListing>('/listings', {
+  const photo = (await apiClient.post<{ data: MediaRef }>('/media', form)).data.data
+  const {
+    data: { data },
+  } = await apiClient.post<{ data: OwnListing }>('/listings', {
     title: 'Galaxy S21 · 128GB',
     categoryId: 'phones',
     categoryFields: { storage: '128GB', battery: '88' },

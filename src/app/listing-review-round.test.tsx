@@ -41,7 +41,9 @@ describe('Listing review, the whole round through the mock', () => {
     await router.navigate('/notifications')
     expect(await screen.findByRole('link', { name: /Your listing is live/ })).toBeInTheDocument()
     await waitFor(async () =>
-      expect((await apiClient.get(`/me/listings/${CHANGES_SAMPLE_ID}`)).data).toMatchObject({ status: 'ACTIVE' }),
+      expect((await apiClient.get<{ data: unknown }>(`/me/listings/${CHANGES_SAMPLE_ID}`)).data.data).toMatchObject({
+        status: 'ACTIVE',
+      }),
     )
   })
 

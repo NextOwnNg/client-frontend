@@ -104,7 +104,7 @@ export function PreviewStep({
         <ul className="flex list-disc flex-col gap-1 pl-5 text-compact text-muted">
           <li>Buyers see {area}, never your address or phone number.</li>
           <li>{copy.emailBadgeExplainer}</li>
-          <li>You can edit or close this listing at any time from My listings.</li>
+          <li>Once published, its details can’t be changed. You can close it at any time from My listings.</li>
           <li>It must follow the community rules and can’t be a prohibited item.</li>
         </ul>
         <PolicyLinks />

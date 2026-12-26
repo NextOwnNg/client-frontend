@@ -15,8 +15,10 @@ async function pendingListing(title = 'Galaxy S21 · 128GB') {
   form.append('width', '1600')
   form.append('height', '1200')
   form.append('alt', 'Front of the item')
-  const photo = (await apiClient.post<MediaRef>('/media', form)).data
-  const { data: draft } = await apiClient.post<OwnListing>('/listings', { title })
+  const photo = (await apiClient.post<{ data: MediaRef }>('/media', form)).data.data
+  const {
+    data: { data: draft },
+  } = await apiClient.post<{ data: OwnListing }>('/listings', { title })
   await apiClient.patch(`/listings/${draft.id}`, {
     categoryId: 'phones',
     categoryFields: { storage: '128GB', battery: '88' },
@@ -30,10 +32,10 @@ async function pendingListing(title = 'Galaxy S21 · 128GB') {
     askingKobo: 25_000_000,
     areaId: 'central',
   })
-  return (await apiClient.post<OwnListing>(`/listings/${draft.id}/publish`)).data
+  return (await apiClient.post<{ data: OwnListing }>(`/listings/${draft.id}/publish`)).data.data
 }
 
-const own = async (id: string) => (await apiClient.get<OwnListing>(`/me/listings/${id}`)).data
+const own = async (id: string) => (await apiClient.get<{ data: OwnListing }>(`/me/listings/${id}`)).data.data
 /** The latest alert of a kind (two alerts in the same millisecond can't be told apart by time). */
 const latest = async (kind: AppNotification['kind']) =>
   (await apiClient.get<AppNotification[]>('/notifications')).data.find((n) => n.kind === kind)
@@ -161,7 +163,7 @@ describe('mock listing review', () => {
     listingReview.askForChanges(listing.id, photosReason)
 
     const seen = JSON.stringify([
-      (await apiClient.get('/me/listings')).data,
+      (await apiClient.get<{ data: unknown }>('/me/listings')).data.data,
       (await apiClient.get('/notifications')).data,
     ])
     expect(seen).not.toMatch(/REJECT_|"by"|"note"|reasonCode/)
@@ -169,7 +171,9 @@ describe('mock listing review', () => {
 
   it('keeps the seeded draft resubmittable after it was sent back', async () => {
     mockListings.publishLive(false)
-    const { data } = await apiClient.post<OwnListing>(`/listings/${CHANGES_SAMPLE_ID}/publish`)
+    const {
+      data: { data },
+    } = await apiClient.post<{ data: OwnListing }>(`/listings/${CHANGES_SAMPLE_ID}/publish`)
 
     expect(data.status).toBe('PENDING_REVIEW')
     expect(listingReview.approve(CHANGES_SAMPLE_ID)).toBe(true)

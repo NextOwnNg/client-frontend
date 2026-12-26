@@ -45,8 +45,10 @@ describe('My listings', () => {
   it('shows listings under review in Active with their badge', async () => {
     const form = new FormData()
     form.append('file', new File([new Uint8Array(10)], 'p.jpg', { type: 'image/jpeg' }))
-    const photo = (await apiClient.post<MediaRef>('/media', form)).data
-    const { data: draft } = await apiClient.post<OwnListing>('/listings', {
+    const photo = (await apiClient.post<{ data: MediaRef }>('/media', form)).data.data
+    const {
+      data: { data: draft },
+    } = await apiClient.post<{ data: OwnListing }>('/listings', {
       title: 'Galaxy S21',
       categoryId: 'home',
       photos: [photo],
@@ -89,18 +91,18 @@ describe('My listings', () => {
     expect(screen.queryByText('PS4 DualShock controller')).not.toBeInTheDocument()
   })
 
-  it('views, edits and closes an active listing', async () => {
+  it('views and closes an active listing, with no Edit (published details are fixed)', async () => {
     await openTab('active')
     const row = (await rows()).find((r) => r.textContent?.includes('iPhone 12 Pro'))!
 
     expect(within(row).getByRole('link', { name: 'View' })).toHaveAttribute('href', '/listings/iphone-12-pro-128gb')
-    expect(within(row).getByRole('link', { name: 'Edit' })).toHaveAttribute('href', '/listings/l1/edit')
+    expect(within(row).queryByRole('link', { name: 'Edit' })).not.toBeInTheDocument()
     await userEvent.click(within(row).getByRole('button', { name: 'Close' }))
     const dialog = await screen.findByRole('dialog', { name: 'Close this listing?' })
     await userEvent.click(within(dialog).getByRole('button', { name: 'Close listing' }))
 
     await waitFor(() => expect(tab(/^Active/)).toHaveTextContent('2'))
-    expect((await apiClient.get<OwnListing>('/me/listings/l1')).data.status).toBe('CLOSED')
+    expect((await apiClient.get<{ data: OwnListing }>('/me/listings/l1')).data.data.status).toBe('CLOSED')
   })
 
   it('renews an expired listing with Quick Sell (QA-10)', async () => {
@@ -108,15 +110,23 @@ describe('My listings', () => {
     await openTab('expired')
     const [row] = await rows()
 
-    expect(within(row!).getByRole('link', { name: 'Edit' })).toBeInTheDocument()
+    expect(within(row!).queryByRole('link', { name: 'Edit' })).not.toBeInTheDocument()
     expect(within(row!).getByRole('button', { name: 'Close' })).toBeInTheDocument()
     await userEvent.click(within(row!).getByRole('button', { name: 'Renew' }))
     const sheet = await screen.findByRole('dialog', { name: 'Renew listing' })
+
+    // A renewed listing always runs as Quick Sell on the live API, so a length must be chosen
+    expect(within(sheet).queryByRole('radio', { name: /Without Quick Sell/ })).not.toBeInTheDocument()
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Renew listing' }))
+    expect(await within(sheet).findByText('Choose how long Quick Sell runs.')).toBeInTheDocument()
+
     await userEvent.click(within(sheet).getByRole('radio', { name: /Quick Sell for 24 hours/ }))
     await userEvent.click(within(sheet).getByRole('button', { name: 'Renew listing' }))
 
     await waitFor(async () => {
-      const { data } = await apiClient.get<OwnListing>('/me/listings/l6')
+      const {
+        data: { data },
+      } = await apiClient.get<{ data: OwnListing }>('/me/listings/l6')
       expect(data.status).toBe('ACTIVE')
       expect(data.urgencyEndsAt).toBeTruthy()
     })

@@ -88,7 +88,7 @@ export function OfferComposerPage() {
         icon={Handshake}
         title="This is your listing"
         pin={pin}
-        actions={<ButtonLink to={`/listings/${item.id}/edit`}>Manage listing</ButtonLink>}
+        actions={<ButtonLink to="/me/listings">Manage listing</ButtonLink>}
       >
         Offers on your listing arrive in your offers inbox.
       </Blocked>

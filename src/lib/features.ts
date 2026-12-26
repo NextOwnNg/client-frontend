@@ -46,9 +46,10 @@ export const AREAS: Record<Area, AreaRule> = {
   catalog: { source: 'live', production: 'on' },
   // Live: Home, Explore, search suggestions, listing pages and public profiles (Phase 2)
   discovery: { source: 'live', production: 'on' },
-  // Ready on the server; each phase switches its own to live (roadmap phases 3–5)
-  selling: ready,
-  media: ready,
+  // Live: My listings, the listing wizard and photo uploads (Phase 3)
+  selling: { source: 'live', production: 'on' },
+  media: { source: 'live', production: 'on' },
+  // Ready on the server; each phase switches its own to live (roadmap phases 4–5)
   offers: ready,
   transactions: ready,
   reviews: ready,

@@ -10,6 +10,9 @@ export const isNotFound = (error: unknown) => toApiError(error).status === 404
 /** It doesn't exist, or it isn't the reader's: pages say "couldn't find" for both, so nothing is revealed. */
 export const isMissingOrPrivate = (error: unknown) => [403, 404].includes(toApiError(error).status ?? 0)
 
+/** The thing changed since it was read (409): reload it before going on. */
+export const isConflict = (error: unknown) => toApiError(error).status === 409
+
 /** The server said no to this action as things stand (not allowed, or the state moved on). */
 export const isRefused = (error: unknown) => [403, 409].includes(toApiError(error).status ?? 0)
 

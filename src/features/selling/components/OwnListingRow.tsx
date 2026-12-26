@@ -139,11 +139,6 @@ export function OwnListingRow({ listing, quickSellOptions }: { listing: OwnListi
               View
             </ButtonLink>
           )}
-          {!closed && listing.status !== 'DRAFT' && (
-            <ButtonLink to={`/listings/${id}/edit`} variant="secondary" size="sm">
-              Edit
-            </ButtonLink>
-          )}
           {(live || listing.status === 'PENDING_REVIEW' || listing.status === 'EXPIRED') && (
             <PlainButton variant="tertiary" size="sm" onClick={() => setConfirm('close')}>
               Close

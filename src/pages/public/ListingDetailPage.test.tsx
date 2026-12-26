@@ -164,7 +164,7 @@ describe('Listing detail', () => {
     mockAuth.signInAs(SAMPLE_MEMBER_ID)
     renderDetail('iphone-12-pro-128gb')
 
-    expect(await screen.findByRole('link', { name: 'Manage listing' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Manage listing' })).toHaveAttribute('href', '/me/listings')
     expect(screen.queryByRole('button', { name: 'Make an offer' })).not.toBeInTheDocument()
   })
 

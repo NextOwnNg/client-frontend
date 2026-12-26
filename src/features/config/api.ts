@@ -13,7 +13,8 @@ export const configQueryKey = ['config'] as const
 
 /** Promotion prices exist only on the mock (the area is hidden in production), so production never loads them. */
 async function promotionPackages(): Promise<PromotionPackage[]> {
-  if (!isAreaMocked('promotion')) return []
+  // Promotions attach to the mock's own listings: once selling is live, a real listing can't be promoted
+  if (!isAreaMocked('promotion') || !isAreaMocked('selling')) return []
   return (await import('@/mocks/fixtures/config')).runtimeConfig.promotionPackages
 }
 

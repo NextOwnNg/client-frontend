@@ -268,10 +268,10 @@ function userListingsResponse(id: string, query: URLSearchParams) {
 }
 
 /**
- * Hybrid only, while listings are on the real API but selling isn't. My listings, offers, feed shares and
- * promotions still point at the mock's own listings and members, which the real API has never heard of. These
- * answer for those ids only; anything else falls through to the real API. They belong to the selling area, so
- * they go when selling goes live, and production (which mocks no selling) never registers them.
+ * Hybrid only. Mock areas (offers, feed posts, promotions) still point at the mock's own listings and members, which the real API has never heard of. These
+ * answer for those ids only; anything else falls through to the real API. They belong to the feed area, which
+ * stays on the mock for good (feed posts, promotions and offers point at mock listings), and production never
+ * registers it (the feed is hidden there).
  */
 export const discoveryBridge: RequestHandler[] = [
   assignArea(
@@ -280,7 +280,7 @@ export const discoveryBridge: RequestHandler[] = [
       const listing = listingsDb.byIdOrSlug(String(params.slug))?.detail
       return listing ? listingResponse(listing) : undefined
     }),
-    'selling',
+    'feed',
   ),
   assignArea(
     http.get(`${API}/users/:id/listings`, ({ params, request }) => {
@@ -288,7 +288,7 @@ export const discoveryBridge: RequestHandler[] = [
       if (isAreaMocked('discovery') || !authDb.publicProfile(id)) return undefined
       return userListingsResponse(id, new URL(request.url).searchParams)
     }),
-    'selling',
+    'feed',
   ),
   assignArea(
     http.get(`${API}/users/:id`, ({ params }) => {
@@ -296,7 +296,7 @@ export const discoveryBridge: RequestHandler[] = [
       if (isAreaMocked('discovery') || !authDb.publicProfile(id)) return undefined
       return profileResponse(id)
     }),
-    'selling',
+    'feed',
   ),
 ]
 

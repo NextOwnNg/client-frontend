@@ -47,7 +47,7 @@ const cash = (listingId: string, naira: number): NewOffer => ({
 async function offerOnlyItem(title = 'Galaxy S21 · 128GB') {
   const form = new FormData()
   form.append('file', new File([new Uint8Array(100)], 'p.jpg', { type: 'image/jpeg' }))
-  const photo = (await apiClient.post<MediaRef>('/media', form)).data
+  const photo = (await apiClient.post<{ data: MediaRef }>('/media', form)).data.data
   const input: OfferItemInput = {
     title,
     condition: 'GOOD',

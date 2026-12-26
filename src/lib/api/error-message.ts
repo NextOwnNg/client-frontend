@@ -2,6 +2,7 @@ import { toApiError, type ApiErrorCode } from '@/lib/api/api-error'
 
 // The yes/no checks live apart so first-load code (session, query retries) doesn't carry the wording
 export {
+  isConflict,
   isMissingOrPrivate,
   isNotFound,
   isRefused,
@@ -77,6 +78,22 @@ export function errorReason(error: unknown): string {
  */
 export function errorMessage(error: unknown, failed?: string, { field }: { field?: string } = {}): string {
   return inputProblem(error, field) ?? [failed, errorReason(error)].filter(Boolean).join(' ')
+}
+
+const tooLarge = 'This photo is over 5 MB, even after resizing. Try another one.'
+
+/**
+ * Why one photo didn't upload, shown on that photo (roadmap Phase 3): too big (prepared over 5 MB on the device,
+ * or a 413), not a usable image (422), or storage down (503). Anything else reads as any other failure.
+ */
+export function photoProblem(error: unknown): string {
+  // Thrown by lib/images/compress before uploading; matched by name so this module doesn't import it
+  if (error instanceof Error && error.name === 'PhotoTooLargeError') return tooLarge
+  const { status } = toApiError(error)
+  if (status === 413) return tooLarge
+  if (status === 422) return 'We couldn’t use this photo. Use a JPG, PNG or WebP image.'
+  if (status === 503) return 'Photo uploads aren’t working right now. Try again in a few minutes.'
+  return errorMessage(error, 'This photo didn’t upload.')
 }
 
 /** Which auth screen a request came from: the API answers a wrong password and a wrong code alike (401). */

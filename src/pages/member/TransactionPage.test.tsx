@@ -6,6 +6,8 @@ import { apiClient, idempotencyHeaders } from '@/lib/api/client'
 import { copy } from '@/lib/copy/copy'
 import { mockAuth, SAMPLE_MEMBER_ID } from '@/mocks/db/auth'
 import { mockTransactions } from '@/mocks/db/transactions'
+import { listingsDb } from '@/mocks/db/listings'
+import { ownToInput } from '@/features/selling/listing-input'
 import { renderWithProviders } from '@/test/utils'
 import type { ListingDetail } from '@/types/api'
 import { publicGet } from '@/test/public-api'
@@ -48,8 +50,8 @@ describe('Transaction page: the agreement (FE-TRX-01..04)', () => {
   })
 
   it('shows the terms as agreed, even after the listing is edited (QA-08)', async () => {
-    mockAuth.signInAs('u-chidi')
-    await apiClient.patch('/listings/l10', { askingKobo: 99_000_000 })
+    // The API changes drafts only, so the listing is changed straight in the mock database: terms must hold anyway
+    listingsDb.update('l10', { ...ownToInput(listingsDb.own('l10')!), askingKobo: 99_000_000 })
     mockAuth.signInAs(SAMPLE_MEMBER_ID)
     await openDeal()
 
