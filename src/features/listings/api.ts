@@ -103,7 +103,8 @@ function syncCards(queryClient: QueryClient, detail: ListingDetail) {
   })
 }
 
-function fetchListing(queryClient: QueryClient, slug: string, signal?: AbortSignal) {
+/** One listing as it is now. Also refreshes its card in any loaded list. */
+export function fetchListing(queryClient: QueryClient, slug: string, signal?: AbortSignal) {
   return apiClient
     .get<PublicListingsControllerGetBySlugOrIdResponse>(`/listings/${encodeURIComponent(slug)}`, { signal })
     .then((r) => {

@@ -369,7 +369,8 @@ export function DevToolbar() {
           </div>
         </div>
       )}
-      {me && (
+      {/* These act on the mock's offers; live offers change only on staging */}
+      {me && isAreaMocked('offers') && (
         <div className="mt-4 border-t border-white/15 pt-3">
           <p className="font-semibold">Offers {offerId ? '· this offer' : '· newest open offer'}</p>
           <div className="mt-2 grid grid-cols-2 gap-2">

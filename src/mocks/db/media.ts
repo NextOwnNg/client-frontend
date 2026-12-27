@@ -3,6 +3,9 @@
  * across reloads; tests keep them in memory. FICTIONAL storage standing in for the real signed-upload store.
  */
 
+import { apiBaseUrl } from '@/lib/env'
+import type { MediaRef } from '@/types/api'
+
 const memory = new Map<string, Blob>()
 const persistent = import.meta.env.MODE !== 'test' && typeof indexedDB !== 'undefined'
 const STORE = 'media'
@@ -51,4 +54,17 @@ export const mediaDb = {
   reset() {
     memory.clear()
   },
+}
+
+/**
+ * The server reads only `{ id, alt }` from the photos it's sent and answers with full references. A photo the
+ * record already had keeps its address and size; a newly uploaded one is served by the mock's media route,
+ * at the size `POST /media` reported.
+ */
+export function photoRefs(sent: { id: string; alt?: string }[], known: MediaRef[] = []): MediaRef[] {
+  return sent.map(({ id, alt }) => {
+    const before = known.find((photo) => photo.id === id)
+    if (before) return { ...before, alt: alt ?? before.alt }
+    return { id, url: `${apiBaseUrl}/media/${id}`, alt: alt ?? '', width: 2048, height: 1536 }
+  })
 }

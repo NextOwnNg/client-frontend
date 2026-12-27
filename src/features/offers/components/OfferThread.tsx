@@ -28,6 +28,7 @@ import type { Offer, OfferVersion } from '@/types/api'
 import { type Notice, ThreadNotices } from '@/features/offers/components/ThreadNotices'
 import { DecisionBar } from '@/features/offers/components/DecisionBar'
 import { ClosedState } from '@/features/offers/components/ClosedState'
+import { canMessageAboutOffers, canOpenDeals } from '@/features/offers/offer-links'
 
 export function OfferThread({
   offer,
@@ -84,9 +85,10 @@ export function OfferThread({
   async function accept() {
     if (!acceptVersion) return
     const result = await decide({ action: 'accept', expectedVersionId: acceptVersion.id })
-    // An accepted offer becomes a deal: carry on there (FE-OFF-08, ruling R5-5)
+    // An accepted offer becomes a deal: carry on there (FE-OFF-08, ruling R5-5), where the deal page can open it.
+    // Otherwise the thread shows it accepted, with the agreed terms
     settle(result, () => {
-      if (result.kind === 'done' && result.offer.transactionId)
+      if (result.kind === 'done' && result.offer.transactionId && canOpenDeals())
         void navigate(`/transactions/${result.offer.transactionId}`)
     })
   }
@@ -161,13 +163,15 @@ export function OfferThread({
       </header>
 
       <ListingPin listing={offer.listing} ownerName={offer.owner.displayName} label="Offer for" />
-      <Link
-        to={`/messages?offer=${offer.id}`}
-        className="-mt-2 inline-flex min-h-11 items-center gap-1.5 self-start rounded-control text-compact font-semibold text-action underline-offset-4 hover:underline"
-      >
-        <MessageCircle aria-hidden className="size-4" />
-        Message {other.displayName}
-      </Link>
+      {canMessageAboutOffers() && (
+        <Link
+          to={`/messages?offer=${offer.id}`}
+          className="-mt-2 inline-flex min-h-11 items-center gap-1.5 self-start rounded-control text-compact font-semibold text-action underline-offset-4 hover:underline"
+        >
+          <MessageCircle aria-hidden className="size-4" />
+          Message {other.displayName}
+        </Link>
+      )}
 
       <ThreadNotices
         notice={notice}

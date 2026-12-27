@@ -29,14 +29,14 @@ const XBOX = 't-o-xbox-accepted'
 const IPAD = 't-o-ipad-completed'
 
 async function acceptMacbookOffer() {
-  const offer = (await apiClient.get<Offer>('/offers/o-macbook-for-iphone')).data
+  const offer = (await apiClient.get<{ data: Offer }>('/offers/o-macbook-for-iphone')).data.data
   return (
-    await apiClient.post<Offer>(
+    await apiClient.post<{ data: Offer }>(
       `/offers/${offer.id}/accept`,
       { expectedVersionId: offer.versions.at(-1)!.id },
       { headers: idempotencyHeaders(`accept-${keys++}`) },
     )
-  ).data
+  ).data.data
 }
 
 describe('mock transactions API', () => {
@@ -211,7 +211,7 @@ describe('mock transactions API', () => {
 
   it('tells each offer where its deal stands', async () => {
     mockAuth.signInAs(SAMPLE_MEMBER_ID)
-    const offers = (await apiClient.get<Offer[]>('/offers')).data
+    const offers = (await apiClient.get<{ data: Offer[] }>('/offers')).data.data
 
     expect(offers.find((o) => o.id === 'o-xbox-accepted')!.transactionStatus).toBe('AWAITING_HANDOVER')
     expect(offers.find((o) => o.id === 'o-ipad-completed')!.transactionStatus).toBe('COMPLETED')

@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { fetchOffer, offerKeys, useOfferDecision, type OfferDecision } from '@/features/offers/api'
+import { decisionRefusal } from '@/features/offers/offer-refusal'
 import type { FieldErrors } from '@/features/selling/listing-input'
 import { toApiError } from '@/lib/api/api-error'
 import { fieldErrorsOf, isRefused, isSignedOut } from '@/lib/api/error-message'
@@ -40,13 +41,6 @@ function happened(decision: OfferDecision, fresh: Offer, before: Offer, viewerId
  * decision is retried. When the answer is lost, it says "Checking the latest status…", rereads the offer and
  * reports what really happened, never "failed".
  */
-/** Codes that mean the offer moved on since it was loaded; each opens its own state on the offer page. */
-const offerMovedOn: Partial<Record<string, 'stale' | 'unavailable' | 'expired'>> = {
-  STALE_OFFER_VERSION: 'stale',
-  ITEM_UNAVAILABLE: 'unavailable',
-  OFFER_EXPIRED: 'expired',
-}
-
 export function useDecision(offer: Offer, viewerId: string) {
   const queryClient = useQueryClient()
   const mutation = useOfferDecision(offer.id)
@@ -69,7 +63,6 @@ export function useDecision(offer: Offer, viewerId: string) {
     void queryClient.invalidateQueries({ queryKey: offerKeys.list() })
     return fresh
   }
-  const rereadQuietly = () => void reread().catch(() => undefined)
 
   async function decide(decision: OfferDecision): Promise<DecisionResult> {
     try {
@@ -92,11 +85,14 @@ export function useDecision(offer: Offer, viewerId: string) {
       if (fields) return { kind: 'invalid', fieldErrors: fields }
       // The session prompt takes over; nothing to add here
       if (isSignedOut(e)) return { kind: 'not-done', silent: true }
-      // Show the offer as it is now, with the state that explains why
-      const outcome = offerMovedOn[e.code]
-      if (outcome || isRefused(e)) {
-        rereadQuietly()
-        return { kind: outcome ?? 'refused' }
+      // The server doesn't say why (a generic 409 or 403): show the offer as it is now, and explain from that.
+      // If the reread fails too, polling brings the offer up to date
+      if (isRefused(e)) {
+        try {
+          return { kind: decisionRefusal(offer, await reread(), Date.now()) }
+        } catch {
+          return { kind: 'refused' }
+        }
       }
       return { kind: 'not-done' }
     }

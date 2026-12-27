@@ -49,8 +49,9 @@ export const AREAS: Record<Area, AreaRule> = {
   // Live: My listings, the listing wizard and photo uploads (Phase 3)
   selling: { source: 'live', production: 'on' },
   media: { source: 'live', production: 'on' },
-  // Ready on the server; each phase switches its own to live (roadmap phases 4–5)
-  offers: ready,
+  // Live: the offers inbox, the thread, the composer and offer-only swap items (Phase 4)
+  offers: { source: 'live', production: 'on' },
+  // Ready on the server; Phase 5 switches these to live
   transactions: ready,
   reviews: ready,
   reports: ready,

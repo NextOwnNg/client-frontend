@@ -230,6 +230,22 @@ describe('mock selling API', () => {
     expect(data.review).toEqual(before)
   })
 
+  it('reads photos by id, as the server does, and answers with their addresses', async () => {
+    mockAuth.signInAs(SAMPLE_MEMBER_ID)
+    const before = (await send.get<OwnListing>(`/me/listings/${CHANGES_SAMPLE_ID}`)).data.photos[0]!
+
+    const { data } = await send.patch<OwnListing>(`/listings/${CHANGES_SAMPLE_ID}`, {
+      photos: [
+        { id: before.id, alt: 'Front, in daylight' },
+        { id: 'm-new', alt: 'Back' },
+      ],
+    })
+
+    expect(data.photos[0]).toEqual({ ...before, alt: 'Front, in daylight' })
+    expect(data.photos[1]).toMatchObject({ id: 'm-new', alt: 'Back' })
+    expect(data.photos[1]!.url).toMatch(/\/media\/m-new$/)
+  })
+
   it('always sends a resubmission back for review', async () => {
     mockAuth.signInAs(SAMPLE_MEMBER_ID)
     mockListings.publishLive(true)

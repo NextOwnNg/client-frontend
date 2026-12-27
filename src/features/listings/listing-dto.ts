@@ -7,7 +7,14 @@ import type {
   PublicSellerResponseDto,
   PublicUserProfileResponseDto,
 } from '@/lib/api/generated/types.gen'
-import type { ListingDetail, ListingSuggestion, ListingSummary, Paginated, PublicProfile } from '@/types/api'
+import type {
+  ListingDetail,
+  ListingSuggestion,
+  ListingSummary,
+  Paginated,
+  PublicProfile,
+  PublicSeller,
+} from '@/types/api'
 
 /**
  * What mock areas add to public listings and people; the server sends none of it. A promotion, a profile
@@ -53,6 +60,11 @@ export function toListingDetail(
 
 export function toListingPage(dto: PublicListingPageResponseDto): Paginated<ListingSummary> {
   return { items: dto.items.map(toListingSummary), nextCursor: dto.nextCursor, total: dto.total }
+}
+
+/** A person on a listing or an offer. */
+export function toPublicSeller(dto: PublicSellerResponseDto & PersonExtras): PublicSeller {
+  return person(dto)
 }
 
 export function toPublicProfile(dto: PublicUserProfileResponseDto & PersonExtras): PublicProfile {

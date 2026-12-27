@@ -28,11 +28,20 @@ const fail = (promise: Promise<unknown>) =>
 
 let keys = 0
 const key = () => `test-key-${keys++}`
+/** Every answer is wrapped like the server's: `{ success, data, request_id }`. */
+type Wrapped<T> = { success: true; data: T; request_id: string }
+const open = async <T>(request: Promise<{ data: Wrapped<T>; status: number }>) => {
+  const { data, status } = await request
+  expect(data.success).toBe(true)
+  return { data: data.data, status }
+}
 const send = (offer: NewOffer, idempotencyKey = key()) =>
-  apiClient.post<Offer>('/offers', offer, { headers: idempotencyHeaders(idempotencyKey) })
+  open(apiClient.post<Wrapped<Offer>>('/offers', offer, { headers: idempotencyHeaders(idempotencyKey) }))
 const act = (id: string, action: string, body: object = {}, idempotencyKey = key()) =>
-  apiClient.post<Offer>(`/offers/${id}/${action}`, body, { headers: idempotencyHeaders(idempotencyKey) })
-const getOffer = async (id: string) => (await apiClient.get<Offer>(`/offers/${id}`)).data
+  open(apiClient.post<Wrapped<Offer>>(`/offers/${id}/${action}`, body, { headers: idempotencyHeaders(idempotencyKey) }))
+const getOffer = async (id: string) => (await open(apiClient.get<Wrapped<Offer>>(`/offers/${id}`))).data
+const listOffers = async () => (await open(apiClient.get<Wrapped<Offer[]>>('/offers'))).data
+const myItems = async () => (await open(apiClient.get<Wrapped<SwapItem[]>>('/me/items'))).data
 const current = (offer: Offer) => offer.versions.at(-1)!
 
 const cash = (listingId: string, naira: number): NewOffer => ({
@@ -57,13 +66,13 @@ async function offerOnlyItem(title = 'Galaxy S21 · 128GB') {
     photos: [photo],
     ownershipConfirmed: true,
   }
-  return (await apiClient.post<SwapItem>('/me/items', input)).data
+  return (await open(apiClient.post<Wrapped<SwapItem>>('/me/items', input))).data
 }
 
 describe('mock offers API', () => {
   it('lists the member’s offers from their side, with the listing as it is now', async () => {
     mockAuth.signInAs(SAMPLE_MEMBER_ID)
-    const { data } = await apiClient.get<Offer[]>('/offers')
+    const data = await listOffers()
 
     const received = data.find((o) => o.id === 'o-macbook-for-iphone')!
     expect(received.viewerRole).toBe('owner')
@@ -120,13 +129,13 @@ describe('mock offers API', () => {
 
   it('returns the first result when the same idempotency key is sent again', async () => {
     mockAuth.signInAs(SAMPLE_MEMBER_ID)
-    const before = (await apiClient.get<Offer[]>('/offers')).data.length
+    const before = (await listOffers()).length
 
     const first = await send(cash('l8', 200_000), 'same-intent')
     const again = await send(cash('l8', 200_000), 'same-intent')
 
     expect(again.data.id).toBe(first.data.id)
-    expect((await apiClient.get<Offer[]>('/offers')).data).toHaveLength(before + 1)
+    expect(await listOffers()).toHaveLength(before + 1)
   })
 
   it('allows one open offer per listing and points to it', async () => {
@@ -232,8 +241,8 @@ describe('mock offers API', () => {
 
     expect(offer).toMatchObject({ status: 'EXPIRED', turnUserId: null })
     const error = await fail(act(offer.id, 'accept', { expectedVersionId: current(offer).id }))
-    expect(error.code).toBe('OFFER_EXPIRED')
-    expect(error.status).toBe(410)
+    // The document lists an expired offer among the 409s
+    expect(error.status).toBe(409)
   })
 
   it('hides an offer from anyone outside it (QA-16)', async () => {
@@ -241,12 +250,32 @@ describe('mock offers API', () => {
     const error = await fail(getOffer('o-macbook-for-iphone'))
 
     expect(error.status).toBe(404)
+    expect(error.code).toBe('OFFER_NOT_FOUND')
+  })
+
+  it('reads an offer-only item’s photos by id, as the server does', async () => {
+    mockAuth.signInAs(SAMPLE_MEMBER_ID)
+
+    const { data: item } = await open(
+      apiClient.post<Wrapped<SwapItem>>('/me/items', {
+        title: 'Galaxy S21',
+        condition: 'GOOD',
+        defects: [],
+        noDefects: true,
+        photos: [{ id: 'm-uploaded', alt: 'Front' }],
+        ownershipConfirmed: true,
+      }),
+    )
+
+    expect(item.photos[0]).toMatchObject({ id: 'm-uploaded', alt: 'Front' })
+    expect(item.photos[0]!.url).toMatch(/\/media\/m-uploaded$/)
+    expect(item).not.toHaveProperty('repairs')
   })
 
   it('keeps offer-only items private, and lists the member’s items with availability', async () => {
     mockAuth.signInAs(SAMPLE_MEMBER_ID)
     const item = await offerOnlyItem('Private Galaxy S21')
-    const { data: items } = await apiClient.get<SwapItem[]>('/me/items')
+    const items = await myItems()
 
     expect(items.find((i) => i.id === item.id)).toMatchObject({ source: 'offer-only', available: true })
     expect(items.find((i) => i.id === 'l1')).toMatchObject({ source: 'listing', available: true })
@@ -259,7 +288,7 @@ describe('mock offers API', () => {
     const offer = await getOffer('o-macbook-for-iphone')
     await act(offer.id, 'accept', { expectedVersionId: current(offer).id })
 
-    const iphone = (await apiClient.get<SwapItem[]>('/me/items')).data.find((i) => i.id === 'l1')
+    const iphone = (await myItems()).find((i) => i.id === 'l1')
     expect(iphone).toMatchObject({ available: false, unavailableReason: 'Reserved for another deal' })
   })
 
@@ -269,19 +298,19 @@ describe('mock offers API', () => {
 
     const error = await fail(send(cash('l8', 200_000), 'uncertain'))
     expect(error.isOutcomeUnknown).toBe(true)
-    const saved = (await apiClient.get<Offer[]>('/offers')).data.find((o) => o.listing.id === 'l8')
+    const saved = (await listOffers()).find((o) => o.listing.id === 'l8')
     expect(saved).toBeDefined()
     expect((await send(cash('l8', 200_000), 'uncertain')).data.id).toBe(saved!.id)
   })
 
   it('marks an offer read when its participant opens it', async () => {
     mockAuth.signInAs(SAMPLE_MEMBER_ID)
-    const listed = (await apiClient.get<Offer[]>('/offers')).data.find((o) => o.id === 'o-ps5-for-macbook')!
+    const listed = (await listOffers()).find((o) => o.id === 'o-ps5-for-macbook')!
     expect(listed.unread).toBe(true)
 
     await getOffer(listed.id)
 
-    expect((await apiClient.get<Offer[]>('/offers')).data.find((o) => o.id === listed.id)!.unread).toBe(false)
+    expect((await listOffers()).find((o) => o.id === listed.id)!.unread).toBe(false)
   })
 
   it('lets the dev toolbar make the other person counter', async () => {

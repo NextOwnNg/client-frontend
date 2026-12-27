@@ -1,15 +1,18 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { routes } from '@/app/router'
+import { fetchOffer } from '@/features/offers/api'
 import { apiClient, idempotencyHeaders } from '@/lib/api/client'
 import { copy } from '@/lib/copy/copy'
+import { setApiModeOverride, setAreaOverrides } from '@/lib/features'
 import { mockAuth, SAMPLE_MEMBER_ID } from '@/mocks/db/auth'
 import { listingReview } from '@/mocks/db/listing-review'
 import { listingsDb } from '@/mocks/db/listings'
 import { mockOffers, offersDb } from '@/mocks/db/offers'
+import { server } from '@/test/msw/server'
 import { renderWithProviders } from '@/test/utils'
-import type { Offer } from '@/types/api'
 
 async function openThread(id: string) {
   const utils = renderWithProviders(routes, { initialPath: `/offers/${id}` })
@@ -19,7 +22,19 @@ async function openThread(id: string) {
 
 const button = (name: string | RegExp) => screen.getByRole('button', { name })
 const history = () => within(screen.getByRole('region', { name: 'Offer history' })).getAllByRole('listitem')
-const latestOf = async (id: string) => (await apiClient.get<Offer>(`/offers/${id}`)).data
+const latestOf = (id: string) => fetchOffer(id)
+
+/** The live server's refusal: a 409 whose code says nothing about why (OpenAPI examples). */
+function refuseWithoutReason(action: string) {
+  server.use(
+    http.post(`${import.meta.env.VITE_API_BASE_URL}/offers/:id/${action}`, () =>
+      HttpResponse.json(
+        { code: 'CONFLICT', message: 'The resource changed. Review the latest state and try again.', request_id: 'r' },
+        { status: 409 },
+      ),
+    ),
+  )
+}
 
 beforeEach(() => mockAuth.signInAs(SAMPLE_MEMBER_ID))
 
@@ -113,6 +128,39 @@ describe('Offer thread: decisions (FE-OFF-08, FE-OFF-09)', () => {
     await waitFor(() => expect(history()).toHaveLength(4))
   })
 
+  it('explains a refusal with no reason from the offer as it is now: the terms changed', async () => {
+    await openThread('o-ps4-counter')
+    const offer = await latestOf('o-ps4-counter')
+    await apiClient.post(
+      '/offers/o-ps4-counter/counter',
+      { ...offer.versions.at(-1)!, expectedVersionId: offer.versions.at(-1)!.id, cashKobo: 17_000_000 },
+      { headers: idempotencyHeaders('other-device-2') },
+    )
+    mockOffers.otherPartyCounters('o-ps4-counter')
+    refuseWithoutReason('accept')
+
+    await userEvent.click(button('Accept'))
+    const sheet = await screen.findByRole('dialog', { name: 'Accept this offer?' })
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Accept offer' }))
+
+    expect(await screen.findByText(copy.staleVersion)).toBeInTheDocument()
+    await waitFor(() => expect(history()).toHaveLength(4))
+  })
+
+  it('explains a refusal with no reason from the offer as it is now: it expired', async () => {
+    await openThread('o-ps4-counter')
+    mockOffers.expire('o-ps4-counter')
+    refuseWithoutReason('decline')
+    refuseWithoutReason('accept')
+
+    await userEvent.click(button('Accept'))
+    const sheet = await screen.findByRole('dialog', { name: 'Accept this offer?' })
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Accept offer' }))
+
+    expect(await screen.findByText('The deadline passed before your decision reached us.')).toBeInTheDocument()
+    expect(screen.queryByText('This action isn’t available.')).not.toBeInTheDocument()
+  })
+
   it('counters with the current terms filled in, and passes the turn', async () => {
     await openThread('o-ps4-counter')
 
@@ -203,5 +251,22 @@ describe('Offer thread: comparison and closed states (FE-OFF-10..12)', () => {
     expect((await screen.findAllByText('No longer available')).length).toBeGreaterThan(0)
     expect(screen.getByText('The owner is making changes to this listing.')).toBeInTheDocument()
     expect(screen.queryByText(/No one decided in time/)).not.toBeInTheDocument()
+  })
+
+  it('links to messages and the deal only where those areas know the offer', async () => {
+    await openThread('o-xbox-accepted')
+    expect(screen.getByRole('link', { name: /^Message / })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /View the (agreement|deal)/ })).toBeInTheDocument()
+  })
+
+  it('in hybrid, leaves out links into messages and deals on the other side of the live/mock split', async () => {
+    setApiModeOverride('hybrid')
+    const mocked = { auth: 'mock', catalog: 'mock', discovery: 'mock', selling: 'mock', media: 'mock' } as const
+    setAreaOverrides({ ...mocked, offers: 'mock', transactions: 'live', messages: 'live' })
+
+    await openThread('o-xbox-accepted')
+
+    expect(screen.queryByRole('link', { name: /^Message / })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /View the (agreement|deal)/ })).not.toBeInTheDocument()
   })
 })

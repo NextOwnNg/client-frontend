@@ -2,7 +2,7 @@ import { http, HttpResponse, type RequestHandler } from 'msw'
 import { emptyListingInput, ownToInput, validateListing } from '@/features/selling/listing-input'
 import { apiBaseUrl } from '@/lib/env'
 import { listingsDb } from '@/mocks/db/listings'
-import { mediaDb } from '@/mocks/db/media'
+import { mediaDb, photoRefs } from '@/mocks/db/media'
 import { mockCatalog } from '@/mocks/catalog'
 import { network } from '@/mocks/handlers/network'
 import type { ListingInput, MediaRef, OwnListing } from '@/types/api'
@@ -29,8 +29,13 @@ const ok = (data: unknown, status = 200) =>
   HttpResponse.json({ success: true, data, request_id: crypto.randomUUID() }, { status })
 
 /** Only the wizard's own fields are accepted from the client; status, slug and dates are the server's. */
-function pickInput(body: Partial<ListingInput>): Partial<ListingInput> {
-  return Object.fromEntries(Object.entries(body).filter(([key]) => key in emptyListingInput))
+/** Only the wizard's fields, with photos read by id like the server does (see `photoRefs`). */
+function pickInput(body: Partial<ListingInput>, known: MediaRef[] = []): Partial<ListingInput> {
+  const input: Partial<ListingInput> = Object.fromEntries(
+    Object.entries(body).filter(([key]) => key in emptyListingInput),
+  )
+  if (Array.isArray(input.photos)) input.photos = photoRefs(input.photos, known)
+  return input
 }
 
 const deadline = (hours: number | null | undefined) =>
@@ -130,7 +135,8 @@ export const sellingHandlers: RequestHandler[] = [
     const { listing } = result
     // The live API changes drafts only; a published listing's details are fixed (OpenAPI document)
     if (listing.status !== 'DRAFT') return notDraft()
-    const input = { ...ownToInput(listing), ...pickInput((await request.json()) as Partial<ListingInput>) }
+    const body = pickInput((await request.json()) as Partial<ListingInput>, listing.photos)
+    const input = { ...ownToInput(listing), ...body }
     return ok(listingsDb.update(listing.id, input))
   }),
 

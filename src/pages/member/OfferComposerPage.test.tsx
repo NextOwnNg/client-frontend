@@ -1,15 +1,17 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { routes } from '@/app/router'
 import { copy } from '@/lib/copy/copy'
+import { fetchOffer, fetchOffers } from '@/features/offers/api'
 import { apiClient, idempotencyHeaders } from '@/lib/api/client'
 import { mockAuth, SAMPLE_MEMBER_ID } from '@/mocks/db/auth'
 import { listingsDb } from '@/mocks/db/listings'
 import { mockOffers } from '@/mocks/db/offers'
+import { server } from '@/test/msw/server'
 import { renderWithProviders } from '@/test/utils'
 import type * as Compress from '@/lib/images/compress'
-import type { Offer } from '@/types/api'
 
 vi.mock('@/lib/images/compress', async (original) => ({
   ...(await original<typeof Compress>()),
@@ -130,7 +132,7 @@ describe('Offer composer: cash (FE-OFF-02, FE-OFF-05)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Send offer' }))
 
     await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/offers\/o-/))
-    const sent = (await apiClient.get<Offer[]>('/offers')).data.find((o) => o.listing.id === IPAD)!
+    const sent = (await fetchOffers()).find((o) => o.listing.id === IPAD)!
     expect(sent.versions[0]).toMatchObject({ mode: 'CASH', cashKobo: 20_000_000, cashDirection: 'OFFERER_PAYS_OWNER' })
   })
 
@@ -143,6 +145,50 @@ describe('Offer composer: cash (FE-OFF-02, FE-OFF-05)', () => {
 
     expect(await screen.findByText(copy.unavailable)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'See similar items' })).toHaveAttribute('href', '/explore?category=laptops')
+    expect(screen.getByRole('region', { name: 'You give' })).toHaveTextContent('₦200,000')
+  })
+
+  it('finds the open offer behind a refusal with no reason, and links to it', async () => {
+    await open(IPAD)
+    await cashToReview()
+    // Meanwhile, on another device, the member sends an offer on the same item
+    const { data } = await apiClient.post<{ data: { id: string } }>(
+      '/offers',
+      {
+        listingId: IPAD,
+        mode: 'CASH',
+        offeredItemId: null,
+        cashKobo: 21_000_000,
+        cashDirection: 'OFFERER_PAYS_OWNER',
+        note: '',
+      },
+      { headers: idempotencyHeaders('other-device-offer') },
+    )
+    server.use(
+      http.post(`${import.meta.env.VITE_API_BASE_URL}/offers`, () =>
+        HttpResponse.json({ code: 'CONFLICT', message: 'Conflict', request_id: 'r' }, { status: 409 }),
+      ),
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'Send offer' }))
+
+    expect(await screen.findByText('You already have an offer on this item')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Go to your offer' })).toHaveAttribute('href', `/offers/${data.data.id}`)
+  })
+
+  it('says the item is gone when a refusal with no reason follows it being reserved', async () => {
+    await open(IPAD)
+    await cashToReview()
+    listingsDb.setStatus(IPAD, 'RESERVED')
+    server.use(
+      http.post(`${import.meta.env.VITE_API_BASE_URL}/offers`, () =>
+        HttpResponse.json({ code: 'CONFLICT', message: 'Conflict', request_id: 'r' }, { status: 409 }),
+      ),
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'Send offer' }))
+
+    expect(await screen.findByText(copy.unavailable)).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'You give' })).toHaveTextContent('₦200,000')
   })
 
@@ -172,7 +218,7 @@ describe('Offer composer: cash (FE-OFF-02, FE-OFF-05)', () => {
 describe('Offer composer: swaps (FE-OFF-03, FE-OFF-04)', () => {
   it('picks one of your items, with reserved ones disabled and explained', async () => {
     // Accepting Chidi's offer reserves Tolu's iPhone
-    const offer = (await apiClient.get<Offer>('/offers/o-macbook-for-iphone')).data
+    const offer = await fetchOffer('o-macbook-for-iphone')
     await apiClient.post(
       `/offers/${offer.id}/accept`,
       { expectedVersionId: offer.versions.at(-1)!.id },

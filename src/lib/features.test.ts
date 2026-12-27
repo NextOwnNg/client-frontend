@@ -19,7 +19,7 @@ describe('areas', () => {
     const live = Object.entries(AREAS)
       .filter(([, a]) => a.source === 'live')
       .map(([name]) => name)
-    expect(live).toEqual(['auth', 'catalog', 'discovery', 'selling', 'media'])
+    expect(live).toEqual(['auth', 'catalog', 'discovery', 'selling', 'media', 'offers'])
     expect(isAreaLive('auth')).toBe(true)
   })
 
