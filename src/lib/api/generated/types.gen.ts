@@ -44,6 +44,12 @@ export type MeResponseDto = {
         [key: string]: unknown;
     } | null;
     /**
+     * Media ID used as the profile avatar, or null.
+     */
+    avatarId: {
+        [key: string]: unknown;
+    } | null;
+    /**
      * Selected marketplace area ID used for local discovery.
      */
     areaId: {
@@ -137,8 +143,21 @@ export type RequestEmailVerificationDto = {
     email: string;
 };
 
+export type EmailVerificationChallengeResponseDto = {
+    emailVerificationRequired: boolean;
+    challengeToken: string;
+    resendAfterSeconds: number;
+    next_step: 'verify_email';
+};
+
 export type ResendEmailVerificationDto = {
     challengeToken: string;
+};
+
+export type EmailVerificationResendResponseDto = {
+    challengeToken: string;
+    resendAfterSeconds: number;
+    next_step: 'verify_email';
 };
 
 export type VerifyEmailDto = {
@@ -150,6 +169,15 @@ export type RequestPasswordResetDto = {
     email: string;
 };
 
+export type PasswordResetChallengeResponseDto = {
+    emailPasswordResetRequested: boolean;
+    challengeToken: {
+        [key: string]: unknown;
+    } | null;
+    resendAfterSeconds: number;
+    next_step: 'verify_password_reset' | 'check_email';
+};
+
 export type ResendPasswordResetDto = {
     challengeToken: string;
 };
@@ -158,6 +186,11 @@ export type CompletePasswordResetDto = {
     challengeToken: string;
     code: string;
     password: string;
+};
+
+export type PasswordResetCompleteResponseDto = {
+    passwordResetComplete: boolean;
+    next_step: 'sign_in';
 };
 
 export type AcceptTermsUpdateDto = {
@@ -172,6 +205,12 @@ export type UpdateMemberRequestDto = {
     } | null;
     interests?: Array<string>;
     marketingOptIn?: boolean;
+    /**
+     * Uploaded media ID to use as the profile avatar, or null to remove it.
+     */
+    avatarId?: {
+        [key: string]: unknown;
+    } | null;
     acceptTerms?: AcceptTermsUpdateDto;
 };
 
@@ -859,6 +898,41 @@ export type OverturnListingReviewDto = {
     reasonCode: string;
 };
 
+export type AdminDashboardRangeDto = {
+    from?: {
+        [key: string]: unknown;
+    } | null;
+    to: string;
+};
+
+export type AdminDashboardFunnelDto = {
+    users: number;
+    listings: number;
+    pendingReviews: number;
+    activeListings: number;
+    transactions: number;
+    completed: number;
+};
+
+export type AdminDashboardTrustDto = {
+    accepted: number;
+    cancelled: number;
+    disputed: number;
+    lossReported: number;
+};
+
+export type AdminDashboardResponseDto = {
+    range: AdminDashboardRangeDto;
+    pilotStart?: {
+        [key: string]: unknown;
+    } | null;
+    dataThrough: string;
+    funnel: AdminDashboardFunnelDto;
+    trust: AdminDashboardTrustDto;
+    openCases: number;
+    overdueCases: number;
+};
+
 export type InviteStaffDto = {
     email: string;
     displayName: string;
@@ -1076,6 +1150,14 @@ export type ListingDraftResponseDto = {
      */
     ownershipConfirmed: boolean;
     /**
+     * Ownership declaration, or null for an incomplete draft.
+     */
+    ownershipDeclaration?: 'OWNS_ITEM' | 'AUTHORISED_TO_SELL';
+    /**
+     * Whether the public listing is disclosed as being submitted on behalf of the owner.
+     */
+    listedOnBehalfOfOwner: boolean;
+    /**
      * Accepted trade modes.
      */
     modes: Array<'CASH' | 'SWAP'>;
@@ -1208,6 +1290,14 @@ export type ListingInputDto = {
      */
     ownershipConfirmed?: boolean;
     /**
+     * Ownership declaration: own the item or are authorised to sell it.
+     */
+    ownershipDeclaration?: 'OWNS_ITEM' | 'AUTHORISED_TO_SELL';
+    /**
+     * Disclose that this listing is submitted on behalf of the owner.
+     */
+    listedOnBehalfOfOwner?: boolean;
+    /**
      * Accepted trade modes. Include `CASH` for sale and/or `SWAP` for trades; swap-plus-cash offers are accepted when `SWAP` is included.
      */
     modes?: Array<'CASH' | 'SWAP'>;
@@ -1308,6 +1398,14 @@ export type PublicListingSummaryDto = {
      */
     status: 'DRAFT' | 'PENDING_REVIEW' | 'ACTIVE' | 'RESERVED' | 'EXPIRED' | 'COMPLETED' | 'CLOSED' | 'REMOVED';
     /**
+     * Ownership declaration, omitted only for legacy listings with no declaration.
+     */
+    ownershipDeclaration?: 'OWNS_ITEM' | 'AUTHORISED_TO_SELL';
+    /**
+     * Public disclosure that the seller is listing on behalf of the owner.
+     */
+    listedOnBehalfOfOwner: boolean;
+    /**
      * ISO-8601 expiry of Quick Sell urgency when applicable.
      */
     urgencyEndsAt?: string;
@@ -1372,6 +1470,12 @@ export type PublicSellerResponseDto = {
      */
     displayName: string;
     /**
+     * Media ID for the public profile avatar, or null.
+     */
+    avatarId?: {
+        [key: string]: unknown;
+    } | null;
+    /**
      * Whether the member has a confirmed email address.
      */
     emailConfirmed: boolean;
@@ -1434,6 +1538,14 @@ export type PublicListingDetailDto = {
      * Public lifecycle status.
      */
     status: 'DRAFT' | 'PENDING_REVIEW' | 'ACTIVE' | 'RESERVED' | 'EXPIRED' | 'COMPLETED' | 'CLOSED' | 'REMOVED';
+    /**
+     * Ownership declaration, omitted only for legacy listings with no declaration.
+     */
+    ownershipDeclaration?: 'OWNS_ITEM' | 'AUTHORISED_TO_SELL';
+    /**
+     * Public disclosure that the seller is listing on behalf of the owner.
+     */
+    listedOnBehalfOfOwner: boolean;
     /**
      * ISO-8601 expiry of Quick Sell urgency when applicable.
      */
@@ -1777,12 +1889,86 @@ export type CreateTransactionReviewDto = {
     expectedVersion: number;
 };
 
-export type TransactionSummaryDto = {
+export type TransactionListingDto = {
+    id: string;
+    title: string;
+    slug: string;
+};
+
+export type TransactionPersonDto = {
+    id: string;
+    displayName: {
+        [key: string]: unknown;
+    };
+};
+
+export type TransactionConfirmationDto = {
+    offererConfirmedAt: {
+        [key: string]: unknown;
+    } | null;
+    ownerConfirmedAt: {
+        [key: string]: unknown;
+    } | null;
+};
+
+export type TransactionPaymentDto = {
+    id: string;
+    amountKobo: number;
+    currency: string;
+    provider?: {
+        [key: string]: unknown;
+    } | null;
+    providerReference?: {
+        [key: string]: unknown;
+    } | null;
+    status: 'PENDING' | 'PAID' | 'FAILED' | 'REFUNDED' | 'CANCELLED';
+    initiatedAt: string;
+    paidAt?: {
+        [key: string]: unknown;
+    } | null;
+    failedAt?: {
+        [key: string]: unknown;
+    } | null;
+    refundedAt?: {
+        [key: string]: unknown;
+    } | null;
+};
+
+export type TransactionDetailDto = {
     id: string;
     status: string;
     version: number;
     createdAt: string;
     reservationExpiresAt: string;
+    offerId: string;
+    listing: TransactionListingDto;
+    offerer: TransactionPersonDto;
+    owner: TransactionPersonDto;
+    confirmations: TransactionConfirmationDto;
+    payment: TransactionPaymentDto | null;
+    agreementSnapshot: {
+        [key: string]: unknown;
+    } | null;
+    statusValues: Array<'AWAITING_HANDOVER' | 'COMPLETED' | 'DISPUTED' | 'CANCELLED' | 'EXPIRED'>;
+    meeting: {
+        [key: string]: unknown;
+    } | null;
+    cancellation: {
+        [key: string]: unknown;
+    } | null;
+    dispute: {
+        [key: string]: unknown;
+    } | null;
+    completedAt: {
+        [key: string]: unknown;
+    } | null;
+    endedAt: {
+        [key: string]: unknown;
+    } | null;
+    endedReason: {
+        [key: string]: unknown;
+    } | null;
+    updatedAt: string;
 };
 
 export type ConfirmTransactionDto = {
@@ -1812,6 +1998,12 @@ export type PublicUserProfileResponseDto = {
      * Public display name.
      */
     displayName: string;
+    /**
+     * Media ID for the public profile avatar, or null.
+     */
+    avatarId?: {
+        [key: string]: unknown;
+    } | null;
     /**
      * Whether the member has a confirmed email address.
      */
@@ -1847,6 +2039,51 @@ export type ReportResponseDto = {
         [key: string]: unknown;
     } | null;
     duplicated: boolean;
+};
+
+export type MessageResponseDto = {
+    id: string;
+    senderId: string;
+    body: string;
+    createdAt: string;
+    editedAt?: {
+        [key: string]: unknown;
+    } | null;
+    deletedAt?: {
+        [key: string]: unknown;
+    } | null;
+};
+
+export type ConversationResponseDto = {
+    id: string;
+    offerId: string;
+    listingId: {
+        [key: string]: unknown;
+    } | null;
+    unreadCount: number;
+    messages: Array<MessageResponseDto>;
+    updatedAt: string;
+};
+
+export type SendMessageDto = {
+    body: string;
+};
+
+export type NotificationResponseDto = {
+    id: string;
+    type: 'OFFER' | 'MESSAGE' | 'TRANSACTION' | 'LISTING' | 'SYSTEM';
+    title: string;
+    body: string;
+    entityType?: {
+        [key: string]: unknown;
+    } | null;
+    entityId?: {
+        [key: string]: unknown;
+    } | null;
+    readAt?: {
+        [key: string]: unknown;
+    } | null;
+    createdAt: string;
 };
 
 export type AuthControllerCreateSessionData = {
@@ -1900,8 +2137,14 @@ export type AuthControllerRequestEmailVerificationResponses = {
     /**
      * Email verification challenge created and emailed.
      */
-    202: unknown;
+    202: {
+        success: boolean;
+        data: EmailVerificationChallengeResponseDto;
+        request_id: string;
+    };
 };
+
+export type AuthControllerRequestEmailVerificationResponse = AuthControllerRequestEmailVerificationResponses[keyof AuthControllerRequestEmailVerificationResponses];
 
 export type AuthControllerResendEmailVerificationData = {
     body: ResendEmailVerificationDto;
@@ -1910,9 +2153,27 @@ export type AuthControllerResendEmailVerificationData = {
     url: '/api/v1/auth/email-verification/resend';
 };
 
-export type AuthControllerResendEmailVerificationResponses = {
-    200: unknown;
+export type AuthControllerResendEmailVerificationErrors = {
+    /**
+     * Cooldown or resend limit active. The current challenge token is returned in details.
+     */
+    429: ApiErrorResponseDto;
 };
+
+export type AuthControllerResendEmailVerificationError = AuthControllerResendEmailVerificationErrors[keyof AuthControllerResendEmailVerificationErrors];
+
+export type AuthControllerResendEmailVerificationResponses = {
+    /**
+     * Verification challenge resent.
+     */
+    200: {
+        success: boolean;
+        data: EmailVerificationResendResponseDto;
+        request_id: string;
+    };
+};
+
+export type AuthControllerResendEmailVerificationResponse = AuthControllerResendEmailVerificationResponses[keyof AuthControllerResendEmailVerificationResponses];
 
 export type AuthControllerVerifyEmailData = {
     body: VerifyEmailDto;
@@ -1921,9 +2182,27 @@ export type AuthControllerVerifyEmailData = {
     url: '/api/v1/auth/email-verification/verify';
 };
 
-export type AuthControllerVerifyEmailResponses = {
-    200: unknown;
+export type AuthControllerVerifyEmailErrors = {
+    /**
+     * Wrong verification code (`OTP_INVALID`) or expired code (`OTP_EXPIRED`).
+     */
+    401: ApiErrorResponseDto;
 };
+
+export type AuthControllerVerifyEmailError = AuthControllerVerifyEmailErrors[keyof AuthControllerVerifyEmailErrors];
+
+export type AuthControllerVerifyEmailResponses = {
+    /**
+     * Email verified; session and refresh cookies are issued.
+     */
+    200: {
+        success: boolean;
+        data: CreateMemberSessionResponseDto;
+        request_id: string;
+    };
+};
+
+export type AuthControllerVerifyEmailResponse = AuthControllerVerifyEmailResponses[keyof AuthControllerVerifyEmailResponses];
 
 export type AuthControllerRequestPasswordResetData = {
     body: RequestPasswordResetDto;
@@ -1933,8 +2212,17 @@ export type AuthControllerRequestPasswordResetData = {
 };
 
 export type AuthControllerRequestPasswordResetResponses = {
-    202: unknown;
+    /**
+     * Generic password-reset acknowledgement; unknown and known emails receive the same envelope.
+     */
+    202: {
+        success: boolean;
+        data: PasswordResetChallengeResponseDto;
+        request_id: string;
+    };
 };
+
+export type AuthControllerRequestPasswordResetResponse = AuthControllerRequestPasswordResetResponses[keyof AuthControllerRequestPasswordResetResponses];
 
 export type AuthControllerResendPasswordResetData = {
     body: ResendPasswordResetDto;
@@ -1943,9 +2231,27 @@ export type AuthControllerResendPasswordResetData = {
     url: '/api/v1/auth/password/reset/resend';
 };
 
-export type AuthControllerResendPasswordResetResponses = {
-    200: unknown;
+export type AuthControllerResendPasswordResetErrors = {
+    /**
+     * Reset resend cooldown or limit active. The current challenge token is returned in details.
+     */
+    429: ApiErrorResponseDto;
 };
+
+export type AuthControllerResendPasswordResetError = AuthControllerResendPasswordResetErrors[keyof AuthControllerResendPasswordResetErrors];
+
+export type AuthControllerResendPasswordResetResponses = {
+    /**
+     * A replacement password-reset challenge was emailed.
+     */
+    200: {
+        success: boolean;
+        data: PasswordResetChallengeResponseDto;
+        request_id: string;
+    };
+};
+
+export type AuthControllerResendPasswordResetResponse = AuthControllerResendPasswordResetResponses[keyof AuthControllerResendPasswordResetResponses];
 
 export type AuthControllerCompletePasswordResetData = {
     body: CompletePasswordResetDto;
@@ -1954,9 +2260,27 @@ export type AuthControllerCompletePasswordResetData = {
     url: '/api/v1/auth/password/reset/complete';
 };
 
-export type AuthControllerCompletePasswordResetResponses = {
-    200: unknown;
+export type AuthControllerCompletePasswordResetErrors = {
+    /**
+     * Wrong reset code (`OTP_INVALID`) or expired code (`OTP_EXPIRED`).
+     */
+    401: ApiErrorResponseDto;
 };
+
+export type AuthControllerCompletePasswordResetError = AuthControllerCompletePasswordResetErrors[keyof AuthControllerCompletePasswordResetErrors];
+
+export type AuthControllerCompletePasswordResetResponses = {
+    /**
+     * Password reset completed and existing sessions invalidated.
+     */
+    200: {
+        success: boolean;
+        data: PasswordResetCompleteResponseDto;
+        request_id: string;
+    };
+};
+
+export type AuthControllerCompletePasswordResetResponse = AuthControllerCompletePasswordResetResponses[keyof AuthControllerCompletePasswordResetResponses];
 
 export type AuthControllerLogoutData = {
     body?: never;
@@ -2885,6 +3209,32 @@ export type AdminOperationsControllerDashboardData = {
 };
 
 export type AdminOperationsControllerDashboardResponses = {
+    /**
+     * Aggregated marketplace, transaction, trust, and case metrics.
+     */
+    200: {
+        success: boolean;
+        data: AdminDashboardResponseDto;
+        request_id: string;
+    };
+};
+
+export type AdminOperationsControllerDashboardResponse = AdminOperationsControllerDashboardResponses[keyof AdminOperationsControllerDashboardResponses];
+
+export type AdminOperationsControllerListAuditLogData = {
+    body?: never;
+    path?: never;
+    query?: {
+        action?: string;
+        actorId?: string;
+        entityType?: 'Listing' | 'Transaction' | 'Admin';
+        page?: number;
+        limit?: number;
+    };
+    url: '/api/v1/admin/audit-log';
+};
+
+export type AdminOperationsControllerListAuditLogResponses = {
     200: unknown;
 };
 
@@ -4194,7 +4544,7 @@ export type TransactionsControllerListResponses = {
      */
     200: {
         success: boolean;
-        data: Array<TransactionSummaryDto>;
+        data: Array<TransactionDetailDto>;
         request_id: string;
     };
 };
@@ -4225,7 +4575,7 @@ export type TransactionsControllerGetResponses = {
      */
     200: {
         success: boolean;
-        data: TransactionSummaryDto;
+        data: TransactionDetailDto;
         request_id: string;
     };
 };
@@ -4262,7 +4612,7 @@ export type TransactionsControllerConfirmResponses = {
      */
     200: {
         success: boolean;
-        data: TransactionSummaryDto;
+        data: TransactionDetailDto;
         request_id: string;
     };
 };
@@ -4299,7 +4649,7 @@ export type TransactionsControllerCancelResponses = {
      */
     200: {
         success: boolean;
-        data: TransactionSummaryDto;
+        data: TransactionDetailDto;
         request_id: string;
     };
 };
@@ -4336,7 +4686,7 @@ export type TransactionsControllerDisputeResponses = {
      */
     200: {
         success: boolean;
-        data: TransactionSummaryDto;
+        data: TransactionDetailDto;
         request_id: string;
     };
 };
@@ -4456,6 +4806,168 @@ export type ReportReasonCodesControllerListData = {
 export type ReportReasonCodesControllerListResponses = {
     /**
      * Supported report reason codes.
+     */
+    200: unknown;
+};
+
+export type MessagingControllerListConversationsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/conversations';
+};
+
+export type MessagingControllerListConversationsResponses = {
+    200: {
+        success: boolean;
+        data: Array<ConversationResponseDto>;
+        request_id: string;
+    };
+};
+
+export type MessagingControllerListConversationsResponse = MessagingControllerListConversationsResponses[keyof MessagingControllerListConversationsResponses];
+
+export type MessagingControllerGetConversationData = {
+    body?: never;
+    path: {
+        offerId: string;
+    };
+    query?: never;
+    url: '/api/v1/conversations/{offerId}';
+};
+
+export type MessagingControllerGetConversationResponses = {
+    200: {
+        success: boolean;
+        data: ConversationResponseDto;
+        request_id: string;
+    };
+};
+
+export type MessagingControllerGetConversationResponse = MessagingControllerGetConversationResponses[keyof MessagingControllerGetConversationResponses];
+
+export type MessagingControllerSendMessageData = {
+    body: SendMessageDto;
+    headers: {
+        /**
+         * CSRF token bound to the current session.
+         */
+        'X-CSRF-Token': string;
+    };
+    path: {
+        offerId: string;
+    };
+    query?: never;
+    url: '/api/v1/conversations/{offerId}/messages';
+};
+
+export type MessagingControllerSendMessageResponses = {
+    200: {
+        success: boolean;
+        data: MessageResponseDto;
+        request_id: string;
+    };
+};
+
+export type MessagingControllerSendMessageResponse = MessagingControllerSendMessageResponses[keyof MessagingControllerSendMessageResponses];
+
+export type MessagingControllerMarkReadData = {
+    body?: never;
+    headers: {
+        /**
+         * CSRF token bound to the current session.
+         */
+        'X-CSRF-Token': string;
+    };
+    path: {
+        offerId: string;
+    };
+    query?: never;
+    url: '/api/v1/conversations/{offerId}/read';
+};
+
+export type MessagingControllerMarkReadResponses = {
+    201: unknown;
+};
+
+export type MessagingControllerListNotificationsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/notifications';
+};
+
+export type MessagingControllerListNotificationsResponses = {
+    200: {
+        success: boolean;
+        data: Array<NotificationResponseDto>;
+        request_id: string;
+    };
+};
+
+export type MessagingControllerListNotificationsResponse = MessagingControllerListNotificationsResponses[keyof MessagingControllerListNotificationsResponses];
+
+export type MessagingControllerMarkNotificationReadData = {
+    body?: never;
+    headers: {
+        /**
+         * CSRF token bound to the current session.
+         */
+        'X-CSRF-Token': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/notifications/{id}/read';
+};
+
+export type MessagingControllerMarkNotificationReadResponses = {
+    201: unknown;
+};
+
+export type RealtimeControllerListingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/realtime/listings';
+};
+
+export type RealtimeControllerListingsResponses = {
+    /**
+     * Short-lived sealed live listing query.
+     */
+    200: unknown;
+};
+
+export type RealtimeControllerOfferData = {
+    body?: never;
+    path: {
+        offerId: string;
+    };
+    query?: never;
+    url: '/api/v1/realtime/offers/{offerId}';
+};
+
+export type RealtimeControllerOfferResponses = {
+    /**
+     * Short-lived sealed live offer query.
+     */
+    200: unknown;
+};
+
+export type RealtimeControllerConversationData = {
+    body?: never;
+    path: {
+        offerId: string;
+    };
+    query?: never;
+    url: '/api/v1/realtime/conversations/{offerId}';
+};
+
+export type RealtimeControllerConversationResponses = {
+    /**
+     * Short-lived sealed live conversation query.
      */
     200: unknown;
 };
