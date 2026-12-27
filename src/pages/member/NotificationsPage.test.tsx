@@ -44,19 +44,12 @@ describe('Notifications (FE-NTF-01, UX-26)', () => {
 
   it('shows where things stand now when an old “accepted” alert is opened (FE-NTF-01)', async () => {
     const user = userEvent.setup()
-    // After the alert, the deal was cancelled by both people
+    // After the alert, the deal was cancelled
     await apiClient.post(
-      '/transactions/t-o-xbox-accepted/cancellation',
-      { reason: 'CHANGED_MIND' },
+      '/transactions/t-o-xbox-accepted/cancel',
+      { reason: 'CHANGED_MIND', expectedVersion: 1 },
       { headers: idempotencyHeaders('cancel') },
     )
-    mockAuth.signInAs('u-chidi')
-    await apiClient.post(
-      '/transactions/t-o-xbox-accepted/cancellation/accept',
-      {},
-      { headers: idempotencyHeaders('agree') },
-    )
-    mockAuth.signInAs(SAMPLE_MEMBER_ID)
     await open()
 
     await user.click(await screen.findByRole('link', { name: /Chidi O\. accepted your offer/ }))

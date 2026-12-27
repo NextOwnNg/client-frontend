@@ -16,10 +16,10 @@ import type {
   MediaRef,
   NewReport,
   Paginated,
-  ReportReceipt,
   ReportTarget,
 } from '@/types/api'
 import { publicGet } from '@/test/public-api'
+import type { ReportResponseDto } from '@/lib/api/generated/types.gen'
 
 const fail = (promise: Promise<unknown>) =>
   promise.then(
@@ -35,13 +35,13 @@ const fail = (promise: Promise<unknown>) =>
 const get = async <T>(path: string) => (await apiClient.get<T>(path)).data
 /** `/me` is on the live contract: wrapped as `{ success, data, request_id }`. */
 const getMe = async () => (await apiClient.get<{ data: Me }>('/me')).data.data
+/** `POST /reports` on the live contract: a reason code, and `{ reportId, caseId, duplicated }` back. */
 const report = (input: Partial<NewReport>) =>
-  apiClient.post<ReportReceipt>('/reports', {
+  apiClient.post<{ data: ReportResponseDto }>('/reports', {
     targetType: 'listing',
     targetId: 'l3',
-    reason: 'SCAM',
+    reasonCode: 'SCAM_OR_FRAUD',
     description: '',
-    evidenceIds: [],
     ...input,
   })
 
@@ -67,17 +67,28 @@ describe('mock reports API (TRU-03)', () => {
   })
 
   it('returns a case reference, and the same one for a repeat while it is open', async () => {
-    const first = await report({ reason: 'SCAM' })
-    const again = await report({ reason: 'MISLEADING', description: 'Same listing again' })
+    const first = await report({ reasonCode: 'SCAM_OR_FRAUD' })
+    const again = await report({ reasonCode: 'MISLEADING_LISTING', description: 'Same listing again' })
 
     expect(first.status).toBe(201)
-    expect(first.data.report.caseRef).toMatch(/^NX-\d{6}$/)
-    expect(again.status).toBe(200)
-    expect(again.data).toMatchObject({ duplicate: true, report: { caseRef: first.data.report.caseRef } })
+    expect(first.data.data).toMatchObject({ duplicated: false, caseId: expect.stringMatching(/^NX-\d{6}$/) as unknown })
+    // A repeat is a 201 with duplicated: true, as on staging (roadmap fact 13)
+    expect(again.status).toBe(201)
+    expect(again.data.data).toMatchObject({
+      duplicated: true,
+      caseId: first.data.data.caseId,
+      reportId: first.data.data.reportId,
+    })
+  })
+
+  it('serves the live reason codes', async () => {
+    const codes = (await apiClient.get<{ data: { code: string }[] }>('/reports/reason-codes')).data.data
+
+    expect(codes.map((c) => c.code)).toEqual(expect.arrayContaining(['SCAM_OR_FRAUD', 'NO_SHOW', 'OTHER']))
   })
 
   it('needs words for "Something else"', async () => {
-    const error = await fail(report({ reason: 'OTHER', description: 'hm' }))
+    const error = await fail(report({ reasonCode: 'OTHER', description: 'hm' }))
 
     expect(error.status).toBe(422)
     expect(error.fieldErrors?.description).toBeDefined()
@@ -97,10 +108,10 @@ describe('mock reports API (TRU-03)', () => {
   })
 
   it('lists my cases newest first, with status only and the deal disputes too (FE-TRU-03)', async () => {
-    await report({ reason: 'SCAM' })
+    await report({ reasonCode: 'SCAM_OR_FRAUD' })
     await apiClient.post(
       '/transactions/t-o-xbox-accepted/dispute',
-      { category: 'NO_SHOW', description: 'They did not come to the meeting point.', evidenceIds: [] },
+      { category: 'NO_SHOW', statement: 'They did not come to the meeting point.', expectedVersion: 1 },
       { headers: idempotencyHeaders('dispute-1') },
     )
     const cases = await get<CaseReport[]>('/me/reports')
@@ -115,14 +126,14 @@ describe('mock reports API (TRU-03)', () => {
   })
 
   it('moves a case on when moderators act', async () => {
-    await report({ reason: 'SCAM' })
+    await report({ reasonCode: 'SCAM_OR_FRAUD' })
     mockTrust.advanceNewestReport(SAMPLE_MEMBER_ID)
 
     expect((await get<CaseReport[]>('/me/reports'))[0]!.status).toBe('IN_REVIEW')
   })
 
   it('blocks the author alongside the report when asked', async () => {
-    await report({ targetType: 'comment', targetId: 'c-1', reason: 'HARASSMENT', alsoBlock: true })
+    await report({ targetType: 'comment', targetId: 'c-1', reasonCode: 'HARASSMENT', alsoBlock: true })
 
     expect((await get<BlockedPerson[]>('/me/blocks')).map((p) => p.id)).toEqual(['u-amaka'])
   })

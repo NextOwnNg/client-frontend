@@ -36,7 +36,6 @@ export type Area =
 type Source = 'live' | 'mock'
 type AreaRule = { source: Source; production: 'on' | 'demo' | 'hidden' }
 
-const ready = { source: 'mock', production: 'on' } as const
 const hidden = { source: 'mock', production: 'hidden' } as const
 
 export const AREAS: Record<Area, AreaRule> = {
@@ -51,10 +50,10 @@ export const AREAS: Record<Area, AreaRule> = {
   media: { source: 'live', production: 'on' },
   // Live: the offers inbox, the thread, the composer and offer-only swap items (Phase 4)
   offers: { source: 'live', production: 'on' },
-  // Ready on the server; Phase 5 switches these to live
-  transactions: ready,
-  reviews: ready,
-  reports: ready,
+  // Live: deals (joined to their offers), posting and reading a deal's reviews, and reports (Phase 5)
+  transactions: { source: 'live', production: 'on' },
+  reviews: { source: 'live', production: 'on' },
+  reports: { source: 'live', production: 'on' },
   // Not on the server yet
   saved: { source: 'mock', production: 'demo' },
   feed: hidden,

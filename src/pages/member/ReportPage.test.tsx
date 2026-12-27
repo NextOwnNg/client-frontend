@@ -7,6 +7,11 @@ import { copy } from '@/lib/copy/copy'
 import { mockAuth, SAMPLE_MEMBER_ID } from '@/mocks/db/auth'
 import { renderWithProviders } from '@/test/utils'
 import type { BlockedPerson, CaseReport } from '@/types/api'
+import { http, HttpResponse } from 'msw'
+import { setApiModeOverride, setAreaOverrides } from '@/lib/features'
+import { server } from '@/test/msw/server'
+
+const API = import.meta.env.VITE_API_BASE_URL
 
 async function open(path: string) {
   const utils = renderWithProviders(routes, { initialPath: path })
@@ -36,7 +41,7 @@ describe('Report (FE-TRU-01, UX-23)', () => {
     await send()
     expect(await screen.findByText('Choose what’s wrong.')).toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('radio', { name: /Something else/ }))
+    await userEvent.click(await screen.findByRole('radio', { name: /Something else/ }))
     await send()
     expect(await screen.findByText('Tell us what happened in a sentence or two.')).toBeInTheDocument()
   })
@@ -44,7 +49,7 @@ describe('Report (FE-TRU-01, UX-23)', () => {
   it('shows the case reference once received, and lists it in My reports', async () => {
     await open('/report/listing/l3')
 
-    await userEvent.click(screen.getByRole('radio', { name: /Scam or fraud/ }))
+    await userEvent.click(await screen.findByRole('radio', { name: /Scam or fraud/ }))
     await userEvent.type(screen.getByLabelText(/What happened/), 'Asked me to pay a deposit before meeting.')
     await send()
 
@@ -52,24 +57,22 @@ describe('Report (FE-TRU-01, UX-23)', () => {
     const caseRef = /NX-\d{6}/.exec(done.textContent ?? '')?.[0]
     expect(screen.getByRole('link', { name: 'See my reports' })).toHaveAttribute('href', '/me/reports')
     const cases = (await apiClient.get<CaseReport[]>('/me/reports')).data
-    expect(cases[0]).toMatchObject({ caseRef, reason: 'SCAM', targetLabel: 'PS5 Disc Edition' })
+    expect(cases[0]).toMatchObject({ caseRef, reason: 'SCAM_OR_FRAUD', targetLabel: 'PS5 Disc Edition' })
   })
 
   it('returns the open case for a second report of the same thing', async () => {
-    const first = await apiClient.post<{ report: CaseReport }>('/reports', {
+    const first = await apiClient.post<{ data: { caseId: string } }>('/reports', {
       targetType: 'listing',
       targetId: 'l3',
-      reason: 'SPAM',
-      description: '',
-      evidenceIds: [],
+      reasonCode: 'SPAM',
     })
     await open('/report/listing/l3')
 
-    await userEvent.click(screen.getByRole('radio', { name: /Spam/ }))
+    await userEvent.click(await screen.findByRole('radio', { name: /Spam/ }))
     await send()
 
     expect(
-      await screen.findByText(`You already reported this. Your case reference is ${first.data.report.caseRef}.`),
+      await screen.findByText(`You already reported this. Your case reference is ${first.data.data.caseId}.`),
     ).toBeInTheDocument()
   })
 
@@ -77,7 +80,7 @@ describe('Report (FE-TRU-01, UX-23)', () => {
     await open('/report/comment/c-1')
 
     expect(screen.getByText('A comment on “Nintendo Switch with dock”')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('radio', { name: /Harassment or hate/ }))
+    await userEvent.click(await screen.findByRole('radio', { name: /Harassment or hate/ }))
     await userEvent.click(screen.getByRole('checkbox', { name: /Also block Amaka N\./ }))
     await send()
 
@@ -93,6 +96,40 @@ describe('Report (FE-TRU-01, UX-23)', () => {
 
     expect(await screen.findByRole('heading', { name: 'There’s nothing to report here' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Send report' })).not.toBeInTheDocument()
+  })
+
+  it('sends a live report with only the fields the server takes, and no block offer', async () => {
+    setApiModeOverride('hybrid')
+    const mocked = { auth: 'mock', catalog: 'mock', discovery: 'mock', offers: 'mock', transactions: 'mock' } as const
+    setAreaOverrides({ ...mocked, reports: 'live' })
+    const sent: unknown[] = []
+    server.use(
+      http.get(`${API}/reports/reason-codes`, () =>
+        HttpResponse.json({
+          success: true,
+          data: [
+            { code: 'SPAM', label: 'spam' },
+            { code: 'OTHER', label: 'other' },
+          ],
+          request_id: 'r',
+        }),
+      ),
+      http.post(`${API}/reports`, async ({ request }) => {
+        sent.push(await request.json())
+        return HttpResponse.json(
+          { success: true, data: { reportId: 'rep_9', caseId: null, duplicated: false }, request_id: 'r' },
+          { status: 201 },
+        )
+      }),
+    )
+    await open('/report/listing/l3')
+
+    expect(screen.queryByRole('checkbox', { name: /Also block/ })).not.toBeInTheDocument()
+    await userEvent.click(await screen.findByRole('radio', { name: /Spam/ }))
+    await send()
+
+    expect(await screen.findByText('We received report rep_9.')).toBeInTheDocument()
+    expect(sent).toEqual([{ targetType: 'listing', targetId: 'l3', reasonCode: 'SPAM' }])
   })
 
   it('reports a person from their profile', async () => {

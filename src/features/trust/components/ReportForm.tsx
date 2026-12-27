@@ -1,19 +1,17 @@
 import { zodResolver } from '@hookform/resolvers/zod'
+import { Button } from '@heroui/react'
 import { Phone } from 'lucide-react'
-import { useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { ActionButton } from '@/components/ui/ActionButton'
 import { Banner } from '@/components/ui/Banner'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { RadioCards } from '@/components/ui/RadioCards'
 import { TextAreaField } from '@/components/ui/TextAreaField'
-import { PhotoUploader } from '@/features/selling/components/PhotoUploader'
-import { useSendReport } from '@/features/trust/api'
-import { blockEffect, reportReasons } from '@/features/trust/copy'
+import { useReportReasons, useSendReport } from '@/features/trust/api'
+import { blockEffect, reasonOptions } from '@/features/trust/copy'
 import {
   DESCRIPTION_MAX,
   emptyReport,
-  EVIDENCE_MAX,
   reportSchema,
   type ReportForm as ReportValues,
   type ReportInput,
@@ -23,12 +21,15 @@ import { errorMessage, fieldErrorsOf } from '@/lib/api/error-message'
 import { copy } from '@/lib/copy/copy'
 import type { ReportReceipt, ReportTarget } from '@/types/api'
 
-const fields = ['reason', 'description', 'evidence'] as const
-
-const evidenceHint = 'Optional. Screenshots or photos that show the problem help the safety team.'
+/** Where the server's field errors go: it names the reason `reasonCode`. */
+const fieldFor: Record<string, 'reason' | 'description'> = {
+  reason: 'reason',
+  reasonCode: 'reason',
+  description: 'description',
+}
 
 /**
- * FE-TRU-01: why, in the person's own words, with optional photos. Danger guidance comes first, and what
+ * FE-TRU-01: why (one of the server's reasons), in the person's own words. Danger guidance comes first, and what
  * support can and can't do is stated before sending (ruling R7-2).
  */
 export function ReportForm({
@@ -42,21 +43,20 @@ export function ReportForm({
   onDone: (receipt: ReportReceipt, blocked: boolean) => void
 }) {
   const send = useSendReport()
-  const [uploading, setUploading] = useState(false)
+  const reasons = useReportReasons()
   const { control, handleSubmit, setError, formState } = useForm<ReportInput, unknown, ReportValues>({
     resolver: zodResolver(reportSchema),
     defaultValues: emptyReport,
   })
   const { errors } = formState
 
-  const submit = handleSubmit(async ({ reason, description, evidence, alsoBlock }) => {
+  const submit = handleSubmit(async ({ reason, description, alsoBlock }) => {
     try {
       const receipt = await send.mutateAsync({
         targetType: target.type,
         targetId: target.id,
-        reason,
+        reasonCode: reason,
         description,
-        evidenceIds: evidence.map((p) => p.id),
         alsoBlock: canBlock && alsoBlock,
       })
       onDone(receipt, canBlock && alsoBlock)
@@ -64,8 +64,7 @@ export function ReportForm({
       const server = fieldErrorsOf(error)
       if (!server) return setError('root', { message: errorMessage(error, 'Your report wasn’t sent.') })
       for (const [name, message] of Object.entries(server)) {
-        const field = fields.find((f) => f === name || (f === 'evidence' && name === 'evidenceIds'))
-        setError(field ?? 'root', { message })
+        setError(fieldFor[name] ?? 'root', { message })
       }
     }
   })
@@ -87,7 +86,26 @@ export function ReportForm({
         name="reason"
         render={({ field, fieldState }) => (
           <div className="flex flex-col gap-1">
-            <RadioCards label="What’s wrong?" options={reportReasons} value={field.value} onChange={field.onChange} />
+            {reasons.data ? (
+              <RadioCards
+                label="What’s wrong?"
+                options={reasonOptions(reasons.data, target.type)}
+                value={field.value}
+                onChange={field.onChange}
+              />
+            ) : reasons.isError ? (
+              <Banner
+                tone="warning"
+                title="We couldn’t load the reasons"
+                action={
+                  <Button variant="secondary" size="sm" onPress={() => void reasons.refetch()}>
+                    Try again
+                  </Button>
+                }
+              />
+            ) : (
+              <div aria-busy="true" aria-label="Loading reasons" className="h-64 animate-pulse rounded-card bg-cloud" />
+            )}
             {fieldState.error && <p className="text-compact text-danger">{fieldState.error.message}</p>}
           </div>
         )}
@@ -106,21 +124,6 @@ export function ReportForm({
             onChange={field.onChange}
             onBlur={field.onBlur}
             error={fieldState.error?.message}
-          />
-        )}
-      />
-      <Controller
-        control={control}
-        name="evidence"
-        render={({ field, fieldState }) => (
-          <PhotoUploader
-            value={field.value}
-            onChange={field.onChange}
-            limits={{ min: 0, max: EVIDENCE_MAX }}
-            itemName="evidence"
-            error={fieldState.error?.message}
-            onBusyChange={setUploading}
-            hint={evidenceHint}
           />
         )}
       />
@@ -152,7 +155,6 @@ export function ReportForm({
         type="submit"
         isPending={formState.isSubmitting}
         pendingLabel="Sending…"
-        isDisabled={uploading}
         className="self-start px-8"
       >
         Send report

@@ -1,7 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Button } from '@heroui/react'
 import { Phone } from 'lucide-react'
-import { useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { ActionButton } from '@/components/ui/ActionButton'
@@ -9,12 +8,10 @@ import { Banner } from '@/components/ui/Banner'
 import { RadioCards } from '@/components/ui/RadioCards'
 import { Sheet } from '@/components/ui/Sheet'
 import { TextAreaField } from '@/components/ui/TextAreaField'
-import { useRuntimeConfig } from '@/features/config/api'
-import { PhotoUploader } from '@/features/selling/components/PhotoUploader'
 import type { FieldErrors } from '@/features/selling/listing-input'
 import { footer, wide } from '@/features/transactions/components/sheet-styles'
 import { copy, disputeRecorded } from '@/lib/copy/copy'
-import type { DisputeCategory, MediaRef } from '@/types/api'
+import type { DisputeCategory } from '@/types/api'
 
 const concerns: { value: DisputeCategory; title: string }[] = [
   { value: 'CONDITION', title: 'The item isn’t as described' },
@@ -35,15 +32,14 @@ const problemSchema = z.object({
       return z.NEVER
     }),
   description: z.string().trim().min(10, 'Describe what happened in a sentence or two.').max(2000),
-  evidence: z.array(z.custom<MediaRef>()),
 })
 
 type ProblemInput = z.input<typeof problemSchema>
 type ProblemForm = z.output<typeof problemSchema>
 
 /**
- * Report a problem (FE-TRX-08, UX-23): what went wrong, in the person's own words, with optional photos and
- * what support can and can't do. The case reference appears as soon as it's recorded.
+ * Report a problem (FE-TRX-08, UX-23): what went wrong, in the person's own words, and what support can and can't
+ * do. The live API takes no photos. Once it's recorded, the sheet says so, with the case reference when there is one.
  */
 export function ReportSheet({
   open,
@@ -56,22 +52,20 @@ export function ReportSheet({
 }: {
   open: boolean
   pending: boolean
-  /** Set once the report is recorded: the sheet then shows the confirmation. */
+  /** Set once the report is recorded: the case reference, or '' when the server gave none. */
   caseRef: string | null
   serverErrors: FieldErrors
   failure: string | null
   onOpenChange: (open: boolean) => void
-  onSubmit: (report: { category: DisputeCategory; description: string; evidence: MediaRef[] }) => void
+  onSubmit: (report: { category: DisputeCategory; description: string }) => void
 }) {
-  const { data: config } = useRuntimeConfig()
-  const [uploading, setUploading] = useState(false)
   const { control, handleSubmit } = useForm<ProblemInput, unknown, ProblemForm>({
     resolver: zodResolver(problemSchema),
-    defaultValues: { category: null, description: '', evidence: [] },
+    defaultValues: { category: null, description: '' },
   })
   const submit = handleSubmit((report) => onSubmit(report))
 
-  if (caseRef) {
+  if (caseRef !== null) {
     return (
       <Sheet
         open={open}
@@ -84,7 +78,9 @@ export function ReportSheet({
         }
       >
         <div className="flex flex-col gap-3">
-          <p className="text-body font-semibold text-ink">{disputeRecorded(caseRef)}</p>
+          <p className="text-body font-semibold text-ink">
+            {caseRef ? disputeRecorded(caseRef) : 'We have recorded your report. Support will review the information.'}
+          </p>
           <p className="text-compact text-muted">{copy.supportLimit}</p>
           <p className="text-compact text-muted">
             While support looks into it, confirming and reviews are paused for both of you.
@@ -104,13 +100,7 @@ export function ReportSheet({
           <Button variant="tertiary" isDisabled={pending} onPress={() => onOpenChange(false)} className={wide}>
             Cancel
           </Button>
-          <ActionButton
-            isPending={pending}
-            pendingLabel="Sending…"
-            isDisabled={uploading}
-            onPress={() => void submit()}
-            className={wide}
-          >
+          <ActionButton isPending={pending} pendingLabel="Sending…" onPress={() => void submit()} className={wide}>
             Send report
           </ActionButton>
         </div>
@@ -151,26 +141,10 @@ export function ReportSheet({
               value={field.value}
               onChange={field.onChange}
               onBlur={field.onBlur}
-              error={fieldState.error?.message ?? serverErrors.description}
+              error={fieldState.error?.message ?? serverErrors.statement ?? serverErrors.description}
             />
           )}
         />
-        {config && (
-          <Controller
-            control={control}
-            name="evidence"
-            render={({ field }) => (
-              <PhotoUploader
-                value={field.value}
-                onChange={field.onChange}
-                limits={{ min: 0, max: 4 }}
-                itemName="evidence"
-                onBusyChange={setUploading}
-                hint="Optional. Photos of the item or screenshots that show the problem help support."
-              />
-            )}
-          />
-        )}
         <p className="flex items-start gap-2 text-compact text-muted">
           <Phone aria-hidden className="mt-0.5 size-4 shrink-0" />
           Support may contact you through the app. We never ask for your PIN or a one-time code.

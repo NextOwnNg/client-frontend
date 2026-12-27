@@ -354,7 +354,10 @@ export type Review = {
 export type Transaction = {
   id: string
   offerId: string
-  status: TransactionStatus
+  /** `UNKNOWN` when the server sends a status the app doesn't know yet: shown as "updating", with no actions. */
+  status: TransactionStatus | 'UNKNOWN'
+  /** Sent back as `expectedVersion` on every change, so a stale screen can't overwrite a newer state. */
+  version: number
   viewerRole: 'offerer' | 'owner'
   offerer: PublicSeller
   owner: PublicSeller
@@ -363,7 +366,6 @@ export type Transaction = {
   /** When each person confirmed their side, or null. */
   confirmations: { offerer: string | null; owner: string | null }
   reservationExpiresAt: string
-  cancellation?: { requestedBy: string; reason: CancelReason; note?: string; requestedAt: string }
   dispute?: { caseRef: string; openedBy: string; openedAt: string; category: DisputeCategory }
   /** Why it ended, in words, for cancelled and expired deals. */
   endedReason?: string
@@ -494,7 +496,11 @@ export type NotificationCounts = { notifications: number; messages: number }
 /** What can be reported from `/report/:type/:id` (FE-TRU-01). Deals are reported from the deal (ruling R7-1). */
 export type ReportTargetType = 'listing' | 'post' | 'comment' | 'conversation' | 'offer' | 'user' | 'transaction'
 
-export type ReportReason = 'PROHIBITED' | 'SCAM' | 'MISLEADING' | 'HARASSMENT' | 'UNSAFE' | 'SPAM' | 'OTHER'
+/** A reason code from `GET /reports/reason-codes`, e.g. `SCAM_OR_FRAUD`. The server owns the list. */
+export type ReportReason = string
+
+/** One entry of `GET /reports/reason-codes`. */
+export type ReportReasonCode = { code: string; label: string }
 
 export type ReportStatus = 'RECEIVED' | 'IN_REVIEW' | 'ACTION_TAKEN' | 'CLOSED'
 
@@ -509,9 +515,9 @@ export type ReportTarget = {
 export type NewReport = {
   targetType: ReportTargetType
   targetId: string
-  reason: ReportReason
+  reasonCode: ReportReason
   description: string
-  evidenceIds: string[]
+  /** Only the mock can block in the same step (blocks are a hidden area). */
   alsoBlock?: boolean
 }
 
@@ -521,13 +527,17 @@ export type CaseReport = {
   caseRef: string
   targetType: ReportTargetType
   targetLabel: string
-  reason: ReportReason | DisputeCategory
+  /** A report reason code, or a deal problem's category (`DisputeCategory`). */
+  reason: string
   status: ReportStatus
   createdAt: string
   updatedAt: string
 }
 
-/** `POST /reports`. `duplicate` when the same target was already reported and the case is still open. */
-export type ReportReceipt = { report: CaseReport; duplicate: boolean }
+/**
+ * `POST /reports` (roadmap fact 13). `caseRef` is the case ID, or the report ID while no case is open yet;
+ * `duplicate` when the same target was already reported (a 201, not a 409).
+ */
+export type ReportReceipt = { reportId: string; caseRef: string; duplicate: boolean }
 
 export type BlockedPerson = { id: string; displayName: string; avatarUrl?: string; blockedAt: string }

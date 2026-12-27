@@ -1,4 +1,4 @@
-import { CircleCheck, CircleSlash, Clock, Eye, Handshake, Hourglass } from 'lucide-react'
+import { CircleCheck, CircleSlash, Clock, Eye, Handshake, Hourglass, RefreshCw } from 'lucide-react'
 import type { StatusDisplay } from '@/lib/copy/status'
 import type { Transaction } from '@/types/api'
 
@@ -10,6 +10,8 @@ const ended: Record<Exclude<Transaction['status'], 'AWAITING_HANDOVER'>, StatusD
   CANCELLED: { label: 'Cancelled', tone: 'neutral', icon: CircleSlash },
   // Never worded as completion, whatever was confirmed (QA-14/15)
   EXPIRED: { label: 'Reservation ended', tone: 'neutral', icon: Clock },
+  // A status the app doesn't know yet: nothing is claimed about it
+  UNKNOWN: { label: 'Updating', tone: 'neutral', icon: RefreshCw },
 }
 
 /** Single source for deal state labels, from the reader's side (PRD §7.6). */

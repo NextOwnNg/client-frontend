@@ -12,6 +12,7 @@ import { cx } from '@/lib/cx'
 import { formatWAT } from '@/lib/time/time'
 import type { Transaction } from '@/types/api'
 import { ProfileBackLink } from '@/features/account/components/ProfileBackLink'
+import { canArrangeMeetings } from '@/features/offers/offer-links'
 
 const tabs: { id: TransactionTab; label: string; empty: { title: string; body: string; icon: typeof Handshake } }[] = [
   {
@@ -44,14 +45,15 @@ function nextStep(tx: Transaction) {
   const other = tx.viewerRole === 'offerer' ? tx.owner : tx.offerer
   switch (tx.status) {
     case 'AWAITING_HANDOVER':
-      if (tx.cancellation) return 'Cancellation requested'
       if (tx.confirmations[tx.viewerRole]) return `Waiting for ${other.displayName} to confirm`
       if (tx.confirmations[otherRole(tx.viewerRole)]) return 'Next: confirm your side'
-      if (!tx.meeting) return 'Next: agree where to meet'
+      if (!tx.meeting) return canArrangeMeetings() ? 'Next: agree where to meet' : 'Next: meet and exchange'
       if (tx.meeting.agreedBy.length < 2) return 'Meeting suggested, not yet agreed'
       return `Meeting ${formatWAT(tx.meeting.time)}`
     case 'DISPUTED':
-      return `Case ${tx.dispute?.caseRef ?? ''} with support`
+      return tx.dispute ? `Case ${tx.dispute.caseRef} with support` : 'With support'
+    case 'UNKNOWN':
+      return 'Updating'
     case 'COMPLETED':
       return tx.review.eligible && !tx.review.mine
         ? `Next: review ${other.displayName}`

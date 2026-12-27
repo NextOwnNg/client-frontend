@@ -3,8 +3,7 @@ import { LifeBuoy, LoaderCircle } from 'lucide-react'
 import { type ReactNode } from 'react'
 import { Banner } from '@/components/ui/Banner'
 import { ButtonLink } from '@/components/ui/Button'
-import { cancelReasonLabel, RESERVATION_WARNING_MS } from '@/features/transactions/transaction-view'
-import { type useTransactionAction } from '@/features/transactions/use-transaction-action'
+import { RESERVATION_WARNING_MS } from '@/features/transactions/transaction-view'
 import { copy, disputeRecorded } from '@/lib/copy/copy'
 import { formatWAT, relativeDeadline } from '@/lib/time/time'
 import type { Transaction } from '@/types/api'
@@ -16,19 +15,13 @@ export function DealNotices({
   now,
   checking,
   notice,
-  canAct,
   onRetryCheck,
-  act,
-  openAgreeCancel,
 }: {
   tx: Transaction
   now: number
   checking: boolean
   notice: Notice
-  canAct: boolean
   onRetryCheck: () => void
-  act: (action: Parameters<ReturnType<typeof useTransactionAction>['run']>[0]) => Promise<boolean>
-  openAgreeCancel: () => void
 }) {
   const other = tx.viewerRole === 'offerer' ? tx.owner : tx.offerer
   const items: ReactNode[] = []
@@ -84,55 +77,34 @@ export function DealNotices({
         </Banner>,
       )
     }
-    const request = tx.cancellation
-    if (request && request.requestedBy === tx[tx.viewerRole].id) {
-      items.push(
-        <Banner
-          key="cancel-mine"
-          tone="info"
-          title="You asked to cancel"
-          action={
-            <Button
-              variant="secondary"
-              size="sm"
-              isDisabled={!canAct}
-              onPress={() => void act({ kind: 'cancel-withdraw' })}
-            >
-              Withdraw request
-            </Button>
-          }
-        >
-          Waiting for {other.displayName} to answer. Reason: {cancelReasonLabel(request.reason)}.
-        </Banner>,
-      )
-    } else if (request) {
-      items.push(
-        <Banner
-          key="cancel-theirs"
-          tone="warning"
-          title={`${other.displayName} asked to cancel`}
-          action={
-            <div className="flex flex-wrap gap-2">
-              <Button size="sm" isDisabled={!canAct} onPress={openAgreeCancel}>
-                Agree to cancel
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                isDisabled={!canAct}
-                onPress={() => void act({ kind: 'cancel-decline' })}
-              >
-                Keep the deal
-              </Button>
-            </div>
-          }
-        >
-          Reason: {cancelReasonLabel(request.reason)}.{request.note && ` “${request.note}”`}
-        </Banner>,
-      )
-    }
   }
 
+  if (tx.status === 'DISPUTED' && !tx.dispute) {
+    // The live server doesn't say who reported or the case: say where it stands, nothing more
+    items.push(
+      <Banner key="dispute" tone="warning" title="Under review">
+        A problem was reported with this deal. Support will review it and may contact you. Confirming and reviews are
+        paused until they finish. {copy.supportLimit}
+      </Banner>,
+    )
+  }
+  if (tx.status === 'UNKNOWN') {
+    items.push(
+      <Banner
+        key="unknown-status"
+        tone="info"
+        title="This deal is updating"
+        action={
+          <Button variant="secondary" size="sm" onPress={onRetryCheck}>
+            Check again
+          </Button>
+        }
+      >
+        Its status changed in a way this page can’t show yet. Nothing can be changed here for now; check again in a
+        moment.
+      </Banner>,
+    )
+  }
   if (tx.status === 'DISPUTED' && tx.dispute) {
     const mine = tx.dispute.openedBy === tx[tx.viewerRole].id
     items.push(

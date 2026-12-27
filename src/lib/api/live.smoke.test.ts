@@ -20,10 +20,21 @@ import {
   listingsControllerListMine,
   listingsControllerUpdateDraft,
   mediaControllerUpload,
+  offersControllerAccept,
   offersControllerCounter,
   offersControllerCreate,
+  offersControllerGetMine,
   offersControllerWithdraw,
+  reportReasonCodesControllerList,
+  reportsControllerCreate,
+  transactionsControllerConfirm,
+  transactionsControllerCreateReview,
+  transactionsControllerGet,
+  transactionsControllerListReviews,
 } from '@/lib/api/sdk'
+import { toTransaction } from '@/features/transactions/transaction-dto'
+import { reasonOptions } from '@/features/trust/copy'
+import { toReceipt } from '@/features/trust/report-contract'
 import { toOffer } from '@/features/offers/offer-dto'
 import { toListingBody, toOwnListing } from '@/features/selling/own-listing-dto'
 import { toListingDetail, toListingPage, toSuggestion } from '@/features/listings/listing-dto'
@@ -137,6 +148,14 @@ describe.skipIf(!process.env.LIVE_API)('staging API', () => {
 
     const suggestions = unwrap(await publicListingsControllerSuggest({ query: { q: first.title.slice(0, 3) } }))
     expect(suggestions.map(toSuggestion).filter(Boolean).length).toBeGreaterThan(0)
+  }, 120_000)
+
+  it('lists the report reason codes the report form offers', async () => {
+    // The document doesn't describe this response; staging sends { success, data: [{ code, label }] }
+    const codes = unwrapUnknown(await reportReasonCodesControllerList()) as { code: string; label: string }[]
+    expect(codes.map((c) => c.code)).toEqual(expect.arrayContaining(['SCAM_OR_FRAUD', 'NO_SHOW', 'OTHER']))
+    // Every code becomes an option somewhere, with "Something else" last
+    expect(reasonOptions(codes, 'listing').at(-1)?.value).toBe('OTHER')
   }, 120_000)
 
   it('answers an unknown listing with LISTING_NOT_FOUND and a bad cursor with a 422 on cursor', async () => {
@@ -271,3 +290,123 @@ describe.skipIf(!process.env.LIVE_API || !owner.email || !owner.password || !buy
     }, 300_000)
   },
 )
+
+/**
+ * Phase 5: one whole deal on staging, between the same two accounts. It CHANGES staging data: accepting reserves
+ * the owner's listing, and completing marks it sold. So it runs only when asked for explicitly:
+ *   LIVE_API=1 LIVE_API_DEAL=1 LIVE_API_EMAIL=… LIVE_API_PASSWORD=… LIVE_API_EMAIL_2=… LIVE_API_PASSWORD_2=… npx vitest run …
+ * Offer → accept → both confirm → completed → both review → a second review is a 409 → a report, then a repeat.
+ */
+describe.skipIf(
+  !process.env.LIVE_API ||
+    !process.env.LIVE_API_DEAL ||
+    !owner.email ||
+    !owner.password ||
+    !buyer.email ||
+    !buyer.password,
+)('staging deal round (changes staging data)', () => {
+  beforeAll(useCookieJar)
+  beforeEach(() => server.use(http.all('*', () => passthrough())))
+
+  it('completes a deal, takes one review each, and reports once with a repeat marked duplicated', async () => {
+    const key = `smoke-deal-${Date.now()}`
+    const idem = (step: string) => ({ ...csrf(), 'Idempotency-Key': `${key}-${step}` })
+
+    await signIn(owner.email!, owner.password!)
+    const listing = unwrap(await listingsControllerListMine())
+      .map(toOwnListing)
+      .find((l) => l.status === 'ACTIVE')
+    expect(listing, 'the owner account needs an ACTIVE listing').toBeDefined()
+
+    await signIn(buyer.email!, buyer.password!)
+    const made = toOffer(
+      unwrap(
+        await offersControllerCreate({
+          headers: idem('offer'),
+          body: {
+            listingId: listing!.id,
+            mode: 'CASH',
+            offeredItemId: null,
+            cashKobo: listing!.askingKobo ?? 1_000_000,
+            cashDirection: 'OFFERER_PAYS_OWNER',
+            note: 'Smoke test deal',
+          },
+        }),
+      ),
+    )
+
+    await signIn(owner.email!, owner.password!)
+    const accepted = toOffer(
+      unwrap(
+        await offersControllerAccept({
+          headers: idem('accept'),
+          path: { id: made.id },
+          body: { expectedVersionId: made.versions.at(-1)!.id },
+        }),
+      ),
+    )
+    expect(accepted.status).toBe('ACCEPTED')
+    const txId = accepted.transactionId!
+    expect(txId).toBeTruthy()
+
+    // The summary joined to the offer, as the deal page does
+    const first = toTransaction(unwrap(await transactionsControllerGet({ path: { id: txId } })), accepted)
+    expect(first).toMatchObject({ status: 'AWAITING_HANDOVER', viewerRole: 'owner' })
+    expect(first.agreement.listingItem.title).toBe(listing!.title)
+
+    await transactionsControllerConfirm({
+      headers: idem('confirm-owner'),
+      path: { id: txId },
+      body: { inspectedItems: true, cashHandled: true, expectedVersion: first.version },
+    })
+
+    await signIn(buyer.email!, buyer.password!)
+    const mid = unwrap(await transactionsControllerGet({ path: { id: txId } }))
+    await transactionsControllerConfirm({
+      headers: idem('confirm-buyer'),
+      path: { id: txId },
+      body: { inspectedItems: true, cashHandled: true, expectedVersion: mid.version },
+    })
+    const done = unwrap(await transactionsControllerGet({ path: { id: txId } }))
+    expect(done.status).toBe('COMPLETED')
+
+    await transactionsControllerCreateReview({
+      headers: csrf(),
+      path: { id: txId },
+      body: { rating: 5, note: 'Smoke test review', expectedVersion: done.version },
+    })
+    const twice = await transactionsControllerCreateReview({
+      headers: csrf(),
+      path: { id: txId },
+      body: { rating: 4, expectedVersion: done.version },
+    }).then(
+      () => null,
+      (e: unknown) => (isApiError(e) ? e : null),
+    )
+    expect(twice?.status).toBe(409)
+
+    await signIn(owner.email!, owner.password!)
+    const latest = unwrap(await transactionsControllerGet({ path: { id: txId } }))
+    await transactionsControllerCreateReview({
+      headers: csrf(),
+      path: { id: txId },
+      body: { rating: 5, expectedVersion: latest.version },
+    })
+    const offer = toOffer(unwrap(await offersControllerGetMine({ path: { id: made.id } })))
+    const reviews = unwrap(await transactionsControllerListReviews({ path: { id: txId } }))
+    const tx = toTransaction(unwrap(await transactionsControllerGet({ path: { id: txId } })), offer, reviews)
+    expect(tx.review.mine?.rating).toBe(5)
+    expect(tx.review.theirs?.rating).toBe(5)
+
+    await signIn(buyer.email!, buyer.password!)
+    const body = {
+      targetType: 'listing' as const,
+      targetId: listing!.id,
+      reasonCode: 'OTHER',
+      description: 'Smoke test report, please ignore',
+    }
+    const report = toReceipt(unwrap(await reportsControllerCreate({ headers: csrf(), body })))
+    const repeat = toReceipt(unwrap(await reportsControllerCreate({ headers: csrf(), body })))
+    expect(repeat).toMatchObject({ duplicate: true, reportId: report.reportId })
+  }, 600_000)
+})

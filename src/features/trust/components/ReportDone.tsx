@@ -15,7 +15,7 @@ export function ReportDone({
   blockedName: string | null
   back: { to: string; label: string }
 }) {
-  const { caseRef } = receipt.report
+  const { caseRef } = receipt
   return (
     <div className="flex flex-col gap-5">
       <div role="status" className="flex items-start gap-3 rounded-card border border-border bg-surface p-4">

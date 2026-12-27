@@ -11,6 +11,8 @@ import { targetNoun } from '@/features/trust/copy'
 import { isMissingOrPrivate } from '@/lib/api/error-checks'
 import { useSessionStore } from '@/stores/session'
 import type { ReportReceipt, ReportTarget, ReportTargetType } from '@/types/api'
+import { reportGoesToMock } from '@/features/trust/report-contract'
+import { isAreaVisible } from '@/lib/features'
 
 /** Where "back" goes once the report is in. */
 function backTo({ type, id }: ReportTarget): { to: string; label: string } {
@@ -61,7 +63,14 @@ export function ReportPage() {
 
   const noun = targetNoun[target.type]
   const author = target.author
-  const canBlock = Boolean(author && author.id !== viewerId && !blocked?.some((p) => p.id === author.id))
+  // Blocking exists only on the mock (a hidden area), so it's offered only where the mock takes the report
+  const canBlock = Boolean(
+    reportGoesToMock(target.type) &&
+    isAreaVisible('blocks') &&
+    author &&
+    author.id !== viewerId &&
+    !blocked?.some((p) => p.id === author.id),
+  )
 
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-6">

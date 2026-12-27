@@ -25,7 +25,7 @@ const RULES: [Area, RegExp, Method[]?][] = [
   ['media', /^\/media(\/|$)/],
   ['offers', /^\/offers(\/|$)/],
   ['offers', /^\/me\/items$/],
-  ['meetings', /^\/transactions\/[^/]+\/(meeting|cancellation)(\/|$)/],
+  ['meetings', /^\/transactions\/[^/]+\/meeting(\/|$)/],
   ['reviews', /^\/transactions\/[^/]+\/reviews?$/],
   ['transactions', /^\/transactions(\/|$)/],
   ['myReviews', /^\/me\/reviews$/],

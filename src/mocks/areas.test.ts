@@ -32,7 +32,8 @@ describe('areaOf', () => {
     expect(at('put', '/me/blocks/:userId')).toBe('blocks')
     expect(at('post', '/transactions/:id/confirm')).toBe('transactions')
     expect(at('put', '/transactions/:id/meeting')).toBe('meetings')
-    expect(at('post', '/transactions/:id/cancellation/accept')).toBe('meetings')
+    // Cancelling is direct on the live API, so it belongs to transactions
+    expect(at('post', '/transactions/:id/cancel')).toBe('transactions')
     expect(at('post', '/transactions/:id/review')).toBe('reviews')
     expect(at('get', '/reports/target/:type/:id')).toBe('reports')
   })

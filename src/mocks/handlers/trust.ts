@@ -7,22 +7,16 @@ import { feedDb } from '@/mocks/db/feed'
 import { listingsDb } from '@/mocks/db/listings'
 import { messagesDb } from '@/mocks/db/messages'
 import { offersDb } from '@/mocks/db/offers'
+import { transactionsDb } from '@/mocks/db/transactions'
+import { MOCK_ONLY_TARGETS } from '@/features/trust/report-contract'
 import { toCase, trustDb } from '@/mocks/db/trust'
 import { network } from '@/mocks/handlers/network'
-import type {
-  BlockedPerson,
-  CaseReport,
-  Me,
-  ReportReason,
-  ReportReceipt,
-  ReportTarget,
-  ReportTargetType,
-} from '@/types/api'
+import type { ReportResponseDto } from '@/lib/api/generated/types.gen'
+import type { BlockedPerson, CaseReport, Me, ReportReasonCode, ReportTarget, ReportTargetType } from '@/types/api'
 import { mockViewer } from '@/mocks/viewer'
 
 const API = apiBaseUrl
 const DESCRIPTION_MAX = 2000
-const EVIDENCE_MAX = 4
 const APPEAL_MIN = 20
 
 const json = (status: number, code: string, message: string, extra: object = {}) =>
@@ -41,8 +35,22 @@ async function readMe(): Promise<{ me: Me } | { response: Response }> {
 const body = async (request: Request) => ((await request.json().catch(() => ({}))) ?? {}) as Record<string, unknown>
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
 
-const reasons: ReportReason[] = ['PROHIBITED', 'SCAM', 'MISLEADING', 'HARASSMENT', 'UNSAFE', 'SPAM', 'OTHER']
-const reportable: ReportTargetType[] = ['listing', 'post', 'comment', 'conversation', 'offer', 'user']
+/** `GET /reports/reason-codes` exactly as staging answered on 2026-12-27. */
+export const REASON_CODES: ReportReasonCode[] = [
+  { code: 'SCAM_OR_FRAUD', label: 'Scam or fraud' },
+  { code: 'PROHIBITED_ITEM', label: 'prohibited item' },
+  { code: 'MISLEADING_LISTING', label: 'misleading listing' },
+  { code: 'FAKE_PROFILE', label: 'fake profile' },
+  { code: 'HARASSMENT', label: 'harassment' },
+  { code: 'UNSAFE_BEHAVIOR', label: 'unsafe behavior' },
+  { code: 'NO_SHOW', label: 'no show' },
+  { code: 'PAYMENT_ISSUE', label: 'payment issue' },
+  { code: 'SPAM', label: 'spam' },
+  { code: 'OTHER', label: 'other' },
+]
+const reportable: ReportTargetType[] = ['listing', 'post', 'comment', 'conversation', 'offer', 'user', 'transaction']
+/** Success is wrapped like the server's (roadmap fact 2). */
+const ok = (data: unknown, status = 200) => HttpResponse.json({ success: true, data, request_id: 'mock' }, { status })
 
 const person = (id: string) => ({ id, displayName: authDb.seller(id).displayName })
 const titleOf = (listingId: string) => listingsDb.byIdOrSlug(listingId)?.detail.title ?? 'a listing'
@@ -81,6 +89,12 @@ function resolveTarget(type: ReportTargetType, id: string, viewerId: string): Re
       const other = offer.offererId === viewerId ? offer.ownerId : offer.offererId
       return { type, id, label: `An offer on “${titleOf(offer.listingId)}”`, author: person(other) }
     }
+    case 'transaction': {
+      const tx = transactionsDb.get(id, viewerId)
+      if (!tx) return null
+      const other = tx.offererId === viewerId ? tx.ownerId : tx.offererId
+      return { type, id, label: `Deal for “${tx.agreement.listingItem.title}”`, author: person(other) }
+    }
     case 'user': {
       const profile = authDb.publicProfile(id)
       if (!profile) return null
@@ -101,19 +115,18 @@ async function createReport(request: Request) {
   if (!target) return notFound('There’s nothing to report here')
   if (target.author?.id === auth.me.id) return invalid({ target: 'You can’t report your own content.' })
 
-  const reason = String(input.reason) as ReportReason
+  const reason = String(input.reasonCode)
   const description = text(input.description)
-  const evidenceIds = Array.isArray(input.evidenceIds) ? input.evidenceIds.map(String) : []
   const errors: Record<string, string> = {}
-  if (!reasons.includes(reason)) errors.reason = 'Choose what’s wrong.'
+  if (!REASON_CODES.some((r) => r.code === reason)) errors.reasonCode = 'Choose what’s wrong.'
   if (reason === 'OTHER' && description.length < 10) errors.description = 'Tell us what happened in a sentence or two.'
   if (description.length > DESCRIPTION_MAX) errors.description = `Keep it under ${DESCRIPTION_MAX} characters.`
-  if (evidenceIds.length > EVIDENCE_MAX) errors.evidenceIds = `Add up to ${EVIDENCE_MAX} photos.`
   if (Object.keys(errors).length) return invalid(errors)
 
   if (input.alsoBlock === true && target.author) trustDb.setBlocked(auth.me.id, target.author.id, true)
+  // A repeat is a 201 with `duplicated: true`, not a 409 (roadmap fact 13)
   const existing = trustDb.openReport(auth.me.id, type, target.id)
-  if (existing) return HttpResponse.json<ReportReceipt>({ report: toCase(existing), duplicate: true })
+  if (existing) return ok(receipt(existing.id, toCase(existing).caseRef, true), 201)
 
   const report = trustDb.report({
     reporterId: auth.me.id,
@@ -122,13 +135,16 @@ async function createReport(request: Request) {
     targetLabel: target.label,
     reason,
     description,
-    evidenceIds,
+    evidenceIds: [],
   })
-  return HttpResponse.json<ReportReceipt>({ report: toCase(report), duplicate: false }, { status: 201 })
+  return ok(receipt(report.id, toCase(report).caseRef, false), 201)
 }
 
-/** Report targets that exist only in mock areas (the feed and messages): the server can't resolve them. */
-const mockOnlyTargets: ReportTargetType[] = ['post', 'comment', 'conversation']
+const receipt = (reportId: string, caseId: string, duplicated: boolean): ReportResponseDto => ({
+  reportId,
+  caseId: caseId as unknown as ReportResponseDto['caseId'],
+  duplicated,
+})
 
 /**
  * Once reports are live, reports on mock-only content (feed posts, comments, conversations) are still answered
@@ -141,21 +157,34 @@ export const reportsSplitHandler = assignArea(
       .clone()
       .json()
       .catch(() => ({}))) as { targetType?: unknown }
-    if (mockOnlyTargets.includes(String(input.targetType) as ReportTargetType)) return createReport(request)
+    if (MOCK_ONLY_TARGETS.includes(String(input.targetType) as ReportTargetType)) return createReport(request)
     if (isAreaLive('reports')) return passthrough()
     return undefined
   }),
   'feed',
 )
 
-export const trustHandlers: RequestHandler[] = [
-  reportsSplitHandler,
+/**
+ * Names a report target. The server has no such endpoint: the app reads live targets from their own APIs and
+ * asks here only for the mock-only ones (feed posts, comments, conversations), so it belongs to the feed area.
+ */
+export const reportTargetHandler = assignArea(
   http.get(`${API}/reports/target/:type/:id`, async ({ params }) => {
     const auth = await readMe()
     if ('response' in auth) return auth.response
     const type = String(params.type) as ReportTargetType
     const target = reportable.includes(type) ? resolveTarget(type, String(params.id), auth.me.id) : null
     return target ? HttpResponse.json<ReportTarget>(target) : notFound('There’s nothing to report here')
+  }),
+  'feed',
+)
+
+export const trustHandlers: RequestHandler[] = [
+  reportsSplitHandler,
+  reportTargetHandler,
+  http.get(`${API}/reports/reason-codes`, async () => {
+    const failure = await network()
+    return failure ?? ok(REASON_CODES)
   }),
 
   /** TRU-03: one case per reporter and target while it's open; a repeat returns the same case. */

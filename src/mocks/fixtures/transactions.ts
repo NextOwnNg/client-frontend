@@ -34,6 +34,7 @@ export function seedTransactions(): StoredTransaction[] {
       listingId: 'l10',
       offeredItemId: null,
       status: 'AWAITING_HANDOVER',
+      version: 1,
       agreement: {
         mode: 'CASH',
         listingItem: snapshot('l10'),
@@ -60,6 +61,7 @@ export function seedTransactions(): StoredTransaction[] {
       listingId: 'l17',
       offeredItemId: null,
       status: 'COMPLETED',
+      version: 1,
       agreement: {
         mode: 'CASH',
         listingItem: snapshot('l17'),

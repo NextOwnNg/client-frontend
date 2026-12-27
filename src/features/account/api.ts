@@ -82,13 +82,15 @@ export function useDeleteRequest() {
   })
 }
 
+export const fetchPublicProfile = (id: string, signal?: AbortSignal) =>
+  apiClient
+    .get<PublicUsersControllerGetProfileResponse>(`/users/${encodeURIComponent(id)}`, { signal })
+    .then((r) => toPublicProfile(unwrap(r)))
+
 export function usePublicProfile(id: string) {
   return useQuery({
     queryKey: accountKeys.profile(id),
-    queryFn: ({ signal }) =>
-      apiClient
-        .get<PublicUsersControllerGetProfileResponse>(`/users/${encodeURIComponent(id)}`, { signal })
-        .then((r) => toPublicProfile(unwrap(r))),
+    queryFn: ({ signal }) => fetchPublicProfile(id, signal),
     retry: (count, error) => !isNotFound(error) && count < 2,
   })
 }

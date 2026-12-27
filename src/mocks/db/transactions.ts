@@ -6,6 +6,8 @@ import { offersDb } from '@/mocks/db/offers'
 import { trustDb } from '@/mocks/db/trust'
 import { runtimeConfig } from '@/mocks/fixtures/config'
 import { seedTransactions } from '@/mocks/fixtures/transactions'
+import type { TransactionExtras } from '@/features/transactions/transaction-dto'
+import type { TransactionReviewDto, TransactionSummaryDto } from '@/lib/api/generated/types.gen'
 import type {
   AgreementSnapshot,
   CancelReason,
@@ -34,11 +36,12 @@ export type StoredTransaction = {
   listingId: string
   offeredItemId: string | null
   status: TransactionStatus
+  /** Goes up on every change; writes must send it back as `expectedVersion`. */
+  version: number
   agreement: AgreementSnapshot
   meeting: Meeting | null
   confirmations: { offerer: string | null; owner: string | null }
   reservationExpiresAt: string
-  cancellation?: Transaction['cancellation']
   dispute?: Transaction['dispute']
   endedReason?: string
   completedAt?: string
@@ -71,8 +74,14 @@ function save() {
   }
 }
 
+/** Deals saved before versions existed start at 1. */
+const withVersion = (t: Omit<StoredTransaction, 'version'> & { version?: number }): StoredTransaction => ({
+  ...t,
+  version: t.version ?? 1,
+})
+
 function seed() {
-  transactions = new Map(seedTransactions().map((t) => [t.id, t]))
+  transactions = new Map(seedTransactions().map((t) => [t.id, withVersion(t)]))
   replays = new Map()
   caseNumber = 104_200
 }
@@ -88,7 +97,7 @@ function load() {
       replays: [string, Replay][]
       caseNumber: number
     }
-    transactions = new Map(saved.transactions.map((t) => [t.id, t]))
+    transactions = new Map(saved.transactions.map((t) => [t.id, withVersion(t)]))
     replays = new Map(saved.replays)
     caseNumber = saved.caseNumber
   } catch {
@@ -113,6 +122,7 @@ function notifyOther(tx: StoredTransaction, actorId: string, kind: NotificationK
 
 function touch(tx: StoredTransaction) {
   tx.updatedAt = new Date().toISOString()
+  tx.version += 1
 }
 
 /** Put both items into a state: reserved, completed, or back on offer. */
@@ -126,7 +136,6 @@ function end(tx: StoredTransaction, status: 'CANCELLED' | 'EXPIRED', reason: str
   tx.status = status
   tx.endedReason = reason
   tx.endedAt = new Date().toISOString()
-  tx.cancellation = undefined
   touch(tx)
   if (release) setItems(tx, 'ACTIVE')
 }
@@ -144,16 +153,25 @@ function refresh(tx: StoredTransaction) {
   save()
 }
 
-function view(tx: StoredTransaction, viewerId: string): Transaction {
-  const mine = tx.reviews.find((r) => r.authorId === viewerId)
-  const theirs = tx.reviews.find((r) => r.subjectId === viewerId)
-  const { reviews: _reviews, listingId: _listingId, offeredItemId: _offeredItemId, offererId, ownerId, ...rest } = tx
+/**
+ * What `GET /transactions` and `GET /transactions/:id` answer: the server's summary (roadmap fact 12), plus what
+ * only the mock knows. The client joins the rest from the offer and the reviews.
+ */
+function view(tx: StoredTransaction): TransactionSummaryDto & TransactionExtras {
   return {
-    ...rest,
-    viewerRole: roleOf(tx, viewerId),
-    offerer: authDb.seller(offererId),
-    owner: authDb.seller(ownerId),
-    review: { eligible: tx.status === 'COMPLETED', mine, theirs },
+    id: tx.id,
+    status: tx.status,
+    version: tx.version,
+    createdAt: tx.createdAt,
+    reservationExpiresAt: tx.reservationExpiresAt,
+    agreement: tx.agreement,
+    meeting: tx.meeting,
+    confirmations: tx.confirmations,
+    ...(tx.dispute && { dispute: tx.dispute }),
+    ...(tx.endedReason && { endedReason: tx.endedReason }),
+    ...(tx.completedAt && { completedAt: tx.completedAt }),
+    ...(tx.endedAt && { endedAt: tx.endedAt }),
+    updatedAt: tx.updatedAt,
   }
 }
 
@@ -168,6 +186,7 @@ export const transactionsDb = {
     transactions.set(fields.id, {
       ...fields,
       status: 'AWAITING_HANDOVER',
+      version: 1,
       meeting: null,
       confirmations: { offerer: null, owner: null },
       reservationExpiresAt: new Date(Date.now() + runtimeConfig.reservationDays * DAY).toISOString(),
@@ -184,7 +203,7 @@ export const transactionsDb = {
     return tx?.status
   },
 
-  forUser(userId: string): Transaction[] {
+  forUser(userId: string): (TransactionSummaryDto & TransactionExtras)[] {
     return [...transactions.values()]
       .filter((t) => t.offererId === userId || t.ownerId === userId)
       .map((t) => {
@@ -192,7 +211,7 @@ export const transactionsDb = {
         return t
       })
       .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
-      .map((t) => view(t, userId))
+      .map(view)
   },
 
   get(id: string, userId: string): StoredTransaction | undefined {
@@ -224,7 +243,6 @@ export const transactionsDb = {
     if (tx.confirmations.offerer && tx.confirmations.owner) {
       tx.status = 'COMPLETED'
       tx.completedAt = new Date().toISOString()
-      tx.cancellation = undefined
       setItems(tx, 'COMPLETED')
     }
     touch(tx)
@@ -234,32 +252,16 @@ export const transactionsDb = {
   requiredChecks: (tx: StoredTransaction, userId: string): ConfirmCheck[] =>
     requiredChecks(tx.agreement, roleOf(tx, userId)),
 
-  requestCancel(tx: StoredTransaction, userId: string, reason: CancelReason, note?: string) {
-    tx.cancellation = {
-      requestedBy: userId,
-      reason,
-      note: note?.trim() || undefined,
-      requestedAt: new Date().toISOString(),
-    }
-    notifyOther(tx, userId, 'CANCEL_REQUESTED', 'asked to cancel the deal')
-    touch(tx)
-    save()
-  },
-
-  clearCancel(tx: StoredTransaction) {
-    tx.cancellation = undefined
-    touch(tx)
-    save()
-  },
-
-  acceptCancel(tx: StoredTransaction) {
-    end(tx, 'CANCELLED', 'Both people agreed to cancel. Both items were released.', true)
+  /** Cancels at once, before anyone confirms, and releases both items (the live rule: no request to accept). */
+  cancel(tx: StoredTransaction, userId: string, reason: CancelReason) {
+    const name = authDb.seller(userId).displayName
+    end(tx, 'CANCELLED', `${name} cancelled the deal (${reasonWords[reason]}). Both items were released.`, true)
+    notifyOther(tx, userId, 'CANCEL_REQUESTED', 'cancelled the deal')
     save()
   },
 
   dispute(tx: StoredTransaction, userId: string, category: DisputeCategory) {
     tx.status = 'DISPUTED'
-    tx.cancellation = undefined
     tx.dispute = {
       caseRef: `NX-${String(++caseNumber).padStart(6, '0')}`,
       openedBy: userId,
@@ -294,6 +296,20 @@ export const transactionsDb = {
     authDb.addReview(subjectId, rating)
     touch(tx)
     save()
+  },
+
+  /** `GET /transactions/:id/reviews`, shaped like the server's. */
+  reviewsFor(tx: StoredTransaction): TransactionReviewDto[] {
+    return tx.reviews.map((r) => ({
+      id: `r-${tx.id}-${r.authorId}`,
+      transactionId: tx.id,
+      reviewerId: r.authorId,
+      reviewedUserId: r.subjectId,
+      rating: r.rating,
+      note: (r.note ?? null) as TransactionReviewDto['note'],
+      status: 'PUBLISHED',
+      createdAt: r.createdAt,
+    }))
   },
 
   reviewsOf(userId: string): { received: ReviewWithContext[]; given: ReviewWithContext[] } {
@@ -343,6 +359,13 @@ function target(id?: string) {
 
 const other = (tx: StoredTransaction) => otherOf(tx, mockViewer()!.id)
 
+const reasonWords: Record<CancelReason, string> = {
+  CANT_MEET: 'they can’t meet',
+  CHANGED_MIND: 'they changed their mind',
+  ITEM_PROBLEM: 'a problem with an item',
+  OTHER: 'another reason',
+}
+
 /** Controls for the dev toolbar and tests. Each one acts as the other person in the deal. */
 export const mockTransactions = {
   otherPartyConfirms(id?: string) {
@@ -361,12 +384,6 @@ export const mockTransactions = {
       time: time.toISOString(),
       note: 'I’ll be in a blue shirt. Call through the app if you’re running late.',
     })
-    return true
-  },
-  otherPartyRequestsCancel(id?: string) {
-    const tx = target(id)
-    if (!tx || tx.confirmations.offerer || tx.confirmations.owner) return false
-    transactionsDb.requestCancel(tx, other(tx), 'CANT_MEET', 'Something came up this week, sorry.')
     return true
   },
   otherPartyDisputes(id?: string) {

@@ -417,7 +417,8 @@ export function DevToolbar() {
           </button>
         </div>
       )}
-      {me && (
+      {/* These act on the mock's deals; live deals change only on staging */}
+      {me && isAreaMocked('transactions') && (
         <div className="mt-4 border-t border-white/15 pt-3">
           <p className="font-semibold">Exchange {dealId ? '· this deal' : '· newest open deal'}</p>
           <div className="mt-2 grid grid-cols-2 gap-2">
@@ -436,13 +437,6 @@ export function DevToolbar() {
               className={tool}
             >
               They confirm
-            </button>
-            <button
-              type="button"
-              onClick={() => dealAct('They asked to cancel.', () => mockTransactions.otherPartyRequestsCancel(dealId))}
-              className={tool}
-            >
-              They ask to cancel
             </button>
             <button
               type="button"

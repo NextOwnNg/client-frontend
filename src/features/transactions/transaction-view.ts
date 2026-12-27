@@ -48,11 +48,22 @@ export const confirmedAt = (tx: Pick<Transaction, 'confirmations'>, role: Viewer
  * Progress from server state only (FE-TRX-02, ruling R5-1): nothing ticks until the server says so, and an
  * ended deal shows no current step.
  */
-export function transactionSteps(tx: Transaction): ProgressStep[] {
+export function transactionSteps(
+  tx: Transaction,
+  { withMeeting = true }: { withMeeting?: boolean } = {},
+): ProgressStep[] {
   const meetingAgreed = Boolean(tx.meeting && tx.meeting.agreedBy.length >= 2)
-  const done = [true, meetingAgreed, Boolean(confirmedAt(tx, tx.viewerRole)), tx.status === 'COMPLETED']
-  const labels = ['Check terms', 'Arrange meeting', 'Inspect and exchange', 'Both confirm']
-  const ids = ['terms', 'meeting', 'inspect', 'confirm']
+  const all = [
+    { id: 'terms', label: 'Check terms', done: true },
+    { id: 'meeting', label: 'Arrange meeting', done: meetingAgreed },
+    { id: 'inspect', label: 'Inspect and exchange', done: Boolean(confirmedAt(tx, tx.viewerRole)) },
+    { id: 'confirm', label: 'Both confirm', done: tx.status === 'COMPLETED' },
+  ]
+  // Without meeting tools (production), arranging a meeting isn't a step the app can track
+  const steps = withMeeting ? all : all.filter((s) => s.id !== 'meeting')
+  const done = steps.map((s) => s.done)
+  const labels = steps.map((s) => s.label)
+  const ids = steps.map((s) => s.id)
   const active = tx.status === 'AWAITING_HANDOVER'
   // The step after the furthest one done is current: a meeting arranged outside the app doesn't hold things up
   const current = active ? done.lastIndexOf(true) + 1 : -1
@@ -66,7 +77,7 @@ export function transactionSteps(tx: Transaction): ProgressStep[] {
 export type TransactionTab = 'active' | 'completed' | 'ended'
 
 export function transactionTab(tx: Pick<Transaction, 'status'>): TransactionTab {
-  if (tx.status === 'AWAITING_HANDOVER' || tx.status === 'DISPUTED') return 'active'
+  if (['AWAITING_HANDOVER', 'DISPUTED', 'UNKNOWN'].includes(tx.status)) return 'active'
   return tx.status === 'COMPLETED' ? 'completed' : 'ended'
 }
 

@@ -1,4 +1,4 @@
-import type { Appeal, CaseReport, DisputeCategory, ReportReason, ReportStatus, ReportTargetType } from '@/types/api'
+import type { Appeal, CaseReport, ReportReason, ReportStatus, ReportTargetType } from '@/types/api'
 
 /**
  * The mock API's safety records: reports, blocks and appeals (TRU-03, DSC-08). FICTIONAL. Blocks are the one
@@ -37,7 +37,7 @@ function seed() {
       targetType: 'listing',
       targetId: 'l18',
       targetLabel: 'Samsung phone',
-      reason: 'MISLEADING',
+      reason: 'MISLEADING_LISTING',
       status: 'ACTION_TAKEN',
       description: 'The photos are from a shop website, not of the actual phone.',
       evidenceIds: [],
@@ -67,7 +67,7 @@ function seed() {
       targetType: 'listing',
       targetId: 'l13',
       targetLabel: 'Vintage GE desk fan',
-      reason: 'PROHIBITED',
+      reason: 'PROHIBITED_ITEM',
       status: 'IN_REVIEW',
       description: 'The cable looks frayed in the second photo. Is this safe to sell?',
       evidenceIds: [],
@@ -136,7 +136,7 @@ export const trustDb = {
     targetType: ReportTargetType
     targetId: string
     targetLabel: string
-    reason: ReportReason | DisputeCategory
+    reason: ReportReason
     description: string
     evidenceIds: string[]
     caseRef?: string

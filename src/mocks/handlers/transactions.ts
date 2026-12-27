@@ -2,15 +2,18 @@ import { http, HttpResponse, type RequestHandler } from 'msw'
 import { apiBaseUrl } from '@/lib/env'
 import { transactionsDb, type StoredTransaction } from '@/mocks/db/transactions'
 import { network } from '@/mocks/handlers/network'
-import type { CancelReason, ConfirmCheck, DisputeCategory, Me } from '@/types/api'
+import type { CancelReason, DisputeCategory, Me } from '@/types/api'
 import { mockViewer } from '@/mocks/viewer'
 
 const API = apiBaseUrl
 const json = (status: number, code: string, message: string, extra: object = {}) =>
   HttpResponse.json({ code, message, ...extra }, { status })
+/** Success is wrapped like the server's (roadmap fact 2). */
+const ok = (data: unknown, status = 200) => HttpResponse.json({ success: true, data, request_id: 'mock' }, { status })
 const invalidState = (message: string) => json(409, 'INVALID_STATE', message)
 const invalid = (field_errors: Record<string, string>) =>
   json(422, 'VALIDATION_ERROR', 'Check the highlighted details', { field_errors })
+const notFound = () => json(404, 'NOT_FOUND', 'Transaction not found')
 
 const reasons: CancelReason[] = ['CHANGED_MIND', 'CANT_MEET', 'ITEM_PROBLEM', 'OTHER']
 const categories: DisputeCategory[] = ['CONDITION', 'NO_SHOW', 'PAYMENT', 'UNSAFE', 'OTHER']
@@ -28,29 +31,34 @@ function once(request: Request, me: Me, id: string, write: (tx: StoredTransactio
   const replay = transactionsDb.replay(key, me.id)
   const tx = transactionsDb.get(id, me.id)
   // Someone else's deal is "not found", so its existence isn't revealed (QA-16)
-  if (!tx) return json(404, 'NOT_FOUND', 'Transaction not found')
-  if (replay) return HttpResponse.json(transactionsDb.view(tx, me.id), { status: replay.status })
+  if (!tx) return notFound()
+  if (replay) return ok(transactionsDb.view(tx), replay.status)
   const result = write(tx)
   if (result instanceof Response) return result
   transactionsDb.remember(key, { userId: me.id, transactionId: tx.id, status: 200 })
   if (transactionsDb.takeFailAfterSave()) return json(503, 'SERVER_ERROR', 'Simulated failure after saving')
-  return HttpResponse.json(transactionsDb.view(tx, me.id))
+  return ok(transactionsDb.view(tx))
 }
 
 const awaiting = (tx: StoredTransaction) =>
   tx.status === 'AWAITING_HANDOVER' ? null : invalidState('This deal is no longer open')
 
-/** A write on an open deal, by one of its two people. */
+/** The live API's optimistic lock: a write must name the version it was made against. */
+const stale = (tx: StoredTransaction, body: Record<string, unknown>) =>
+  body.expectedVersion === tx.version
+    ? null
+    : json(409, 'CONFLICT', 'The resource changed. Review the latest state and try again.')
+
+/** A write on a deal, by one of its two people. */
 function action(
-  method: 'post' | 'put' | 'delete',
+  method: 'post' | 'put',
   path: string,
   write: (tx: StoredTransaction, me: Me, body: Record<string, unknown>) => Response | void,
 ) {
   return http[method](`${API}/transactions/:id${path}`, async ({ params, request }) => {
     const auth = await readMe()
     if ('response' in auth) return auth.response
-    const body =
-      method === 'delete' ? {} : (((await request.json().catch(() => ({}))) ?? {}) as Record<string, unknown>)
+    const body = ((await request.json().catch(() => ({}))) ?? {}) as Record<string, unknown>
     return once(request, auth.me, String(params.id), (tx) => write(tx, auth.me, body))
   })
 }
@@ -59,14 +67,14 @@ export const transactionsHandlers: RequestHandler[] = [
   http.get(`${API}/transactions`, async () => {
     const auth = await readMe()
     if ('response' in auth) return auth.response
-    return HttpResponse.json(transactionsDb.forUser(auth.me.id))
+    return ok(transactionsDb.forUser(auth.me.id))
   }),
 
   http.get(`${API}/transactions/:id`, async ({ params }) => {
     const auth = await readMe()
     if ('response' in auth) return auth.response
     const tx = transactionsDb.get(String(params.id), auth.me.id)
-    return tx ? HttpResponse.json(transactionsDb.view(tx, auth.me.id)) : json(404, 'NOT_FOUND', 'Transaction not found')
+    return tx ? ok(transactionsDb.view(tx)) : notFound()
   }),
 
   http.get(`${API}/me/reviews`, async () => {
@@ -75,6 +83,7 @@ export const transactionsHandlers: RequestHandler[] = [
     return HttpResponse.json(transactionsDb.reviewsOf(auth.me.id))
   }),
 
+  // Meetings exist only on the mock (a hidden area); they keep their own rules and no version check
   action('put', '/meeting', (tx, me, body) => {
     const problem = awaiting(tx)
     if (problem) return problem
@@ -99,49 +108,34 @@ export const transactionsHandlers: RequestHandler[] = [
     transactionsDb.agreeMeeting(tx, me.id)
   }),
 
+  /** The live body: both statements as booleans, and the version. Both must be true. */
   action('post', '/confirm', (tx, me, body) => {
-    const problem = awaiting(tx)
+    const problem = awaiting(tx) ?? stale(tx, body)
     if (problem) return problem
     const role = me.id === tx.offererId ? 'offerer' : 'owner'
     if (tx.confirmations[role]) return invalidState('You’ve already confirmed your side')
-    const given = Array.isArray(body.checks) ? (body.checks as ConfirmCheck[]) : []
-    const missing = transactionsDb.requiredChecks(tx, me.id).filter((c) => !given.includes(c))
-    if (missing.length) return invalid(Object.fromEntries(missing.map((c) => [c, 'Tick this to confirm.'])))
+    const errors: Record<string, string> = {}
+    if (body.inspectedItems !== true) errors.inspectedItems = 'Confirm you inspected and exchanged the items.'
+    if (body.cashHandled !== true) errors.cashHandled = 'Confirm the cash was handled.'
+    if (Object.keys(errors).length) return invalid(errors)
     transactionsDb.confirm(tx, me.id)
   }),
 
-  action('post', '/cancellation', (tx, me, body) => {
-    const problem = awaiting(tx)
+  /** Cancels at once, before anyone confirms (live rule). */
+  action('post', '/cancel', (tx, me, body) => {
+    const problem = awaiting(tx) ?? stale(tx, body)
     if (problem) return problem
     // Once someone says the exchange happened, only support can unwind it (ruling R5-3)
     if (tx.confirmations.offerer || tx.confirmations.owner) {
       return invalidState('Someone has already confirmed. Report a problem instead.')
     }
-    if (tx.cancellation) return invalidState('A cancellation is already waiting for an answer')
     if (!reasons.includes(body.reason as CancelReason)) return invalid({ reason: 'Choose a reason.' })
-    transactionsDb.requestCancel(tx, me.id, body.reason as CancelReason, typeof body.note === 'string' ? body.note : '')
-  }),
-
-  action('post', '/cancellation/accept', (tx, me) => {
-    const problem = awaiting(tx)
-    if (problem) return problem
-    if (!tx.cancellation || tx.cancellation.requestedBy === me.id)
-      return invalidState('There’s no request for you to answer')
-    transactionsDb.acceptCancel(tx)
-  }),
-
-  action('post', '/cancellation/decline', (tx, me) => {
-    if (!tx.cancellation || tx.cancellation.requestedBy === me.id)
-      return invalidState('There’s no request for you to answer')
-    transactionsDb.clearCancel(tx)
-  }),
-
-  action('delete', '/cancellation', (tx, me) => {
-    if (!tx.cancellation || tx.cancellation.requestedBy !== me.id) return invalidState('You haven’t asked to cancel')
-    transactionsDb.clearCancel(tx)
+    transactionsDb.cancel(tx, me.id, body.reason as CancelReason)
   }),
 
   action('post', '/dispute', (tx, me, body) => {
+    const outdated = stale(tx, body)
+    if (outdated) return outdated
     if (!['AWAITING_HANDOVER', 'COMPLETED', 'EXPIRED'].includes(tx.status)) {
       return invalidState(
         tx.status === 'DISPUTED' ? 'This deal is already under review' : 'This deal can’t be reported',
@@ -149,23 +143,37 @@ export const transactionsHandlers: RequestHandler[] = [
     }
     const errors: Record<string, string> = {}
     if (!categories.includes(body.category as DisputeCategory)) errors.category = 'Choose what went wrong.'
-    if (typeof body.description !== 'string' || body.description.trim().length < 10) {
-      errors.description = 'Describe what happened in a sentence or two.'
+    if (typeof body.statement !== 'string' || body.statement.trim().length < 10) {
+      errors.statement = 'Describe what happened in a sentence or two.'
     }
     if (Object.keys(errors).length) return invalid(errors)
     transactionsDb.dispute(tx, me.id, body.category as DisputeCategory)
   }),
 
-  action('post', '/review', (tx, me, body) => {
-    if (tx.status !== 'COMPLETED') {
-      return json(403, 'REVIEW_NOT_ELIGIBLE', 'Reviews are available after both people confirm the exchange.')
-    }
-    if (tx.reviews.some((r) => r.authorId === me.id))
-      return json(409, 'ALREADY_REVIEWED', 'You’ve already reviewed this exchange')
+  http.get(`${API}/transactions/:id/reviews`, async ({ params }) => {
+    const auth = await readMe()
+    if ('response' in auth) return auth.response
+    const tx = transactionsDb.get(String(params.id), auth.me.id)
+    return tx ? ok(transactionsDb.reviewsFor(tx)) : notFound()
+  }),
+
+  /** The live rules: a 409 when the deal isn't completed or the member already reviewed (roadmap fact 14). */
+  http.post(`${API}/transactions/:id/reviews`, async ({ params, request }) => {
+    const auth = await readMe()
+    if ('response' in auth) return auth.response
+    const { me } = auth
+    const tx = transactionsDb.get(String(params.id), me.id)
+    if (!tx) return notFound()
+    const body = ((await request.json().catch(() => ({}))) ?? {}) as Record<string, unknown>
+    if (tx.status !== 'COMPLETED') return invalidState('Reviews open once both people confirm the exchange.')
+    if (tx.reviews.some((r) => r.authorId === me.id)) return invalidState('You’ve already reviewed this exchange.')
+    const outdated = stale(tx, body)
+    if (outdated) return outdated
     const rating = Number(body.rating)
     if (!Number.isInteger(rating) || rating < 1 || rating > 5) return invalid({ rating: 'Choose from 1 to 5 stars.' })
     const note = typeof body.note === 'string' ? body.note : ''
     if (note.length > 500) return invalid({ note: 'Keep the note under 500 characters.' })
     transactionsDb.review(tx, me.id, rating, note)
+    return ok(transactionsDb.reviewsFor(tx).find((r) => r.reviewerId === me.id))
   }),
 ]

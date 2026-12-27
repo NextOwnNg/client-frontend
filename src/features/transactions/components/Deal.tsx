@@ -4,7 +4,6 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { Logo } from '@/components/brand/Logo'
 import { Seo } from '@/components/seo/Seo'
-import { ConfirmModal } from '@/components/ui/ConfirmModal'
 import { ProgressLine } from '@/components/ui/ProgressLine'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import type { FieldErrors } from '@/features/selling/listing-input'
@@ -13,6 +12,7 @@ import { CancelSheet } from '@/features/transactions/components/CancelSheet'
 import { ConfirmSheet } from '@/features/transactions/components/ConfirmSheet'
 import { ReportSheet } from '@/features/transactions/components/ReportProblemSheet'
 import { MeetingSection } from '@/features/transactions/components/MeetingSection'
+import { canArrangeMeetings } from '@/features/offers/offer-links'
 import { otherRole, transactionSteps } from '@/features/transactions/transaction-view'
 import { useTransactionAction, type ActionResult } from '@/features/transactions/use-transaction-action'
 import { useOnline } from '@/hooks/useOnline'
@@ -32,9 +32,10 @@ const titles: Record<Transaction['status'], string> = {
   DISPUTED: 'Under review',
   CANCELLED: 'Deal cancelled',
   EXPIRED: 'Reservation ended',
+  UNKNOWN: 'Deal updating',
 }
 
-type Sheet = 'confirm' | 'cancel' | 'report' | 'agree-cancel' | null
+type Sheet = 'confirm' | 'cancel' | 'report' | null
 
 export function Deal({ tx, viewerId, onRefetch }: { tx: Transaction; viewerId: string; onRefetch: () => void }) {
   const now = useServerNow()
@@ -43,6 +44,7 @@ export function Deal({ tx, viewerId, onRefetch }: { tx: Transaction; viewerId: s
   const [sheet, setSheet] = useState<Sheet>(null)
   const [notice, setNotice] = useState<Notice>(null)
   const [errors, setErrors] = useState<FieldErrors>({})
+  /** Set once a report is recorded: its case reference, or '' when the server gave none. */
   const [caseRef, setCaseRef] = useState<string | null>(null)
   const [reportFailure, setReportFailure] = useState<string | null>(null)
 
@@ -54,6 +56,7 @@ export function Deal({ tx, viewerId, onRefetch }: { tx: Transaction; viewerId: s
   const theyConfirmed = Boolean(tx.confirmations[otherRole(me)])
   const anyConfirmed = iConfirmed || theyConfirmed
   const canAct = online && !pending
+  const meetings = canArrangeMeetings()
 
   /** Every action ends here: done, or what happened instead, said plainly (PRD §7.5). */
   async function act(
@@ -114,21 +117,12 @@ export function Deal({ tx, viewerId, onRefetch }: { tx: Transaction; viewerId: s
         {tx.status === 'AWAITING_HANDOVER' && <p className="max-w-prose text-body text-ink">{copy.offerAccepted}</p>}
       </header>
 
-      <DealNotices
-        tx={tx}
-        now={now}
-        checking={checking}
-        notice={notice}
-        canAct={canAct}
-        onRetryCheck={onRefetch}
-        act={act}
-        openAgreeCancel={() => setSheet('agree-cancel')}
-      />
+      <DealNotices tx={tx} now={now} checking={checking} notice={notice} onRetryCheck={onRefetch} />
 
       <div className="flex flex-col gap-6 desktop:grid desktop:grid-cols-[minmax(0,1fr)_24rem] desktop:items-start desktop:gap-10">
         <div className="flex flex-col gap-6 desktop:col-start-2 desktop:row-start-1">
           <section aria-label="Progress" className="rounded-card border border-border bg-surface p-4 print:hidden">
-            <ProgressLine label="Deal progress" steps={transactionSteps(tx)} />
+            <ProgressLine label="Deal progress" steps={transactionSteps(tx, { withMeeting: meetings })} />
           </section>
 
           {open && (
@@ -151,7 +145,7 @@ export function Deal({ tx, viewerId, onRefetch }: { tx: Transaction; viewerId: s
             </ConfirmPanel>
           )}
 
-          {(open || tx.meeting) && (
+          {meetings && (open || tx.meeting) && (
             <MeetingSection
               meeting={tx.meeting}
               viewerId={viewerId}
@@ -197,7 +191,7 @@ export function Deal({ tx, viewerId, onRefetch }: { tx: Transaction; viewerId: s
           open
           pending={pending}
           onOpenChange={(next) => !next && closeSheet()}
-          onConfirm={(checks) => void act({ kind: 'confirm', checks }).then(() => closeSheet())}
+          onConfirm={() => void act({ kind: 'confirm' }).then(() => closeSheet())}
         />
       )}
       {sheet === 'cancel' && (
@@ -208,9 +202,9 @@ export function Deal({ tx, viewerId, onRefetch }: { tx: Transaction; viewerId: s
           errors={errors}
           onOpenChange={(next) => !next && closeSheet()}
           onSubmit={(reason, note) =>
-            void act({ kind: 'cancel-request', reason, note }, () =>
-              toast(`Request sent to ${other.displayName}.`),
-            ).then((ok) => ok && closeSheet())
+            void act({ kind: 'cancel', reason, note }, () => toast('Deal cancelled. Both items were released.')).then(
+              () => closeSheet(),
+            )
           }
         />
       )}
@@ -224,7 +218,8 @@ export function Deal({ tx, viewerId, onRefetch }: { tx: Transaction; viewerId: s
           onOpenChange={(next) => !next && closeSheet()}
           onSubmit={(report) =>
             void run({ kind: 'dispute', ...report }).then((result) => {
-              if (result.kind === 'done') return setCaseRef(result.tx.dispute?.caseRef ?? null)
+              // The live server sends no case reference; the report is recorded all the same
+              if (result.kind === 'done') return setCaseRef(result.tx.dispute?.caseRef ?? '')
               if (result.kind === 'invalid') return setErrors(result.fieldErrors)
               setReportFailure(
                 result.kind === 'refused'
@@ -235,19 +230,6 @@ export function Deal({ tx, viewerId, onRefetch }: { tx: Transaction; viewerId: s
           }
         />
       )}
-      <ConfirmModal
-        open={sheet === 'agree-cancel'}
-        onOpenChange={(next) => !next && setSheet(null)}
-        title="Cancel this deal?"
-        body="Both items are released and can take offers again. This can’t be undone."
-        confirmLabel="Cancel deal"
-        pendingLabel="Cancelling…"
-        cancelLabel="Go back"
-        tone="danger"
-        onConfirm={async () => {
-          if (!(await act({ kind: 'cancel-accept' }))) throw new Error('not cancelled')
-        }}
-      />
     </article>
   )
 }

@@ -5,7 +5,9 @@ import { mockAuth, SAMPLE_MEMBER_ID } from '@/mocks/db/auth'
 import { mockTransactions } from '@/mocks/db/transactions'
 import { listingsDb } from '@/mocks/db/listings'
 import { ownToInput } from '@/features/selling/listing-input'
-import type { ListingDetail, Offer, PublicProfile, ReviewWithContext, Transaction } from '@/types/api'
+import type { TransactionExtras } from '@/features/transactions/transaction-dto'
+import type { TransactionReviewDto, TransactionSummaryDto } from '@/lib/api/generated/types.gen'
+import type { ListingDetail, Offer, PublicProfile, ReviewWithContext } from '@/types/api'
 import { publicGet } from '@/test/public-api'
 
 const fail = (promise: Promise<unknown>) =>
@@ -20,10 +22,23 @@ const fail = (promise: Promise<unknown>) =>
   )
 
 let keys = 0
-const post = (path: string, body: object = {}, key = `tx-key-${keys++}`) =>
-  apiClient.post<Transaction>(path, body, { headers: idempotencyHeaders(key) })
-const get = async (id: string) => (await apiClient.get<Transaction>(`/transactions/${id}`)).data
+/** What the mock answers: the server's summary plus what only the mock knows, wrapped like the server. */
+type Summary = TransactionSummaryDto & TransactionExtras
+const post = async <T = Summary>(path: string, body: object = {}, key = `tx-key-${keys++}`) => {
+  const res = await apiClient.post<{ success: true; data: T }>(path, body, { headers: idempotencyHeaders(key) })
+  expect(res.data.success).toBe(true)
+  return { ...res, data: res.data.data }
+}
+const get = async (id: string) => (await apiClient.get<{ data: Summary }>(`/transactions/${id}`)).data.data
+const reviewsOf = async (id: string) =>
+  (await apiClient.get<{ data: TransactionReviewDto[] }>(`/transactions/${id}/reviews`)).data.data
 const listing = async (id: string) => await publicGet<ListingDetail>(`/listings/${id}`)
+/** The body confirm takes on the live contract, at the deal's current version. */
+const confirmBody = async (id: string) => ({
+  inspectedItems: true,
+  cashHandled: true,
+  expectedVersion: (await get(id)).version,
+})
 
 const XBOX = 't-o-xbox-accepted'
 const IPAD = 't-o-ipad-completed'
@@ -50,123 +65,147 @@ describe('mock transactions API', () => {
     listingsDb.update('l1', { ...ownToInput(l1), title: 'iPhone 12 Pro (renamed)', askingKobo: 50_000_000 })
     const tx = await get('t-o-macbook-for-iphone')
 
-    expect(tx).toMatchObject({ status: 'AWAITING_HANDOVER', viewerRole: 'owner' })
+    expect(tx).toMatchObject({ status: 'AWAITING_HANDOVER', version: 1 })
     expect(tx.agreement).toMatchObject({
       mode: 'SWAP_PLUS_CASH',
       cashKobo: 20_000_000,
       cashDirection: 'OWNER_PAYS_OFFERER',
       versionNumber: 1,
     })
-    expect(tx.agreement.listingItem.title).toBe('iPhone 12 Pro · 128GB')
-    expect(tx.agreement.offeredItem?.title).toBe('MacBook Air M1, 2020')
+    expect(tx.agreement!.listingItem.title).toBe('iPhone 12 Pro · 128GB')
+    expect(tx.agreement!.offeredItem?.title).toBe('MacBook Air M1, 2020')
     const days = (Date.parse(tx.reservationExpiresAt) - Date.now()) / 86_400_000
     expect(days).toBeGreaterThan(6.9)
     expect(days).toBeLessThanOrEqual(7)
   })
 
-  it('needs every statement that applies before recording a confirmation', async () => {
+  it('answers with the server’s summary, its version and the mock’s extras', async () => {
+    mockAuth.signInAs(SAMPLE_MEMBER_ID)
+    const list = (await apiClient.get<{ success: true; data: Summary[] }>('/transactions')).data
+
+    expect(list.success).toBe(true)
+    expect(list.data.find((t) => t.id === XBOX)).toMatchObject({ status: 'AWAITING_HANDOVER', version: 1 })
+    expect(Object.keys(await get(XBOX))).toEqual(
+      expect.arrayContaining(['id', 'status', 'version', 'createdAt', 'reservationExpiresAt', 'confirmations']),
+    )
+  })
+
+  it('needs both statements before recording a confirmation, and moves the version on', async () => {
     mockAuth.signInAs(SAMPLE_MEMBER_ID)
 
-    const error = await fail(post(`/transactions/${XBOX}/confirm`, { checks: ['received'] }))
+    const error = await fail(
+      post(`/transactions/${XBOX}/confirm`, { ...(await confirmBody(XBOX)), cashHandled: false }),
+    )
     expect(error.code).toBe('VALIDATION_ERROR')
 
-    const { data } = await post(`/transactions/${XBOX}/confirm`, { checks: ['received', 'cash'] })
-    expect(data.status).toBe('AWAITING_HANDOVER')
-    expect(data.confirmations.offerer).toBeTruthy()
-    expect(data.confirmations.owner).toBeNull()
-    expect(data.review.eligible).toBe(false)
+    const { data } = await post(`/transactions/${XBOX}/confirm`, await confirmBody(XBOX))
+    expect(data).toMatchObject({ status: 'AWAITING_HANDOVER', version: 2 })
+    expect(data.confirmations?.offerer).toBeTruthy()
+    expect(data.confirmations?.owner).toBeNull()
+  })
+
+  it('refuses a change made against an old version (the live optimistic lock)', async () => {
+    mockAuth.signInAs(SAMPLE_MEMBER_ID)
+    const stale = { inspectedItems: true, cashHandled: true, expectedVersion: 0 }
+
+    const error = await fail(post(`/transactions/${XBOX}/confirm`, stale))
+    expect(error.status).toBe(409)
   })
 
   it('completes only when both people have confirmed, and marks both items completed', async () => {
     mockAuth.signInAs(SAMPLE_MEMBER_ID)
-    await post(`/transactions/${XBOX}/confirm`, { checks: ['received', 'cash'] })
+    await post(`/transactions/${XBOX}/confirm`, await confirmBody(XBOX))
     mockTransactions.otherPartyConfirms(XBOX)
 
     const tx = await get(XBOX)
     expect(tx.status).toBe('COMPLETED')
     expect(tx.completedAt).toBeTruthy()
-    expect(tx.review.eligible).toBe(true)
     expect((await listing('l10')).status).toBe('COMPLETED')
   })
 
   it('returns the first answer when a confirmation is retried with the same key', async () => {
     mockAuth.signInAs(SAMPLE_MEMBER_ID)
-    const first = await post(`/transactions/${XBOX}/confirm`, { checks: ['received', 'cash'] }, 'confirm-once')
-    const again = await post(`/transactions/${XBOX}/confirm`, { checks: ['received', 'cash'] }, 'confirm-once')
+    const body = await confirmBody(XBOX)
+    const first = await post(`/transactions/${XBOX}/confirm`, body, 'confirm-once')
+    const again = await post(`/transactions/${XBOX}/confirm`, body, 'confirm-once')
 
-    expect(again.data.confirmations.offerer).toBe(first.data.confirmations.offerer)
+    expect(again.data.confirmations?.offerer).toBe(first.data.confirmations?.offerer)
   })
 
   it('agrees a meeting only when both people say yes to the same proposal', async () => {
     mockAuth.signInAs(SAMPLE_MEMBER_ID)
     const time = new Date(Date.now() + 86_400_000).toISOString()
-    const { data } = await apiClient.put<Transaction>(`/transactions/${XBOX}/meeting`, {
+    const { data } = await apiClient.put<{ data: Summary }>(`/transactions/${XBOX}/meeting`, {
       place: 'Central mall, main entrance',
       time,
       note: '',
     })
-    expect(data.meeting).toMatchObject({ proposedBy: SAMPLE_MEMBER_ID, agreedBy: [SAMPLE_MEMBER_ID] })
+    expect(data.data.meeting).toMatchObject({ proposedBy: SAMPLE_MEMBER_ID, agreedBy: [SAMPLE_MEMBER_ID] })
 
     mockAuth.signInAs('u-chidi')
     const agreed = (await post(`/transactions/${XBOX}/meeting/agree`)).data
     expect(agreed.meeting?.agreedBy).toEqual([SAMPLE_MEMBER_ID, 'u-chidi'])
   })
 
-  it('cancels when both people agree, and releases the items', async () => {
+  it('cancels at once, as the live API does, and releases the items', async () => {
     mockAuth.signInAs(SAMPLE_MEMBER_ID)
-    const { data } = await post(`/transactions/${XBOX}/cancellation`, { reason: 'CANT_MEET', note: 'Travelling' })
-    expect(data.cancellation).toMatchObject({ requestedBy: SAMPLE_MEMBER_ID, reason: 'CANT_MEET' })
+    const { version } = await get(XBOX)
 
-    mockAuth.signInAs('u-chidi')
-    const cancelled = (await post(`/transactions/${XBOX}/cancellation/accept`)).data
-    expect(cancelled.status).toBe('CANCELLED')
+    const { data } = await post(`/transactions/${XBOX}/cancel`, {
+      reason: 'CANT_MEET',
+      note: 'Travelling',
+      expectedVersion: version,
+    })
+
+    expect(data.status).toBe('CANCELLED')
+    expect(data.endedReason).toMatch(/cancelled the deal/)
     expect((await listing('l10')).status).toBe('ACTIVE')
   })
 
-  it('keeps the deal when the other person declines a cancellation, or the asker withdraws it', async () => {
+  it('refuses to cancel once someone has confirmed (ruling R5-3)', async () => {
     mockAuth.signInAs(SAMPLE_MEMBER_ID)
-    await post(`/transactions/${XBOX}/cancellation`, { reason: 'CHANGED_MIND' })
-    mockAuth.signInAs('u-chidi')
-    expect((await post(`/transactions/${XBOX}/cancellation/decline`)).data.cancellation).toBeUndefined()
+    await post(`/transactions/${XBOX}/confirm`, await confirmBody(XBOX))
+    const { version } = await get(XBOX)
 
-    mockAuth.signInAs(SAMPLE_MEMBER_ID)
-    await post(`/transactions/${XBOX}/cancellation`, { reason: 'CHANGED_MIND' })
-    const withdrawn = (await apiClient.delete<Transaction>(`/transactions/${XBOX}/cancellation`)).data
-    expect(withdrawn.cancellation).toBeUndefined()
-    expect(withdrawn.status).toBe('AWAITING_HANDOVER')
-  })
-
-  it('refuses cancellation once someone has confirmed (ruling R5-3)', async () => {
-    mockAuth.signInAs(SAMPLE_MEMBER_ID)
-    await post(`/transactions/${XBOX}/confirm`, { checks: ['received', 'cash'] })
-
-    expect((await fail(post(`/transactions/${XBOX}/cancellation`, { reason: 'CHANGED_MIND' }))).code).toBe(
-      'INVALID_STATE',
-    )
+    const error = await fail(post(`/transactions/${XBOX}/cancel`, { reason: 'CHANGED_MIND', expectedVersion: version }))
+    expect(error.code).toBe('INVALID_STATE')
   })
 
   it('freezes a disputed deal with a case reference (QA-13)', async () => {
     mockAuth.signInAs(SAMPLE_MEMBER_ID)
+    const { version } = await get(XBOX)
     const { data } = await post(`/transactions/${XBOX}/dispute`, {
       category: 'NO_SHOW',
-      description: 'They did not come to the meeting.',
-      evidence: [],
+      statement: 'They did not come to the meeting.',
+      expectedVersion: version,
     })
 
     expect(data.status).toBe('DISPUTED')
     expect(data.dispute?.caseRef).toMatch(/^NX-\d{6}$/)
-    expect((await fail(post(`/transactions/${XBOX}/confirm`, { checks: ['received', 'cash'] }))).code).toBe(
-      'INVALID_STATE',
-    )
+    expect((await fail(post(`/transactions/${XBOX}/confirm`, await confirmBody(XBOX)))).code).toBe('INVALID_STATE')
   })
 
-  it('takes one review per person after completion, and counts it on the profile', async () => {
+  it('takes one review per person after completion, shaped like the server’s, and counts it on the profile', async () => {
     mockAuth.signInAs(SAMPLE_MEMBER_ID)
     const before = (await publicGet<PublicProfile>('/users/u-ibrahim')).reviewCount
+    const { version } = await get(IPAD)
 
-    const { data } = await post(`/transactions/${IPAD}/review`, { rating: 5, note: 'Smooth and on time.' })
-    expect(data.review.mine).toMatchObject({ rating: 5, note: 'Smooth and on time.' })
-    expect((await fail(post(`/transactions/${IPAD}/review`, { rating: 4 }))).code).toBe('ALREADY_REVIEWED')
+    const { data } = await post<TransactionReviewDto>(`/transactions/${IPAD}/reviews`, {
+      rating: 5,
+      note: 'Smooth and on time.',
+      expectedVersion: version,
+    })
+    expect(data).toMatchObject({
+      transactionId: IPAD,
+      reviewerId: SAMPLE_MEMBER_ID,
+      rating: 5,
+      note: 'Smooth and on time.',
+    })
+    expect((await reviewsOf(IPAD)).filter((r) => r.reviewerId === SAMPLE_MEMBER_ID)).toHaveLength(1)
+    const again = await fail(
+      post(`/transactions/${IPAD}/reviews`, { rating: 4, expectedVersion: (await get(IPAD)).version }),
+    )
+    expect(again.status).toBe(409)
     expect((await publicGet<PublicProfile>('/users/u-ibrahim')).reviewCount).toBe(before + 1)
 
     const reviews = (await apiClient.get<{ given: ReviewWithContext[] }>('/me/reviews')).data
@@ -177,10 +216,13 @@ describe('mock transactions API', () => {
     })
   })
 
-  it('refuses a review before both people have confirmed (QA-20)', async () => {
+  it('refuses a review before both people have confirmed, with a 409 (QA-20)', async () => {
     mockAuth.signInAs(SAMPLE_MEMBER_ID)
 
-    expect((await fail(post(`/transactions/${XBOX}/review`, { rating: 5 }))).code).toBe('REVIEW_NOT_ELIGIBLE')
+    const error = await fail(
+      post(`/transactions/${XBOX}/reviews`, { rating: 5, expectedVersion: (await get(XBOX)).version }),
+    )
+    expect(error.status).toBe(409)
   })
 
   it('hides a transaction from anyone outside it (QA-16)', async () => {
@@ -200,7 +242,7 @@ describe('mock transactions API', () => {
 
   it('ends a half-confirmed reservation for support review, keeping the items held (QA-15)', async () => {
     mockAuth.signInAs(SAMPLE_MEMBER_ID)
-    await post(`/transactions/${XBOX}/confirm`, { checks: ['received', 'cash'] })
+    await post(`/transactions/${XBOX}/confirm`, await confirmBody(XBOX))
     mockTransactions.endReservation(XBOX)
 
     const tx = await get(XBOX)
