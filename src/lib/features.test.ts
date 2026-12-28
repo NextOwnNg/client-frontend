@@ -29,6 +29,8 @@ describe('areas', () => {
       'transactions',
       'reviews',
       'reports',
+      'messages',
+      'notifications',
     ])
     expect(isAreaLive('auth')).toBe(true)
   })

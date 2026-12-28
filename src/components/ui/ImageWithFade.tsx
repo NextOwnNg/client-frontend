@@ -37,7 +37,8 @@ export function ImageWithFade({
       className={cx('relative block overflow-hidden bg-mint', className)}
       style={{ aspectRatio: aspect, viewTransitionName: transitionName }}
     >
-      {state === 'error' ? (
+      {/* No photo at all (e.g. the server's stand-in) reads the same as one that failed */}
+      {state === 'error' || !src ? (
         <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 text-muted">
           <ImageOff aria-hidden className="size-6" />
           <span className="text-caption">Photo unavailable</span>

@@ -22,6 +22,7 @@ const seed: PublicListingDetailDto = {
   areaName: 'Lekki',
   status: 'ACTIVE',
   publishedAt: '2026-12-23T23:39:11.331Z',
+  listedOnBehalfOfOwner: false,
   cover: { url: 'https://r2.example/iphone-12.webp?X-Amz-Signature=abc', alt: 'iPhone 12', width: 1200, height: 1600 },
   images: [
     { url: 'https://r2.example/iphone-12.webp?X-Amz-Signature=abc', alt: 'iPhone 12', width: 1200, height: 1600 },
@@ -117,5 +118,16 @@ describe('listing DTOs', () => {
       categoryId: 'c1',
     })
     expect(toSuggestion({ kind: 'category', label: 'Phones' })).toBeNull()
+  })
+})
+
+describe('the server’s stand-in photo', () => {
+  it('counts the server’s fallback cover as no photo, so the card says “Photo unavailable”', () => {
+    const fallback = { url: '/brand/og-default.png', alt: 'iPhone 12', width: 1200, height: 630 }
+    const detail = toListingDetail({ ...seed, cover: fallback, images: [fallback] })
+
+    expect(detail.cover.url).toBe('')
+    expect(detail.images[0]!.url).toBe('')
+    expect(toListingSummary({ ...seed, cover: fallback }).cover.url).toBe('')
   })
 })

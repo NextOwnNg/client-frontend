@@ -79,7 +79,7 @@ describe('Confirm email code', () => {
     ).toBeInTheDocument()
   })
 
-  it('says the same for an expired code', async () => {
+  it('says when a code has expired, now that the server says so (OTP_EXPIRED)', async () => {
     await renderVerify()
     mockAuth.expireCodes()
 
@@ -87,7 +87,7 @@ describe('Confirm email code', () => {
     await confirm()
 
     expect(
-      await screen.findByText('That code doesn’t work. Check the latest email, or send a new code.'),
+      await screen.findByText('Codes only last a short while. Send a new code, then use the one in the latest email.'),
     ).toBeInTheDocument()
   })
 
@@ -142,22 +142,6 @@ describe('Confirm email code', () => {
     await waitFor(() => expect(path(router)).toBe('/onboarding?next=%2Fsettings'))
     expect(await screen.findByText('Email confirmed. This does not verify identity or ownership.')).toBeInTheDocument()
     expect(useChallengeStore.getState().challenge).toBeNull()
-  })
-
-  it('sends the person to sign in, email filled in, when confirming doesn’t start a session', async () => {
-    server.use(
-      http.post(`${API}/auth/email-verification/verify`, () =>
-        HttpResponse.json({ success: true, data: { emailVerified: true }, request_id: 'r' }),
-      ),
-    )
-    const { router } = await renderVerify()
-
-    await userEvent.type(await codeInput(), SAMPLE_CODE)
-    await confirm()
-
-    await waitFor(() => expect(path(router)).toBe('/login?next=%2Fsettings'))
-    expect(await screen.findByText('Your email is confirmed')).toBeInTheDocument()
-    expect(screen.getByRole('textbox', { name: 'Email' })).toHaveValue(NEW_EMAIL)
   })
 
   it('after a reload, offers a new code instead of a code box that can’t work', async () => {

@@ -1,4 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/react'
+import { listingsDb } from '@/mocks/db/listings'
 import userEvent from '@testing-library/user-event'
 import { delay, http, HttpResponse } from 'msw'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -162,6 +163,22 @@ describe('Listing wizard: steps and drafts', () => {
     expect(screen.getByRole('textbox', { name: 'Defects' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('checkbox', { name: 'No defects to disclose' }))
     expect(screen.queryByRole('textbox', { name: 'Defects' })).not.toBeInTheDocument()
+  })
+
+  it('asks who owns the item, and shows buyers a listing for the owner as on their behalf', async () => {
+    const draft = await seedDraft({ title: 'Galaxy S21' })
+    await openWizard(`/listings/${draft.id}/edit?step=condition`)
+
+    const question = screen.getByRole('radiogroup', { name: 'Do you own this item?' })
+    expect(within(question).getByRole('radio', { name: /I own it/ })).toBeInTheDocument()
+    await userEvent.click(within(question).getByRole('radio', { name: /I’m selling it for the owner/ }))
+
+    await waitFor(() =>
+      expect(listingsDb.own(draft.id)).toMatchObject({
+        ownershipDeclaration: 'AUTHORISED_TO_SELL',
+        ownershipConfirmed: true,
+      }),
+    )
   })
 
   it('shows a reserved listing read-only, since published details are fixed', async () => {

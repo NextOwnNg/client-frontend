@@ -150,9 +150,42 @@ export const messagesDb = {
       .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
   },
 
+  /** By conversation, or by any offer in it (the live API keys conversations by offer). */
   get(id: string, userId: string) {
-    const conv = conversations.find((c) => c.id === id)
+    const conv = conversations.find((c) => c.id === id) ?? conversations.find((c) => c.offerIds.includes(id))
     return conv?.userIds.includes(userId) ? conv : undefined
+  },
+
+  /**
+   * `ConversationResponseDto` (OpenAPI document, 2026-12-28): text messages only, keyed by an offer. Offer cards
+   * are built by the client from the offer. `blocked` is the mock's own (blocks exist only here).
+   */
+  dto(conv: StoredConversation, userId: string, offerId = conv.offerIds.at(-1)!) {
+    const view = summary(conv, userId)
+    return {
+      id: conv.id,
+      offerId,
+      listingId: conv.listingId,
+      unreadCount: view.unreadCount,
+      messages: messages
+        .filter((m) => m.conversationId === conv.id)
+        .sort(byTime)
+        .map(messagesDb.messageDto),
+      updatedAt: view.updatedAt,
+      blocked: view.blocked,
+    }
+  },
+
+  /** `MessageResponseDto`: a moderated message comes back deleted, with no text. */
+  messageDto(m: StoredMessage) {
+    return {
+      id: m.id,
+      senderId: m.senderId,
+      body: m.moderated ? '' : m.body,
+      createdAt: m.createdAt,
+      editedAt: null,
+      deletedAt: m.moderated ? m.createdAt : null,
+    }
   },
 
   detail(conv: StoredConversation, userId: string): ConversationDetail {

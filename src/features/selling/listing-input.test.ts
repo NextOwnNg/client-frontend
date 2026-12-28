@@ -1,3 +1,4 @@
+import { toListingBody } from '@/features/selling/own-listing-dto'
 import { describe, expect, it } from 'vitest'
 import {
   detailToInput,
@@ -154,5 +155,55 @@ describe('preview mapping', () => {
     })
     expect(input.photos.map((p) => p.url)).toEqual(source.images.map((i) => i.url))
     expect(input.categoryFields.storage).toBe('128GB')
+  })
+})
+
+describe('who the item belongs to (ownership declaration)', () => {
+  it('asks whether the seller owns it or sells it for the owner', () => {
+    const unanswered = { ...complete, ownershipConfirmed: false, ownershipDeclaration: null }
+    expect(validateListing(unanswered, runtimeConfig).ownershipConfirmed).toBe(
+      'Say whether you own this item or are selling it for the owner.',
+    )
+    expect(
+      validateListing(
+        { ...unanswered, ownershipDeclaration: 'AUTHORISED_TO_SELL', ownershipConfirmed: true },
+        runtimeConfig,
+      ),
+    ).toEqual({})
+  })
+
+  it('sends the declaration, and says a listing for the owner is on their behalf', () => {
+    expect(toListingBody({ ...complete, ownershipDeclaration: 'AUTHORISED_TO_SELL' })).toMatchObject({
+      ownershipDeclaration: 'AUTHORISED_TO_SELL',
+      listedOnBehalfOfOwner: true,
+      ownershipConfirmed: true,
+    })
+    expect(toListingBody({ ...complete, ownershipDeclaration: 'OWNS_ITEM' })).toMatchObject({
+      ownershipDeclaration: 'OWNS_ITEM',
+      listedOnBehalfOfOwner: false,
+    })
+  })
+
+  it('treats a draft confirmed with the old checkbox as owned by the seller', () => {
+    expect(toListingBody({ ...complete, ownershipDeclaration: null, ownershipConfirmed: true })).toMatchObject({
+      ownershipDeclaration: 'OWNS_ITEM',
+      listedOnBehalfOfOwner: false,
+    })
+    expect(toListingBody({ title: 'Draft' })).not.toHaveProperty('ownershipDeclaration')
+  })
+
+  it('shows a listing for the owner as on their behalf', () => {
+    const meta = {
+      id: 'l1',
+      slug: 's',
+      status: 'ACTIVE' as const,
+      publishedAt: '2026-12-28T10:00:00.000Z',
+      seller: sellers[0]!,
+      config: runtimeConfig,
+    }
+    expect(inputToDetail({ ...complete, ownershipDeclaration: 'AUTHORISED_TO_SELL' }, meta).listedOnBehalfOfOwner).toBe(
+      true,
+    )
+    expect(inputToDetail({ ...complete, ownershipDeclaration: 'OWNS_ITEM' }, meta).listedOnBehalfOfOwner).toBe(false)
   })
 })

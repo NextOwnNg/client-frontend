@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { agreementFromOffer, toTransaction } from '@/features/transactions/transaction-dto'
-import type { TransactionReviewDto, TransactionSummaryDto } from '@/lib/api/generated/types.gen'
-import type { Offer } from '@/types/api'
+import type { TransactionDetailDto, TransactionReviewDto } from '@/lib/api/generated/types.gen'
+import type { AgreementSnapshot, Offer } from '@/types/api'
 
 const cover = { url: 'https://r2.example/c.webp', alt: 'PS4', width: 2048, height: 1536 }
 const person = (id: string, displayName: string) => ({
@@ -12,7 +12,7 @@ const person = (id: string, displayName: string) => ({
   areaName: 'Garki',
 })
 
-/** An accepted swap-plus-cash offer, seen by its owner. */
+/** An accepted swap-plus-cash offer, the fallback for the terms. */
 const offer = {
   id: 'of1',
   listing: {
@@ -35,18 +35,6 @@ const offer = {
   viewerRole: 'owner',
   status: 'ACCEPTED',
   versions: [
-    {
-      id: 'v1',
-      number: 1,
-      authorId: 'u-buyer',
-      mode: 'CASH',
-      offeredItemId: null,
-      offeredItem: null,
-      cashKobo: 1,
-      cashDirection: 'OFFERER_PAYS_OWNER',
-      note: '',
-      createdAt: '2026-12-25T10:00:00.000Z',
-    },
     {
       id: 'v2',
       number: 2,
@@ -77,13 +65,33 @@ const offer = {
   unread: false,
 } as Offer
 
-const summary: TransactionSummaryDto = {
-  id: 't1',
-  status: 'AWAITING_HANDOVER',
-  version: 3,
-  createdAt: '2026-12-26T12:00:00.000Z',
-  reservationExpiresAt: '2027-01-02T12:00:00.000Z',
-}
+const snapshot: AgreementSnapshot = agreementFromOffer(offer, '2026-12-26T12:00:00.000Z')
+
+/** `GET /transactions/:id` as the 2026-12-28 document describes it. Nullable strings are typed as objects. */
+const detail = (fields: Partial<Record<keyof TransactionDetailDto, unknown>> = {}) =>
+  ({
+    id: 't1',
+    status: 'AWAITING_HANDOVER',
+    version: 3,
+    createdAt: '2026-12-26T12:00:00.000Z',
+    reservationExpiresAt: '2027-01-02T12:00:00.000Z',
+    offerId: 'of1',
+    listing: { id: 'l1', title: 'PS4 · 500GB', slug: 'ps4-l1' },
+    offerer: { id: 'u-buyer', displayName: 'Ada' },
+    owner: { id: 'u-owner', displayName: 'Tolu' },
+    confirmations: { offererConfirmedAt: '2026-12-27T09:00:00.000Z', ownerConfirmedAt: null },
+    payment: null,
+    agreementSnapshot: snapshot,
+    statusValues: ['AWAITING_HANDOVER', 'COMPLETED', 'DISPUTED', 'CANCELLED', 'EXPIRED'],
+    meeting: null,
+    cancellation: null,
+    dispute: null,
+    completedAt: null,
+    endedAt: null,
+    endedReason: null,
+    updatedAt: '2026-12-27T09:00:00.000Z',
+    ...fields,
+  }) as TransactionDetailDto
 
 const review = (reviewerId: string, reviewedUserId: string, rating: number): TransactionReviewDto => ({
   id: `r-${reviewerId}`,
@@ -96,33 +104,9 @@ const review = (reviewerId: string, reviewedUserId: string, rating: number): Tra
   createdAt: '2026-12-27T10:00:00.000Z',
 })
 
-describe('transactions from the summary and its accepted offer', () => {
-  it('takes the terms from the offer’s last version and the listing it was for', () => {
-    expect(agreementFromOffer(offer, summary.createdAt)).toEqual({
-      mode: 'SWAP_PLUS_CASH',
-      listingItem: {
-        title: 'PS4 · 500GB',
-        condition: 'GOOD',
-        defects: ['One controller'],
-        photos: [cover],
-        listingSlug: 'ps4-l1',
-      },
-      offeredItem: {
-        title: 'Xbox One',
-        condition: 'FAIR',
-        defects: ['Scuffed lid'],
-        repairs: 'New fan',
-        photos: [{ id: 'm1', ...cover }],
-      },
-      cashKobo: 5_000_000,
-      cashDirection: 'OFFERER_PAYS_OWNER',
-      versionNumber: 2,
-      acceptedAt: summary.createdAt,
-    })
-  })
-
-  it('takes the people and the reader’s role from the offer, and keeps the version', () => {
-    const tx = toTransaction(summary, offer)
+describe('deals from the full transaction detail', () => {
+  it('takes the people, the reader’s side, the confirmations and the version from the detail', () => {
+    const tx = toTransaction(detail(), { viewerId: 'u-owner' })
 
     expect(tx).toMatchObject({
       id: 't1',
@@ -130,50 +114,84 @@ describe('transactions from the summary and its accepted offer', () => {
       status: 'AWAITING_HANDOVER',
       version: 3,
       viewerRole: 'owner',
-      reservationExpiresAt: summary.reservationExpiresAt,
+      confirmations: { offerer: '2026-12-27T09:00:00.000Z', owner: null },
+      offerer: { id: 'u-buyer', displayName: 'Ada' },
+      owner: { id: 'u-owner', displayName: 'Tolu' },
       meeting: null,
-      confirmations: { offerer: null, owner: null },
-      review: { eligible: false },
+      updatedAt: '2026-12-27T09:00:00.000Z',
     })
-    expect(tx.offerer.id).toBe('u-buyer')
-    expect(tx.owner.id).toBe('u-owner')
+    expect(toTransaction(detail(), { viewerId: 'u-buyer' }).viewerRole).toBe('offerer')
+  })
+
+  it('uses the agreement snapshot when it reads as terms', () => {
+    expect(toTransaction(detail(), { viewerId: 'u-owner' }).agreement).toEqual(snapshot)
+  })
+
+  it('falls back to the accepted offer when there’s no snapshot, or one it can’t read', () => {
+    const fromOffer = agreementFromOffer(offer, '2026-12-26T12:00:00.000Z')
+
+    expect(toTransaction(detail({ agreementSnapshot: null }), { viewerId: 'u-owner', offer }).agreement).toEqual(
+      fromOffer,
+    )
+    expect(
+      toTransaction(detail({ agreementSnapshot: { surprise: true } }), { viewerId: 'u-owner', offer }).agreement,
+    ).toEqual(fromOffer)
+  })
+
+  it('says whether it needs the offer for the terms', async () => {
+    const { needsOffer } = await import('@/features/transactions/transaction-dto')
+    expect(needsOffer(detail())).toBe(false)
+    expect(needsOffer(detail({ agreementSnapshot: null }))).toBe(true)
+  })
+
+  it('reads the dispute’s case reference, the end dates and the reason when the server sends them', () => {
+    const tx = toTransaction(
+      detail({
+        status: 'DISPUTED',
+        dispute: {
+          caseRef: 'NX-000301',
+          openedBy: 'u-buyer',
+          openedAt: '2026-12-27T10:00:00.000Z',
+          category: 'NO_SHOW',
+        },
+      }),
+      { viewerId: 'u-owner' },
+    )
+    expect(tx.dispute).toEqual({
+      caseRef: 'NX-000301',
+      openedBy: 'u-buyer',
+      openedAt: '2026-12-27T10:00:00.000Z',
+      category: 'NO_SHOW',
+    })
+
+    const ended = toTransaction(
+      detail({ status: 'CANCELLED', endedAt: '2026-12-27T11:00:00.000Z', endedReason: 'Tolu cancelled the deal.' }),
+      { viewerId: 'u-owner' },
+    )
+    expect(ended).toMatchObject({ endedAt: '2026-12-27T11:00:00.000Z', endedReason: 'Tolu cancelled the deal.' })
+  })
+
+  it('leaves a dispute it can’t read out, and says why an ended deal ended when the server doesn’t', () => {
+    expect(
+      toTransaction(detail({ status: 'DISPUTED', dispute: { odd: 1 } }), { viewerId: 'u-owner' }).dispute,
+    ).toBeUndefined()
+    expect(toTransaction(detail({ status: 'EXPIRED' }), { viewerId: 'u-owner' }).endedReason).toBeTruthy()
   })
 
   it('shows a status it doesn’t know as unknown', () => {
-    expect(toTransaction({ ...summary, status: 'PAUSED_BY_SUPPORT' }, offer).status).toBe('UNKNOWN')
-  })
-
-  it('says why an ended deal ended when the server doesn’t', () => {
-    expect(toTransaction({ ...summary, status: 'CANCELLED' }, offer).endedReason).toBeTruthy()
-    expect(toTransaction({ ...summary, status: 'EXPIRED' }, offer).endedReason).toBeTruthy()
+    expect(toTransaction(detail({ status: 'PAUSED_BY_SUPPORT' }), { viewerId: 'u-owner' }).status).toBe('UNKNOWN')
   })
 
   it('splits a completed deal’s reviews into the reader’s and the other person’s', () => {
-    const done = { ...summary, status: 'COMPLETED' }
+    const done = detail({ status: 'COMPLETED' })
 
-    expect(toTransaction(done, offer, []).review).toEqual({ eligible: true })
-    const tx = toTransaction(done, offer, [review('u-owner', 'u-buyer', 5), review('u-buyer', 'u-owner', 3)])
-    expect(tx.review.eligible).toBe(false)
-    expect(tx.review.mine).toMatchObject({ rating: 5, note: 'Smooth', authorId: 'u-owner', subjectId: 'u-buyer' })
-    expect(tx.review.theirs).toEqual({
-      rating: 3,
-      authorId: 'u-buyer',
-      subjectId: 'u-owner',
-      createdAt: '2026-12-27T10:00:00.000Z',
+    expect(toTransaction(done, { viewerId: 'u-owner', reviews: [] }).review).toEqual({ eligible: true })
+    const tx = toTransaction(done, {
+      viewerId: 'u-owner',
+      reviews: [review('u-owner', 'u-buyer', 5), review('u-buyer', 'u-owner', 3)],
     })
-  })
-
-  it('uses what the mock adds when it’s there', () => {
-    const tx = toTransaction(
-      {
-        ...summary,
-        confirmations: { offerer: '2026-12-27T09:00:00.000Z', owner: null },
-        dispute: { caseRef: 'NX-1', openedBy: 'u-buyer', openedAt: summary.createdAt, category: 'CONDITION' },
-      },
-      offer,
-    )
-
-    expect(tx.confirmations.offerer).toBe('2026-12-27T09:00:00.000Z')
-    expect(tx.dispute?.caseRef).toBe('NX-1')
+    expect(tx.review.eligible).toBe(false)
+    expect(tx.review.mine).toMatchObject({ rating: 5, note: 'Smooth' })
+    expect(tx.review.theirs).toMatchObject({ rating: 3, authorId: 'u-buyer' })
   })
 })

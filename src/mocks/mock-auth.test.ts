@@ -83,15 +83,15 @@ describe('mock auth API (live contract)', () => {
     const { data } = await apiClient.post<Envelope<{ resendAfterSeconds: number }>>('/auth/email-verification/resend', {
       challengeToken,
     })
-    expect(data.data).toEqual({ resendAfterSeconds: 60, next_step: 'verify_email' })
+    expect(data.data).toEqual({ challengeToken, resendAfterSeconds: 60, next_step: 'verify_email' })
     expect((await verify(challengeToken, SAMPLE_CODE)).status).toBe(200)
   })
 
-  it('answers a wrong code and an unknown token with 401 AUTH_REQUIRED, and locks after five wrong tries', async () => {
+  it('answers a wrong code and an unknown token with 401 OTP_INVALID, and locks after five wrong tries', async () => {
     const { challengeToken } = await signUp(NEW_EMAIL)
     const wrong = await fail(verify(challengeToken, '000000'))
-    expect(wrong).toMatchObject({ status: 401, code: 'AUTH_REQUIRED' })
-    expect((await fail(verify('no-such-token', SAMPLE_CODE))).code).toBe('AUTH_REQUIRED')
+    expect(wrong).toMatchObject({ status: 401, code: 'OTP_INVALID' })
+    expect((await fail(verify('no-such-token', SAMPLE_CODE))).code).toBe('OTP_INVALID')
 
     for (let i = 0; i < 3; i++) await fail(verify(challengeToken, '000000'))
     const locked = await fail(verify(challengeToken, '000000'))
@@ -99,11 +99,11 @@ describe('mock auth API (live contract)', () => {
     expect((await fail(verify(challengeToken, SAMPLE_CODE))).status).toBe(429)
   })
 
-  it('refuses an expired code', async () => {
+  it('refuses an expired code with OTP_EXPIRED', async () => {
     const { challengeToken } = await signUp(NEW_EMAIL)
     mockAuth.expireCodes()
 
-    expect((await fail(verify(challengeToken, SAMPLE_CODE))).code).toBe('AUTH_REQUIRED')
+    expect((await fail(verify(challengeToken, SAMPLE_CODE))).code).toBe('OTP_EXPIRED')
   })
 
   it('confirms a new email as a signed-in account that still needs onboarding, with CSRF headers', async () => {
@@ -125,10 +125,10 @@ describe('mock auth API (live contract)', () => {
     expect(JSON.stringify(data)).not.toContain(SAMPLE_PASSWORD)
   })
 
-  it('answers a wrong password with AUTH_REQUIRED and an unknown email with ACCOUNT_NOT_FOUND', async () => {
+  it('answers a wrong password with INVALID_CREDENTIALS and an unknown email with ACCOUNT_NOT_FOUND', async () => {
     expect(await fail(signIn(SAMPLE_MEMBER_EMAIL, 'wrong password'))).toMatchObject({
       status: 401,
-      code: 'AUTH_REQUIRED',
+      code: 'INVALID_CREDENTIALS',
     })
     expect(await fail(signIn('nobody@example.com', 'wrong password'))).toMatchObject({
       status: 401,
@@ -190,11 +190,12 @@ describe('mock auth API (live contract)', () => {
 
     const complete = (challengeToken: string) =>
       apiClient.post('/auth/password/reset/complete', { challengeToken, code: SAMPLE_CODE, password: 'a new password' })
-    expect((await fail(complete(first))).code).toBe('AUTH_REQUIRED')
-    await complete(second)
+    expect((await fail(complete(first))).code).toBe('OTP_INVALID')
+    const done = await complete(second)
+    expect((done.data as { data: unknown }).data).toEqual({ passwordResetComplete: true, next_step: 'sign_in' })
 
     expect((await fail(apiClient.get('/me'))).status).toBe(401)
-    expect((await fail(signIn(SAMPLE_MEMBER_EMAIL, SAMPLE_PASSWORD))).code).toBe('AUTH_REQUIRED')
+    expect((await fail(signIn(SAMPLE_MEMBER_EMAIL, SAMPLE_PASSWORD))).code).toBe('INVALID_CREDENTIALS')
     expect(await signIn(SAMPLE_MEMBER_EMAIL, 'a new password')).toMatchObject({ next_step: 'ready' })
   })
 

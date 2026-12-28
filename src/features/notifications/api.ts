@@ -1,6 +1,12 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query'
+import { toNotification } from '@/features/notifications/notification-dto'
 import { ownListingKeys } from '@/features/selling/api'
 import { apiClient } from '@/lib/api/client'
+import { unwrap } from '@/lib/api/envelope'
+import type {
+  MessagingControllerListConversationsResponse,
+  MessagingControllerListNotificationsResponse,
+} from '@/lib/api/generated/types.gen'
 import { useSessionStore } from '@/stores/session'
 import type { AppNotification, NotificationCounts } from '@/types/api'
 
@@ -13,12 +19,32 @@ export const notificationKeys = {
 
 const POLL_MS = 30_000
 
-/** Unread alerts and messages for the header badges; polled while the tab is visible (FE-NTF-01). */
+export const fetchNotifications = (signal?: AbortSignal): Promise<AppNotification[]> =>
+  apiClient
+    .get<MessagingControllerListNotificationsResponse>('/notifications', { signal })
+    .then((r) => unwrap(r).map(toNotification))
+
+/**
+ * Unread alerts and unread messages for the header badges. The server has no counts endpoint, so they come from
+ * the two lists (the conversations without their offers: only the unread counts are needed).
+ */
+export async function fetchNotificationCounts(signal?: AbortSignal): Promise<NotificationCounts> {
+  const [notifications, conversations] = await Promise.all([
+    fetchNotifications(signal),
+    apiClient.get<MessagingControllerListConversationsResponse>('/conversations', { signal }).then(unwrap),
+  ])
+  return {
+    notifications: notifications.filter((n) => !n.read).length,
+    messages: conversations.reduce((sum, c) => sum + c.unreadCount, 0),
+  }
+}
+
+/** Polled while the tab is visible (FE-NTF-01). */
 export function useNotificationCounts() {
   const member = useSessionStore((s) => s.status === 'member')
   return useQuery({
     queryKey: notificationKeys.counts,
-    queryFn: ({ signal }) => apiClient.get<NotificationCounts>('/notifications/counts', { signal }).then((r) => r.data),
+    queryFn: ({ signal }) => fetchNotificationCounts(signal),
     enabled: member,
     refetchInterval: POLL_MS,
   })
@@ -27,10 +53,12 @@ export function useNotificationCounts() {
 export function useNotifications() {
   return useQuery({
     queryKey: notificationKeys.list,
-    queryFn: ({ signal }) => apiClient.get<AppNotification[]>('/notifications', { signal }).then((r) => r.data),
+    queryFn: ({ signal }) => fetchNotifications(signal),
     refetchInterval: POLL_MS,
   })
 }
+
+const markRead = (id: string) => apiClient.post(`/notifications/${encodeURIComponent(id)}/read`)
 
 /** The cached data a notification's page shows, so opening it always reads where things stand now. */
 const targets: [prefix: string, keys: QueryKey[]][] = [
@@ -51,15 +79,19 @@ export function openNotification(queryClient: QueryClient, notification: AppNoti
   queryClient.setQueryData<AppNotification[]>(notificationKeys.list, (list) =>
     list?.map((n) => (n.id === notification.id ? { ...n, read: true } : n)),
   )
-  void apiClient
-    .post(`/notifications/${notification.id}/read`)
-    .finally(() => void queryClient.invalidateQueries({ queryKey: notificationKeys.all }))
+  void markRead(notification.id).finally(() => void queryClient.invalidateQueries({ queryKey: notificationKeys.all }))
+}
+
+/** There's no "mark all read" on the server: each unread alert is marked in turn. */
+export async function markAllRead(signal?: AbortSignal) {
+  const unread = (await fetchNotifications(signal)).filter((n) => !n.read)
+  await Promise.all(unread.map((n) => markRead(n.id)))
 }
 
 export function useMarkAllRead() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: () => apiClient.post('/notifications/read-all'),
+    mutationFn: () => markAllRead(),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: notificationKeys.all }),
   })
 }

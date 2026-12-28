@@ -29,7 +29,8 @@ describe('Listing review, the whole round through the mock', () => {
     const alert = await screen.findByRole('link', { name: /needs a few changes/ })
     expect(alert).toHaveTextContent('Wrong category. Please move it to Gaming.')
     await user.click(alert)
-    expect(await screen.findByText('Changes needed: Wrong category')).toBeInTheDocument()
+    // The alert opens My listings, which says the listing needs changes
+    expect(await screen.findByText('1 listing needs changes before it can go live.')).toBeInTheDocument()
 
     // They resubmit from the preview step
     await router.navigate(`/listings/${CHANGES_SAMPLE_ID}/edit?step=preview`)

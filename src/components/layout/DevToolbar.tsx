@@ -476,31 +476,38 @@ export function DevToolbar() {
         <div className="mt-4 border-t border-white/15 pt-3">
           <p className="font-semibold">Community {conversationId ? '· this conversation' : '· newest conversation'}</p>
           <div className="mt-2 grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => communityAct('They replied.', () => mockMessages.otherPartyReplies(conversationId))}
-              className={tool}
-            >
-              They reply
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                communityAct('Their last message was removed.', () =>
-                  mockMessages.moderateLastFromOther(conversationId),
-                )
-              }
-              className={tool}
-            >
-              Moderate their message
-            </button>
-            <button
-              type="button"
-              onClick={() => communityAct('Block switched.', () => mockMessages.toggleBlockedByOther(conversationId))}
-              className={tool}
-            >
-              They block / unblock you
-            </button>
+            {/* These act on the mock's conversations; live conversations change only on staging */}
+            {isAreaMocked('messages') && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => communityAct('They replied.', () => mockMessages.otherPartyReplies(conversationId))}
+                  className={tool}
+                >
+                  They reply
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    communityAct('Their last message was removed.', () =>
+                      mockMessages.moderateLastFromOther(conversationId),
+                    )
+                  }
+                  className={tool}
+                >
+                  Moderate their message
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    communityAct('Block switched.', () => mockMessages.toggleBlockedByOther(conversationId))
+                  }
+                  className={tool}
+                >
+                  They block / unblock you
+                </button>
+              </>
+            )}
             <button
               type="button"
               onClick={() => communityAct('A comment was removed.', () => mockFeed.removeNewestComment())}

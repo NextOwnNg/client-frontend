@@ -1,43 +1,20 @@
 import { MessageCircle, SearchX } from 'lucide-react'
-import { useEffect, useRef } from 'react'
-import { useNavigate, useSearchParams } from 'react-router'
+import { Navigate, useSearchParams } from 'react-router'
 import { ButtonLink } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/States'
-import { useOpenConversation } from '@/features/messages/api'
+import { useTransaction } from '@/features/transactions/api'
 
 /**
- * `/messages` with nothing open. Arriving with `?offer=` or `?transaction=` (from an offer or a deal) finds or
- * starts that conversation and opens it.
+ * `/messages` with nothing open. Conversations are keyed by their offer, so arriving with `?offer=` opens it at
+ * once; with `?transaction=` (an older link from a deal), the deal says which offer it came from.
  */
 export function MessagesIndex() {
   const [params] = useSearchParams()
-  const navigate = useNavigate()
-  const openConversation = useOpenConversation()
   const offerId = params.get('offer')
   const transactionId = params.get('transaction')
-  const asked = useRef(false)
 
-  useEffect(() => {
-    if (asked.current || (!offerId && !transactionId)) return
-    asked.current = true
-    openConversation.mutate(offerId ? { offerId } : { transactionId: transactionId! }, {
-      onSuccess: (id) => void navigate(`/messages/${id}`, { replace: true }),
-    })
-  }, [offerId, transactionId, openConversation, navigate])
-
-  if (offerId || transactionId) {
-    if (openConversation.isError) {
-      return (
-        <EmptyState
-          icon={SearchX}
-          title="We couldn’t open that conversation"
-          body="The offer or deal may not exist, or it isn’t one of yours."
-          action={<ButtonLink to="/messages">Go to your messages</ButtonLink>}
-        />
-      )
-    }
-    return <p className="py-12 text-center text-compact text-muted">Opening the conversation…</p>
-  }
+  if (offerId) return <Navigate to={`/messages/${encodeURIComponent(offerId)}`} replace />
+  if (transactionId) return <FromDeal transactionId={transactionId} />
   return (
     <div className="hidden desktop:block">
       <EmptyState
@@ -47,4 +24,20 @@ export function MessagesIndex() {
       />
     </div>
   )
+}
+
+function FromDeal({ transactionId }: { transactionId: string }) {
+  const { data: tx, isError } = useTransaction(transactionId)
+  if (tx) return <Navigate to={`/messages/${encodeURIComponent(tx.offerId)}`} replace />
+  if (isError) {
+    return (
+      <EmptyState
+        icon={SearchX}
+        title="We couldn’t open that conversation"
+        body="The deal may not exist, or it isn’t one of yours."
+        action={<ButtonLink to="/messages">Go to your messages</ButtonLink>}
+      />
+    )
+  }
+  return <p className="py-12 text-center text-compact text-muted">Opening the conversation…</p>
 }

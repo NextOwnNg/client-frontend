@@ -1,6 +1,6 @@
 import { http, passthrough } from 'msw'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { passwordResetRequestedSchema, sessionStartResponseSchema } from '@/lib/api/contract-gaps'
+import { sessionStartResponseSchema } from '@/lib/api/contract-gaps'
 import { isApiError } from '@/lib/api/api-error'
 import { getCsrf } from '@/lib/api/csrf'
 import { parseGap, unwrap, unwrapUnknown } from '@/lib/api/envelope'
@@ -114,8 +114,8 @@ describe.skipIf(!process.env.LIVE_API)('staging API', () => {
     })
 
     const res = await authControllerRequestPasswordReset({ body: { email } })
-    const sent = parseGap(passwordResetRequestedSchema, unwrapUnknown(res), 'POST /auth/password/reset/request')
-    expect(sent).toMatchObject({ challengeToken: null, next_step: 'check_email' })
+    // Documented since 2026-12-28 as PasswordResetChallengeResponseDto
+    expect(unwrap(res)).toMatchObject({ challengeToken: null, next_step: 'check_email' })
   }, 120_000)
 
   // Read-only: Phase 2 discovery, through the same mappers and filter converter the app uses
@@ -349,8 +349,11 @@ describe.skipIf(
     const txId = accepted.transactionId!
     expect(txId).toBeTruthy()
 
-    // The summary joined to the offer, as the deal page does
-    const first = toTransaction(unwrap(await transactionsControllerGet({ path: { id: txId } })), accepted)
+    // The detail, through the deal page's mapper (the offer is the fallback for the terms)
+    const firstDetail = unwrap(await transactionsControllerGet({ path: { id: txId } }))
+    const first = toTransaction(firstDetail, { viewerId: accepted.owner.id, offer: accepted })
+    // Record the untyped parts, so their schemas can be tightened (Phase 6, Task 8)
+    console.info('[smoke] transaction detail', JSON.stringify(firstDetail))
     expect(first).toMatchObject({ status: 'AWAITING_HANDOVER', viewerRole: 'owner' })
     expect(first.agreement.listingItem.title).toBe(listing!.title)
 
@@ -394,7 +397,11 @@ describe.skipIf(
     })
     const offer = toOffer(unwrap(await offersControllerGetMine({ path: { id: made.id } })))
     const reviews = unwrap(await transactionsControllerListReviews({ path: { id: txId } }))
-    const tx = toTransaction(unwrap(await transactionsControllerGet({ path: { id: txId } })), offer, reviews)
+    const tx = toTransaction(unwrap(await transactionsControllerGet({ path: { id: txId } })), {
+      viewerId: offer.owner.id,
+      offer,
+      reviews,
+    })
     expect(tx.review.mine?.rating).toBe(5)
     expect(tx.review.theirs?.rating).toBe(5)
 

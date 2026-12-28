@@ -66,8 +66,6 @@ afterEach(() => {
   useDraftStore.setState({ drafts: {} })
   useChallengeStore.getState().clear()
   sessionStorage.clear()
-  // Deals confirmed "on this device" in one test mustn't look confirmed in the next
-  localStorage.removeItem('nextown-confirmed-deals')
   cleanup()
 })
 afterAll(() => server.close())

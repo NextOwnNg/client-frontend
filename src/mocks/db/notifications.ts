@@ -6,7 +6,9 @@ import type { AppNotification, NotificationKind } from '@/types/api'
  * something the other is part of, as the server would. In the browser the inbox is kept in storage.
  */
 
-type Stored = AppNotification & { userId: string }
+/** The mock's finer kinds (e.g. OFFER_COUNTERED); the handler groups them into the server's five types. */
+export type MockNotification = Omit<AppNotification, 'kind'> & { kind: NotificationKind }
+type Stored = MockNotification & { userId: string }
 
 const STORAGE_KEY = 'nextown-mock-notifications'
 const persistent = import.meta.env.MODE !== 'test'
@@ -35,7 +37,7 @@ function load() {
 }
 load()
 
-const toView = ({ userId: _userId, ...n }: Stored): AppNotification => n
+const toView = ({ userId: _userId, ...n }: Stored): MockNotification => n
 
 export const notificationsDb = {
   notify(userId: string, kind: NotificationKind, title: string, link: string, body?: string) {
@@ -52,7 +54,7 @@ export const notificationsDb = {
     save()
   },
 
-  forUser(userId: string): AppNotification[] {
+  forUser(userId: string): MockNotification[] {
     return rows
       .filter((n) => n.userId === userId)
       .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))

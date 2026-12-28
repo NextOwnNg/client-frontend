@@ -2,15 +2,16 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { routes } from '@/app/router'
+import { fetchNotificationCounts } from '@/features/notifications/api'
 import { apiClient, idempotencyHeaders } from '@/lib/api/client'
 import { copy } from '@/lib/copy/copy'
 import { mockAuth, SAMPLE_MEMBER_ID } from '@/mocks/db/auth'
 import { listingReview } from '@/mocks/db/listing-review'
 import { CHANGES_SAMPLE_ID } from '@/mocks/db/listings'
 import { renderWithProviders } from '@/test/utils'
-import type { NotificationCounts } from '@/types/api'
 
-const unreadCount = async () => (await apiClient.get<NotificationCounts>('/notifications/counts')).data.notifications
+/** The server has no counts endpoint; the app counts from the list. */
+const unreadCount = async () => (await fetchNotificationCounts()).notifications
 
 async function open() {
   const utils = renderWithProviders(routes, { initialPath: '/notifications' })
@@ -77,7 +78,7 @@ describe('Notifications (FE-NTF-01, UX-26)', () => {
     expect(await screen.findByRole('heading', { name: 'No notifications yet' })).toBeInTheDocument()
   })
 
-  it('opens a "needs changes" alert on the listing in the wizard', async () => {
+  it('opens a "needs changes" alert on My listings, which leads to the listing', async () => {
     await apiClient.post(`/listings/${CHANGES_SAMPLE_ID}/publish`)
     listingReview.askForChanges(CHANGES_SAMPLE_ID, {
       reasonLabel: 'Wrong category',
@@ -89,7 +90,8 @@ describe('Notifications (FE-NTF-01, UX-26)', () => {
     expect(item).toHaveTextContent('Wrong category. Please move it to Gaming.')
     await userEvent.click(item)
 
-    await waitFor(() => expect(router.state.location.pathname).toBe(`/listings/${CHANGES_SAMPLE_ID}/edit`))
-    expect(await screen.findByText('Changes needed: Wrong category')).toBeInTheDocument()
+    // The server says only "a listing": My listings shows it in whatever state it's in
+    await waitFor(() => expect(router.state.location.pathname).toBe('/me/listings'))
+    expect(await screen.findByText('1 listing needs changes before it can go live.')).toBeInTheDocument()
   })
 })

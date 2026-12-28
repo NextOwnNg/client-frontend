@@ -5,8 +5,8 @@ import { mockAuth, SAMPLE_MEMBER_ID } from '@/mocks/db/auth'
 import { mockTransactions } from '@/mocks/db/transactions'
 import { listingsDb } from '@/mocks/db/listings'
 import { ownToInput } from '@/features/selling/listing-input'
-import type { TransactionExtras } from '@/features/transactions/transaction-dto'
-import type { TransactionReviewDto, TransactionSummaryDto } from '@/lib/api/generated/types.gen'
+import type { TransactionDetailDto, TransactionReviewDto } from '@/lib/api/generated/types.gen'
+import type { AgreementSnapshot, Meeting, Transaction } from '@/types/api'
 import type { ListingDetail, Offer, PublicProfile, ReviewWithContext } from '@/types/api'
 import { publicGet } from '@/test/public-api'
 
@@ -23,7 +23,11 @@ const fail = (promise: Promise<unknown>) =>
 
 let keys = 0
 /** What the mock answers: the server's summary plus what only the mock knows, wrapped like the server. */
-type Summary = TransactionSummaryDto & TransactionExtras
+type Summary = TransactionDetailDto
+/** The untyped parts of the detail, in the shapes the mock sends. */
+const terms = (tx: Summary) => tx.agreementSnapshot as unknown as AgreementSnapshot
+const meetingOf = (tx: Summary) => tx.meeting as unknown as Meeting | null
+const disputeOf = (tx: Summary) => tx.dispute as unknown as Transaction['dispute'] | null
 const post = async <T = Summary>(path: string, body: object = {}, key = `tx-key-${keys++}`) => {
   const res = await apiClient.post<{ success: true; data: T }>(path, body, { headers: idempotencyHeaders(key) })
   expect(res.data.success).toBe(true)
@@ -66,14 +70,14 @@ describe('mock transactions API', () => {
     const tx = await get('t-o-macbook-for-iphone')
 
     expect(tx).toMatchObject({ status: 'AWAITING_HANDOVER', version: 1 })
-    expect(tx.agreement).toMatchObject({
+    expect(terms(tx)).toMatchObject({
       mode: 'SWAP_PLUS_CASH',
       cashKobo: 20_000_000,
       cashDirection: 'OWNER_PAYS_OFFERER',
       versionNumber: 1,
     })
-    expect(tx.agreement!.listingItem.title).toBe('iPhone 12 Pro · 128GB')
-    expect(tx.agreement!.offeredItem?.title).toBe('MacBook Air M1, 2020')
+    expect(terms(tx).listingItem.title).toBe('iPhone 12 Pro · 128GB')
+    expect(terms(tx).offeredItem?.title).toBe('MacBook Air M1, 2020')
     const days = (Date.parse(tx.reservationExpiresAt) - Date.now()) / 86_400_000
     expect(days).toBeGreaterThan(6.9)
     expect(days).toBeLessThanOrEqual(7)
@@ -100,8 +104,8 @@ describe('mock transactions API', () => {
 
     const { data } = await post(`/transactions/${XBOX}/confirm`, await confirmBody(XBOX))
     expect(data).toMatchObject({ status: 'AWAITING_HANDOVER', version: 2 })
-    expect(data.confirmations?.offerer).toBeTruthy()
-    expect(data.confirmations?.owner).toBeNull()
+    expect(data.confirmations.offererConfirmedAt).toBeTruthy()
+    expect(data.confirmations.ownerConfirmedAt).toBeNull()
   })
 
   it('refuses a change made against an old version (the live optimistic lock)', async () => {
@@ -129,7 +133,7 @@ describe('mock transactions API', () => {
     const first = await post(`/transactions/${XBOX}/confirm`, body, 'confirm-once')
     const again = await post(`/transactions/${XBOX}/confirm`, body, 'confirm-once')
 
-    expect(again.data.confirmations?.offerer).toBe(first.data.confirmations?.offerer)
+    expect(again.data.confirmations.offererConfirmedAt).toBe(first.data.confirmations.offererConfirmedAt)
   })
 
   it('agrees a meeting only when both people say yes to the same proposal', async () => {
@@ -140,11 +144,11 @@ describe('mock transactions API', () => {
       time,
       note: '',
     })
-    expect(data.data.meeting).toMatchObject({ proposedBy: SAMPLE_MEMBER_ID, agreedBy: [SAMPLE_MEMBER_ID] })
+    expect(meetingOf(data.data)).toMatchObject({ proposedBy: SAMPLE_MEMBER_ID, agreedBy: [SAMPLE_MEMBER_ID] })
 
     mockAuth.signInAs('u-chidi')
     const agreed = (await post(`/transactions/${XBOX}/meeting/agree`)).data
-    expect(agreed.meeting?.agreedBy).toEqual([SAMPLE_MEMBER_ID, 'u-chidi'])
+    expect(meetingOf(agreed)?.agreedBy).toEqual([SAMPLE_MEMBER_ID, 'u-chidi'])
   })
 
   it('cancels at once, as the live API does, and releases the items', async () => {
@@ -181,7 +185,7 @@ describe('mock transactions API', () => {
     })
 
     expect(data.status).toBe('DISPUTED')
-    expect(data.dispute?.caseRef).toMatch(/^NX-\d{6}$/)
+    expect(disputeOf(data)?.caseRef).toMatch(/^NX-\d{6}$/)
     expect((await fail(post(`/transactions/${XBOX}/confirm`, await confirmBody(XBOX)))).code).toBe('INVALID_STATE')
   })
 

@@ -16,7 +16,8 @@
     "format:check": "prettier --check .",
     "api:pull": "curl -sSf https://nextown-server-60br.onrender.com/api/v1/docs-json -o openapi/nextown.json",
     "api:generate": "openapi-ts",
-    "check": "npm run typecheck && npm run lint && npm run format:check && npm run test:run"
+    "check": "npm run typecheck && npm run lint && npm run format:check && npm run test:run",
+    "check:prod": "node scripts/check-production-build.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

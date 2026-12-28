@@ -9,13 +9,14 @@ import { notificationsDb } from '@/mocks/db/notifications'
 import { offersDb } from '@/mocks/db/offers'
 import { isAreaMocked } from '@/lib/features'
 import { savedDb } from '@/mocks/db/saved'
-import { transactionsDb } from '@/mocks/db/transactions'
 import { trustDb } from '@/mocks/db/trust'
 import { network } from '@/mocks/handlers/network'
-import type { FeedComment, FeedPost, NotificationCounts, Paginated, SavedKind } from '@/types/api'
+import type { FeedComment, FeedPost, NotificationKind, NotificationType, Paginated, SavedKind } from '@/types/api'
 import { mockViewer } from '@/mocks/viewer'
 
 const API = apiBaseUrl
+/** Messaging and notifications are wrapped like the server's (roadmap fact 2). */
+const ok = (data: unknown, status = 200) => HttpResponse.json({ success: true, data, request_id: 'mock' }, { status })
 const FEED_PAGE = 5
 
 const json = (status: number, code: string, message: string, extra: object = {}) =>
@@ -141,90 +142,101 @@ const messageHandlers: RequestHandler[] = [
   http.get(`${API}/conversations`, async () => {
     const auth = await readMe()
     if ('response' in auth) return auth.response
-    return HttpResponse.json(messagesDb.forUser(auth.me.id))
+    return ok(messagesDb.forUser(auth.me.id).map((c) => messagesDb.dto(messagesDb.get(c.id, auth.me.id)!, auth.me.id)))
   }),
 
-  /** Finds or starts the conversation for an offer or a deal (ruling R6-5). */
-  http.post(`${API}/conversations`, async ({ request }) => {
+  /** The conversation about an offer, keyed by the offer as on the live API; started on first use. */
+  http.get(`${API}/conversations/:offerId`, async ({ params }) => {
     const auth = await readMe()
     if ('response' in auth) return auth.response
-    const input = await body(request)
-    const offerId = text(input.offerId) || transactionsDb.get(text(input.transactionId), auth.me.id)?.offerId
-    const offer = offerId ? offersDb.get(offerId, auth.me.id) : undefined
-    if (!offer) return notFound('Nothing to message about')
-    return HttpResponse.json({ id: messagesDb.open(offer).id })
-  }),
-
-  http.get(`${API}/conversations/:id`, async ({ params }) => {
-    const auth = await readMe()
-    if ('response' in auth) return auth.response
+    const conv = conversationFor(String(params.offerId), auth.me.id)
     // Someone else's conversation is "not found", so its existence isn't revealed
-    const conv = messagesDb.get(String(params.id), auth.me.id)
-    return conv ? HttpResponse.json(messagesDb.detail(conv, auth.me.id)) : notFound('Conversation not found')
+    return conv ? ok(messagesDb.dto(conv, auth.me.id, String(params.offerId))) : notFound('Conversation not found')
   }),
 
-  http.post(`${API}/conversations/:id/messages`, async ({ params, request }) => {
+  /** `{ body }` only, as on the live API; the mock makes its own message key. */
+  http.post(`${API}/conversations/:offerId/messages`, async ({ params, request }) => {
     const auth = await readMe()
     if ('response' in auth) return auth.response
-    const conv = messagesDb.get(String(params.id), auth.me.id)
+    const conv = conversationFor(String(params.offerId), auth.me.id)
     if (!conv) return notFound('Conversation not found')
     const otherId = conv.userIds.find((u) => u !== auth.me.id)!
     if (trustDb.between(auth.me.id, otherId))
       return json(403, 'BLOCKED', 'You can’t send messages in this conversation')
-    const input = await body(request)
-    const clientId = text(input.clientId)
-    const message = text(input.body)
-    if (!clientId) return invalid({ clientId: 'Missing client message id.' })
+    const message = text((await body(request)).body)
     if (!message) return invalid({ body: 'Write a message first.' })
     if (message.length > MESSAGE_MAX) return invalid({ body: `Keep it under ${MESSAGE_MAX} characters.` })
-    const stored = messagesDb.send(conv, auth.me.id, clientId, message)
-    return HttpResponse.json(
-      messagesDb.detail(conv, auth.me.id).messages.find((m) => m.id === stored.id),
-      { status: 201 },
-    )
+    const stored = messagesDb.send(conv, auth.me.id, crypto.randomUUID(), message)
+    return ok(messagesDb.messageDto(stored))
   }),
 
-  http.post(`${API}/conversations/:id/read`, async ({ params }) => {
+  http.post(`${API}/conversations/:offerId/read`, async ({ params }) => {
     const auth = await readMe()
     if ('response' in auth) return auth.response
-    const conv = messagesDb.get(String(params.id), auth.me.id)
+    const conv = conversationFor(String(params.offerId), auth.me.id)
     if (!conv) return notFound('Conversation not found')
     messagesDb.markRead(conv, auth.me.id)
-    return new HttpResponse(null, { status: 204 })
+    return new HttpResponse(null, { status: 201 })
   }),
 ]
 
+/** The mock's finer alert kinds, grouped into the server's five types. */
+const typeOf = (kind: NotificationKind): NotificationType => {
+  if (kind.startsWith('OFFER_')) return 'OFFER'
+  if (kind === 'MESSAGE') return 'MESSAGE'
+  if (kind.startsWith('LISTING_') || kind.startsWith('PROMOTION_')) return 'LISTING'
+  if (kind === 'COMMENT') return 'SYSTEM'
+  return 'TRANSACTION'
+}
+
+/** What a mock alert's link points at, as the server's `entityType` and `entityId`. */
+function entityOf(link: string): { entityType: string; entityId: string } | null {
+  const url = new URL(link, 'http://mock')
+  const [first, second] = url.pathname.split('/').filter(Boolean)
+  if (first === 'offers' && second) return { entityType: 'offer', entityId: second }
+  if (first === 'transactions' && second) return { entityType: 'transaction', entityId: second }
+  if (first === 'listings' && second) return { entityType: 'listing', entityId: second }
+  if (first === 'me' && second === 'listings') return { entityType: 'listing', entityId: 'mine' }
+  if (first === 'messages' && second) return { entityType: 'conversation', entityId: second }
+  const post = url.searchParams.get('post')
+  if (first === 'feed' && post) return { entityType: 'post', entityId: post }
+  return null
+}
+
 const notificationHandlers: RequestHandler[] = [
+  /** In the server's shape (OpenAPI document, 2026-12-28). */
   http.get(`${API}/notifications`, async () => {
     const auth = await readMe()
     if ('response' in auth) return auth.response
-    return HttpResponse.json(notificationsDb.forUser(auth.me.id))
-  }),
-
-  http.get(`${API}/notifications/counts`, async () => {
-    const auth = await readMe()
-    if ('response' in auth) return auth.response
-    return HttpResponse.json<NotificationCounts>({
-      notifications: notificationsDb.unread(auth.me.id),
-      messages: messagesDb.unread(auth.me.id),
-    })
-  }),
-
-  http.post(`${API}/notifications/read-all`, async () => {
-    const auth = await readMe()
-    if ('response' in auth) return auth.response
-    notificationsDb.readAll(auth.me.id)
-    return new HttpResponse(null, { status: 204 })
+    return ok(
+      notificationsDb.forUser(auth.me.id).map((n) => ({
+        id: n.id,
+        type: typeOf(n.kind),
+        title: n.title,
+        body: n.body ?? '',
+        ...(entityOf(n.link) ?? { entityType: null, entityId: null }),
+        readAt: n.read ? n.createdAt : null,
+        createdAt: n.createdAt,
+      })),
+    )
   }),
 
   http.post(`${API}/notifications/:id/read`, async ({ params }) => {
     const auth = await readMe()
     if ('response' in auth) return auth.response
     return notificationsDb.markRead(auth.me.id, String(params.id))
-      ? new HttpResponse(null, { status: 204 })
+      ? new HttpResponse(null, { status: 201 })
       : notFound('Notification not found')
   }),
 ]
+
+/** The conversation for an offer the member is part of, by offer (or, from older links, by conversation). */
+function conversationFor(id: string, userId: string) {
+  const existing = messagesDb.get(id, userId)
+  if (existing) return existing
+  const offer = offersDb.get(id, userId)
+  return offer ? messagesDb.open(offer) : undefined
+}
 
 export const communityHandlers: RequestHandler[] = [
   ...feedHandlers,

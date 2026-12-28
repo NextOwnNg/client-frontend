@@ -2,12 +2,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { listingKeys } from '@/features/listings/api'
 import { fetchOffers, offerKeys } from '@/features/offers/api'
 import { ownListingKeys } from '@/features/selling/api'
-import { rememberConfirmed, withOwnConfirmation } from '@/features/transactions/confirmed-here'
-import { toTransaction, type TransactionExtras } from '@/features/transactions/transaction-dto'
-import { ApiError } from '@/lib/api/api-error'
+import { needsOffer, toTransaction } from '@/features/transactions/transaction-dto'
 import { apiClient, idempotencyHeaders } from '@/lib/api/client'
 import { unwrap } from '@/lib/api/envelope'
-import type { TransactionReviewDto, TransactionSummaryDto } from '@/lib/api/generated/types.gen'
+import type { TransactionDetailDto, TransactionReviewDto } from '@/lib/api/generated/types.gen'
+import { useSessionStore } from '@/stores/session'
 import type { CancelReason, DisputeCategory, Offer, ReviewWithContext, Transaction } from '@/types/api'
 
 /** Member data: signing out removes these with everything else that isn't public. */
@@ -21,22 +20,24 @@ export const transactionKeys = {
 /** The other person can confirm, propose or report at any time, so open screens poll (PRD §7.3). */
 export const TRANSACTION_POLL_MS = 30_000
 
-/** The summary as served: the server's fields, plus what only the mock adds. */
-type Summary = TransactionSummaryDto & TransactionExtras
 type Wrapped<T> = { success: boolean; data: T; request_id: string }
 
-const offerFor = (offers: Offer[], id: string) => offers.find((o) => o.transactionId === id)
+/** The detail doesn't say which side the reader is on; the signed-in member does. */
+const viewerId = () => useSessionStore.getState().userId
 
-/** Deals the member is part of, each joined to its accepted offer; one without an offer can't be shown. */
+/** The member's offers, read only when a deal's terms can't come from its own snapshot. */
+async function offersIfNeeded(details: TransactionDetailDto[], signal?: AbortSignal): Promise<Offer[]> {
+  return details.some(needsOffer) ? fetchOffers(signal).catch(() => []) : []
+}
+
+const offerOf = (offers: Offer[], detail: TransactionDetailDto) =>
+  offers.find((o) => o.id === detail.offerId || o.transactionId === detail.id)
+
+/** Deals the member is part of, newest change first. */
 export async function fetchTransactions(signal?: AbortSignal): Promise<Transaction[]> {
-  const [summaries, offers] = await Promise.all([
-    apiClient.get<Wrapped<Summary[]>>('/transactions', { signal }).then(unwrap),
-    fetchOffers(signal),
-  ])
-  return summaries.flatMap((summary) => {
-    const offer = offerFor(offers, summary.id)
-    return offer ? [withOwnConfirmation(toTransaction(summary, offer))] : []
-  })
+  const details = await apiClient.get<Wrapped<TransactionDetailDto[]>>('/transactions', { signal }).then(unwrap)
+  const offers = await offersIfNeeded(details, signal)
+  return details.map((detail) => toTransaction(detail, { viewerId: viewerId(), offer: offerOf(offers, detail) }))
 }
 
 export function useTransactions() {
@@ -47,22 +48,17 @@ export function useTransactions() {
   })
 }
 
-/** One deal: its summary, its accepted offer, and once it's completed, its reviews. */
+/** One deal and, once it's completed, its reviews. */
 export async function fetchTransaction(id: string, signal?: AbortSignal): Promise<Transaction> {
   const path = `/transactions/${encodeURIComponent(id)}`
-  const [summary, offers] = await Promise.all([
-    apiClient.get<Wrapped<Summary>>(path, { signal }).then(unwrap),
-    fetchOffers(signal),
+  const detail = await apiClient.get<Wrapped<TransactionDetailDto>>(path, { signal }).then(unwrap)
+  const [offers, reviews] = await Promise.all([
+    offersIfNeeded([detail], signal),
+    detail.status === 'COMPLETED'
+      ? apiClient.get<Wrapped<TransactionReviewDto[]>>(`${path}/reviews`, { signal }).then(unwrap)
+      : undefined,
   ])
-  const offer = offerFor(offers, id)
-  if (!offer) {
-    throw new ApiError({ kind: 'http', status: 404, code: 'NOT_FOUND', message: 'This deal’s offer wasn’t found.' })
-  }
-  const reviews =
-    summary.status === 'COMPLETED'
-      ? await apiClient.get<Wrapped<TransactionReviewDto[]>>(`${path}/reviews`, { signal }).then(unwrap)
-      : undefined
-  return withOwnConfirmation(toTransaction(summary, offer, reviews))
+  return toTransaction(detail, { viewerId: viewerId(), offer: offerOf(offers, detail), reviews })
 }
 
 export function useTransaction(id: string) {
@@ -140,7 +136,6 @@ export function useTransactionMutation(tx: Transaction) {
   return useMutation({
     mutationFn: async ({ action, idempotencyKey }: { action: TransactionAction; idempotencyKey: string }) => {
       await send(tx, action, idempotencyKey)
-      if (action.kind === 'confirm') rememberConfirmed(tx)
       return fetchTransaction(tx.id)
     },
     onSuccess: (fresh) => {

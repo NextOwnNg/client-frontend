@@ -70,9 +70,12 @@ const tooManyTries = (retryAfter: number) => error(429, 'RATE_LIMITED', 'Too man
 const sessionStarted = (user: Me, isNew: boolean) =>
   ok({ user: withAppeal(user), isNew, next_step: user.onboarded ? 'ready' : 'complete_profile' }, 200, sessionHeaders())
 
-/** A failed code check. The live server answers a wrong, expired or unknown code with 401 AUTH_REQUIRED. */
-const codeProblem = (result: { reason: 'invalid' | 'locked'; retryAfterSeconds?: number }) =>
-  result.reason === 'locked' ? tooManyTries(result.retryAfterSeconds ?? 600) : authRequired()
+/** A failed code check: 401 `OTP_INVALID` (documented 2026-12-28), or too many tries. */
+const codeProblem = (result: { reason: string; retryAfterSeconds?: number }) => {
+  if (result.reason === 'locked') return tooManyTries(result.retryAfterSeconds ?? 600)
+  if (result.reason === 'expired') return error(401, 'OTP_EXPIRED', 'That code has expired. Send a new one.')
+  return error(401, 'OTP_INVALID', 'That code is wrong. Check the latest email.')
+}
 
 /** Server-side checks for `PATCH /me`; the client validates too, but this is the authority (PRD §5). */
 function validateUpdate(body: MeUpdate): Record<string, string> {
@@ -112,7 +115,8 @@ export const authHandlers: RequestHandler[] = [
     if (result.reason === 'not-found') {
       return error(401, 'ACCOUNT_NOT_FOUND', 'No account exists for this email. Create an account to continue.')
     }
-    return authRequired()
+    // A wrong password, also for sign-up with an email that already has a verified account (seen live 2026-12-28)
+    return error(401, 'INVALID_CREDENTIALS', 'The email or password is incorrect.')
   }),
 
   http.post(`${API}/auth/email-verification/request`, async ({ request }) => {
@@ -130,12 +134,15 @@ export const authHandlers: RequestHandler[] = [
     const failure = await network()
     if (failure) return failure
 
-    const result = authDb.resendEmailCode(text(((await request.json()) as { challengeToken?: unknown }).challengeToken))
+    const token = text(((await request.json()) as { challengeToken?: unknown }).challengeToken)
+    const result = authDb.resendEmailCode(token)
     if (!result) return authRequired()
-    return result.ok ? ok({ resendAfterSeconds: resendWait, next_step: 'verify_email' }) : emailCooldown()
+    return result.ok
+      ? ok({ challengeToken: token, resendAfterSeconds: resendWait, next_step: 'verify_email' })
+      : emailCooldown()
   }),
 
-  // The mock starts a session on a correct code; the live answer is backend question 1
+  // A correct code starts a session (documented 2026-12-28)
   http.post(`${API}/auth/email-verification/verify`, async ({ request }) => {
     const failure = await network()
     if (failure) return failure
@@ -177,7 +184,7 @@ export const authHandlers: RequestHandler[] = [
       : resetCooldown()
   }),
 
-  // The mock changes the password without signing in, so the client's "sign in now" path is exercised
+  // The password changes and existing sessions end; the person signs in again (documented 2026-12-28)
   http.post(`${API}/auth/password/reset/complete`, async ({ request }) => {
     const failure = await network()
     if (failure) return failure
@@ -185,7 +192,7 @@ export const authHandlers: RequestHandler[] = [
     const body = (await request.json()) as { challengeToken?: unknown; code?: unknown; password?: unknown }
     if (!isNewPassword(body.password)) return invalid({ password: passwordRule })
     const result = authDb.completeReset(text(body.challengeToken), text(body.code), body.password)
-    return result.ok ? ok({ passwordReset: true }) : codeProblem(result)
+    return result.ok ? ok({ passwordResetComplete: true, next_step: 'sign_in' }) : codeProblem(result)
   }),
 
   http.post(`${API}/auth/logout`, async () => {

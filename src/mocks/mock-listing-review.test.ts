@@ -5,7 +5,9 @@ import { listingReview } from '@/mocks/db/listing-review'
 import { CHANGES_SAMPLE_ID, listingsDb, mockListings } from '@/mocks/db/listings'
 import { offersDb } from '@/mocks/db/offers'
 import { reviewReasons } from '@/mocks/fixtures/review-reasons'
-import type { AppNotification, MediaRef, Offer, OwnListing } from '@/types/api'
+import type { MediaRef, Offer, OwnListing } from '@/types/api'
+import { notificationsDb, type MockNotification } from '@/mocks/db/notifications'
+import { mockViewer } from '@/mocks/viewer'
 
 const BUYER = 'u-chidi'
 
@@ -37,8 +39,9 @@ async function pendingListing(title = 'Galaxy S21 · 128GB') {
 
 const own = async (id: string) => (await apiClient.get<{ data: OwnListing }>(`/me/listings/${id}`)).data.data
 /** The latest alert of a kind (two alerts in the same millisecond can't be told apart by time). */
-const latest = async (kind: AppNotification['kind']) =>
-  (await apiClient.get<AppNotification[]>('/notifications')).data.find((n) => n.kind === kind)
+/** The mock's own alert kinds (the API groups them into the server's types), for whoever is signed in. */
+const latest = async (kind: MockNotification['kind']) =>
+  Promise.resolve(notificationsDb.forUser(mockViewer()!.id).find((n) => n.kind === kind))
 
 const photosReason = { reasonLabel: 'Photos missing or unclear', message: 'Please retake the second photo.' }
 

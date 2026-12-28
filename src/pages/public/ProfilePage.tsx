@@ -41,7 +41,7 @@ export function ProfilePage() {
   }
 
   // The listings come from their own request: they load alongside the profile, and still show if the profile
-  // fails (staging's GET /users/:id failed on 2026-12-26 while the listings loaded). They stay in one place in
+  // fails (as staging's GET /users/:id did until the backend fixed it, 2026-12-28). They stay in one place in
   // the tree, so moving from loading to loaded doesn't fetch them again.
   return (
     <div className="flex flex-col gap-8 desktop:grid desktop:grid-cols-[20rem_minmax(0,1fr)] desktop:items-start desktop:gap-10">

@@ -35,6 +35,7 @@ export function toOwnListing(dto: ListingDraftResponseDto & MockExtras): OwnList
     repairs: dto.repairs,
     accessories: dto.accessories,
     ownershipConfirmed: dto.ownershipConfirmed,
+    ownershipDeclaration: dto.ownershipDeclaration ?? null,
     modes: dto.modes,
     askingKobo: count(dto.askingKobo),
     desiredSwap: dto.desiredSwap,
@@ -60,8 +61,15 @@ const inputKeys = Object.keys(emptyListingInput) as (keyof ListingInput)[]
 export function toListingBody(input: Partial<ListingInput>): ListingInputDto {
   const body: Record<string, unknown> = {}
   for (const key of inputKeys) {
-    if (input[key] === undefined) continue
+    if (input[key] === undefined || key === 'ownershipDeclaration') continue
     body[key] = key === 'photos' ? (input.photos ?? []).map(({ id, alt }) => ({ id, alt })) : input[key]
+  }
+  // The declaration, and the disclosure it implies. A draft confirmed with the old checkbox is the seller's own
+  const declaration = input.ownershipDeclaration ?? (input.ownershipConfirmed ? 'OWNS_ITEM' : undefined)
+  if (declaration) {
+    body.ownershipDeclaration = declaration
+    body.listedOnBehalfOfOwner = declaration === 'AUTHORISED_TO_SELL'
+    body.ownershipConfirmed = true
   }
   return body
 }

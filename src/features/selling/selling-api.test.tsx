@@ -50,7 +50,11 @@ describe('selling on the live contract', () => {
 
     expect(saved.title).toBe('Switch')
     await waitFor(() => expect(body.photos).toEqual([{ id: 'm1', alt: 'Front' }]))
-    expect(Object.keys(body).sort()).toEqual(Object.keys(emptyListingInput).sort())
+    expect(Object.keys(body).sort()).toEqual(
+      Object.keys(emptyListingInput)
+        .filter((k) => k !== 'ownershipDeclaration')
+        .sort(),
+    )
   })
 
   it('uploads a photo as just the file and its alt text, the two fields the server takes', () => {

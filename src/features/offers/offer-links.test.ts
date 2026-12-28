@@ -24,10 +24,10 @@ describe('links from an offer into areas that may still be mock-only', () => {
     expect(canOpenDeals()).toBe(true)
   })
 
-  it('in production, opens deals but never messages, which are hidden there', () => {
+  it('in production, opens deals and messages, both live since Phase 6', () => {
     setApiModeOverride('live')
 
-    expect(canMessageAboutOffers()).toBe(false)
+    expect(canMessageAboutOffers()).toBe(true)
     expect(canOpenDeals()).toBe(true)
   })
 })

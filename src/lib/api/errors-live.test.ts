@@ -66,6 +66,31 @@ describe('authProblem', () => {
     expect(authProblem(httpError(404, 'ACCOUNT_NOT_FOUND'), 'verify')?.kind).toBe('no-account')
   })
 
+  it('reads the codes the server now sends: wrong password, wrong code and expired code (2026-12-28)', () => {
+    expect(authProblem(httpError(401, 'INVALID_CREDENTIALS'), 'sign-in')?.kind).toBe('wrong-password')
+    expect(authProblem(httpError(401, 'INVALID_CREDENTIALS'), 'sign-up')?.kind).toBe('existing-account')
+    expect(authProblem(httpError(401, 'OTP_INVALID'), 'verify')).toMatchObject({
+      kind: 'wrong-code',
+      message: wrongCode,
+    })
+    expect(authProblem(httpError(401, 'OTP_EXPIRED'), 'reset')).toEqual({
+      kind: 'code-expired',
+      title: 'That code has expired',
+      message: 'Codes only last a short while. Send a new code, then use the one in the latest email.',
+    })
+  })
+
+  it('reads a resend cooldown that hands back the current code as “code sent recently”', () => {
+    const cooldown = new ApiError({
+      kind: 'http',
+      status: 429,
+      code: 'RATE_LIMITED',
+      message: 'x',
+      details: { challengeToken: 'tok' },
+    })
+    expect(authProblem(cooldown, 'verify')?.kind).toBe('code-sent-recently')
+  })
+
   it('leaves everything else to errorMessage', () => {
     expect(authProblem(httpError(500, 'SERVER_ERROR'), 'sign-in')).toBeNull()
     expect(authProblem(httpError(429, 'RATE_LIMITED'), 'sign-in')).toBeNull()

@@ -41,6 +41,7 @@ export const emptyListingInput: ListingInput = {
   repairs: '',
   accessories: '',
   ownershipConfirmed: false,
+  ownershipDeclaration: null,
   modes: [],
   askingKobo: null,
   desiredSwap: '',
@@ -110,7 +111,10 @@ export function validateListing(input: ListingInput, config: RuntimeConfig): Fie
   if (!input.repairs.trim()) errors.repairs = 'Describe any repairs, or write “None”.'
   else if (input.repairs.length > 500) errors.repairs = 'Keep this under 500 characters.'
   if (!input.accessories.trim()) errors.accessories = 'List what’s included, or write “None”.'
-  if (!input.ownershipConfirmed) errors.ownershipConfirmed = 'Confirm the item is yours to sell or swap.'
+  // A draft confirmed with the old checkbox counts as owned by the seller
+  if (!input.ownershipDeclaration && !input.ownershipConfirmed) {
+    errors.ownershipConfirmed = 'Say whether you own this item or are selling it for the owner.'
+  }
 
   if (input.modes.length === 0) errors.modes = 'Choose how you want to trade.'
   if (input.modes.includes('CASH') && !(input.askingKobo && input.askingKobo > 0)) {
@@ -174,6 +178,7 @@ export function inputToDetail(input: ListingInput, meta: DetailMeta): ListingDet
     status: meta.status,
     urgencyEndsAt: meta.urgencyEndsAt,
     promoted: false,
+    listedOnBehalfOfOwner: input.ownershipDeclaration === 'AUTHORISED_TO_SELL',
     publishedAt: meta.publishedAt,
     cover: images[0] ?? placeholderCover,
     sample: meta.sample,
@@ -218,6 +223,7 @@ export function detailToInput(detail: ListingDetail, config: RuntimeConfig): Lis
     repairs: detail.repairs ?? 'None',
     accessories: detail.accessories ?? 'None',
     ownershipConfirmed: true,
+    ownershipDeclaration: detail.listedOnBehalfOfOwner ? 'AUTHORISED_TO_SELL' : 'OWNS_ITEM',
     modes: detail.acceptedModes,
     askingKobo: detail.askingKobo,
     desiredSwap: openToOffers ? '' : (detail.desiredSwap ?? ''),

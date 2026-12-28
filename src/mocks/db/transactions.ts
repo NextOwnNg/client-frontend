@@ -6,8 +6,7 @@ import { offersDb } from '@/mocks/db/offers'
 import { trustDb } from '@/mocks/db/trust'
 import { runtimeConfig } from '@/mocks/fixtures/config'
 import { seedTransactions } from '@/mocks/fixtures/transactions'
-import type { TransactionExtras } from '@/features/transactions/transaction-dto'
-import type { TransactionReviewDto, TransactionSummaryDto } from '@/lib/api/generated/types.gen'
+import type { TransactionDetailDto, TransactionReviewDto } from '@/lib/api/generated/types.gen'
 import type {
   AgreementSnapshot,
   CancelReason,
@@ -153,24 +152,39 @@ function refresh(tx: StoredTransaction) {
   save()
 }
 
+/** Nullable strings the generator types as objects. */
+const maybe = (value: string | undefined) => (value ?? null) as unknown as { [key: string]: unknown } | null
+
 /**
- * What `GET /transactions` and `GET /transactions/:id` answer: the server's summary (roadmap fact 12), plus what
- * only the mock knows. The client joins the rest from the offer and the reviews.
+ * What `GET /transactions` and `GET /transactions/:id` answer, shaped like the server's detail (OpenAPI document,
+ * 2026-12-28). The agreement snapshot, meeting and dispute are untyped there; the mock sends them in the shapes the
+ * client reads, and meetings exist only here (a hidden area).
  */
-function view(tx: StoredTransaction): TransactionSummaryDto & TransactionExtras {
+function view(tx: StoredTransaction): TransactionDetailDto {
+  const listing = listingsDb.byIdOrSlug(tx.listingId)?.detail
   return {
     id: tx.id,
     status: tx.status,
     version: tx.version,
     createdAt: tx.createdAt,
     reservationExpiresAt: tx.reservationExpiresAt,
-    agreement: tx.agreement,
+    offerId: tx.offerId,
+    listing: { id: tx.listingId, title: tx.agreement.listingItem.title, slug: listing?.slug ?? tx.listingId },
+    offerer: { id: tx.offererId, displayName: authDb.seller(tx.offererId).displayName as never },
+    owner: { id: tx.ownerId, displayName: authDb.seller(tx.ownerId).displayName as never },
+    confirmations: {
+      offererConfirmedAt: maybe(tx.confirmations.offerer ?? undefined),
+      ownerConfirmedAt: maybe(tx.confirmations.owner ?? undefined),
+    },
+    payment: null,
+    agreementSnapshot: tx.agreement,
+    statusValues: ['AWAITING_HANDOVER', 'COMPLETED', 'DISPUTED', 'CANCELLED', 'EXPIRED'],
     meeting: tx.meeting,
-    confirmations: tx.confirmations,
-    ...(tx.dispute && { dispute: tx.dispute }),
-    ...(tx.endedReason && { endedReason: tx.endedReason }),
-    ...(tx.completedAt && { completedAt: tx.completedAt }),
-    ...(tx.endedAt && { endedAt: tx.endedAt }),
+    cancellation: null,
+    dispute: tx.dispute ?? null,
+    completedAt: maybe(tx.completedAt),
+    endedAt: maybe(tx.endedAt),
+    endedReason: maybe(tx.endedReason),
     updatedAt: tx.updatedAt,
   }
 }
@@ -203,7 +217,7 @@ export const transactionsDb = {
     return tx?.status
   },
 
-  forUser(userId: string): (TransactionSummaryDto & TransactionExtras)[] {
+  forUser(userId: string): TransactionDetailDto[] {
     return [...transactions.values()]
       .filter((t) => t.offererId === userId || t.ownerId === userId)
       .map((t) => {

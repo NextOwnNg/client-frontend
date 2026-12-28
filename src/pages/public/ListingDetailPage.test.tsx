@@ -10,6 +10,7 @@ import { listings } from '@/mocks/fixtures/listings'
 import { useSessionStore } from '@/stores/session'
 import { server } from '@/test/msw/server'
 import { renderWithProviders } from '@/test/utils'
+import { ownToInput } from '@/features/selling/listing-input'
 
 const API = import.meta.env.VITE_API_BASE_URL
 
@@ -25,6 +26,15 @@ describe('Listing detail', () => {
 
     const title = await screen.findByRole('heading', { level: 1 })
     expect(within(title.closest('header')!).getByText('Promoted')).toBeInTheDocument()
+  })
+
+  it('says when the seller lists it on the owner’s behalf', async () => {
+    const id = listings[0]!.id
+    listingsDb.update(id, { ...ownToInput(listingsDb.own(id)!), ownershipDeclaration: 'AUTHORISED_TO_SELL' })
+    renderDetail(listingsDb.byIdOrSlug(id)!.detail.slug)
+
+    const seller = await screen.findByRole('region', { name: 'Listed by' })
+    expect(within(seller).getByText('Listed on behalf of the owner')).toBeInTheDocument()
   })
 
   it('doesn’t mark an ordinary listing', async () => {

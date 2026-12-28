@@ -66,7 +66,12 @@ describe('own listing DTOs', () => {
     const body = toListingBody({ ...emptyListingInput, photos: dto.photos, title: 'iPhone 12' })
 
     expect(body.photos).toEqual([{ id: 'm1', alt: 'iPhone 12: photo 1' }])
-    expect(Object.keys(body).sort()).toEqual(Object.keys(emptyListingInput).sort())
+    // The declaration (and the disclosure it implies) goes only once the seller has answered
+    expect(Object.keys(body).sort()).toEqual(
+      Object.keys(emptyListingInput)
+        .filter((k) => k !== 'ownershipDeclaration')
+        .sort(),
+    )
   })
 
   it('leaves out fields that aren’t part of the wizard’s input, such as review or status', () => {

@@ -1,3 +1,5 @@
+import { notificationsDb } from '@/mocks/db/notifications'
+import { mockViewer } from '@/mocks/viewer'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { isApiError } from '@/lib/api/api-error'
 import { fetchRuntimeConfig } from '@/features/config/api'
@@ -6,15 +8,7 @@ import { mockAuth, SAMPLE_MEMBER_ID } from '@/mocks/db/auth'
 import { listingReview } from '@/mocks/db/listing-review'
 import { listingsDb, mockListings } from '@/mocks/db/listings'
 import { mockPromotions } from '@/mocks/db/promotions'
-import type {
-  AppNotification,
-  ListingDetail,
-  ListingSummary,
-  MediaRef,
-  OwnListing,
-  OwnPromotion,
-  Paginated,
-} from '@/types/api'
+import type { ListingDetail, ListingSummary, MediaRef, OwnListing, OwnPromotion, Paginated } from '@/types/api'
 import { publicGet } from '@/test/public-api'
 
 const DAY = 86_400_000
@@ -67,7 +61,8 @@ const promotion = async (id: string) => (await own(id)).promotion as OwnPromotio
 const publicListing = async (slug: string) => await publicGet<ListingDetail>(`/listings/${slug}`)
 const promotedIds = async (query = '') =>
   (await apiClient.get<Paginated<ListingSummary>>(`/listings/promoted${query}`)).data.items.map((l) => l.id)
-const alerts = async () => (await apiClient.get<AppNotification[]>('/notifications')).data
+/** The mock's own alert kinds (the API groups them into the server's types). */
+const alerts = async () => Promise.resolve(notificationsDb.forUser(mockViewer()!.id))
 
 async function promoted(options?: { live?: boolean }) {
   const listing = await publishedListing(options)

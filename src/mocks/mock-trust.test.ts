@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { isApiError } from '@/lib/api/api-error'
+import { fetchConversation } from '@/features/messages/api'
 import { apiClient, idempotencyHeaders } from '@/lib/api/client'
 import { mockAuth, SAMPLE_MEMBER_ID } from '@/mocks/db/auth'
 import { mockMessages } from '@/mocks/db/messages'
@@ -8,7 +9,6 @@ import type {
   Appeal,
   BlockedPerson,
   CaseReport,
-  ConversationDetail,
   FeedComment,
   FeedPost,
   ListingDetail,
@@ -152,16 +152,16 @@ describe('mock blocks API (DSC-08, QA-18)', () => {
   it('closes the chat both ways, and reopens it on unblock', async () => {
     await apiClient.put('/me/blocks/u-chidi')
 
-    expect((await get<ConversationDetail>('/conversations/m-xbox')).blocked).toBe('by-me')
+    expect((await fetchConversation('o-xbox-accepted')).blocked).toBe('by-me')
     mockAuth.signInAs('u-chidi')
-    expect((await get<ConversationDetail>('/conversations/m-xbox')).blocked).toBe('by-them')
-    const error = await fail(apiClient.post('/conversations/m-xbox/messages', { clientId: 'c1', body: 'Hello?' }))
+    expect((await fetchConversation('o-xbox-accepted')).blocked).toBe('by-them')
+    const error = await fail(apiClient.post('/conversations/o-xbox-accepted/messages', { body: 'Hello?' }))
     expect(error.status).toBe(403)
     expect(error.code).toBe('BLOCKED')
 
     mockAuth.signInAs(SAMPLE_MEMBER_ID)
     await apiClient.delete('/me/blocks/u-chidi')
-    expect((await get<ConversationDetail>('/conversations/m-xbox')).blocked).toBe('none')
+    expect((await fetchConversation('o-xbox-accepted')).blocked).toBe('none')
   })
 
   it('refuses a new offer to someone who blocked you', async () => {
@@ -205,7 +205,7 @@ describe('mock blocks API (DSC-08, QA-18)', () => {
   it('keeps the other person’s side of a blocked thread toggleable from the dev tools', async () => {
     mockMessages.toggleBlockedByOther('m-xbox')
 
-    expect((await get<ConversationDetail>('/conversations/m-xbox')).blocked).toBe('by-them')
+    expect((await fetchConversation('o-xbox-accepted')).blocked).toBe('by-them')
   })
 })
 

@@ -96,11 +96,12 @@ export function photoProblem(error: unknown): string {
   return errorMessage(error, 'This photo didn’t upload.')
 }
 
-/** Which auth screen a request came from: the API answers a wrong password and a wrong code alike (401). */
+/** Which auth screen a request came from: a sign-up and a sign-in read the same codes differently. */
 export type AuthStep = 'sign-in' | 'sign-up' | 'verify' | 'forgot' | 'reset'
 
 /** What went wrong on an auth screen, so it can offer the right way on (e.g. "Create an account instead"). */
-export type AuthProblemKind = 'no-account' | 'wrong-password' | 'existing-account' | 'wrong-code' | 'code-sent-recently'
+export type AuthProblemKind =
+  'no-account' | 'wrong-password' | 'existing-account' | 'wrong-code' | 'code-expired' | 'code-sent-recently'
 
 export type AuthProblem = { kind: AuthProblemKind; title: string; message: string }
 
@@ -121,6 +122,10 @@ const authProblems: Record<AuthProblemKind, Omit<AuthProblem, 'kind'>> = {
     title: 'That code doesn’t work',
     message: 'That code doesn’t work. Check the latest email, or send a new code.',
   },
+  'code-expired': {
+    title: 'That code has expired',
+    message: 'Codes only last a short while. Send a new code, then use the one in the latest email.',
+  },
   'code-sent-recently': {
     title: 'Check your email',
     message: 'We sent a code recently. Check your email, then try again in a minute.',
@@ -130,9 +135,19 @@ const authProblems: Record<AuthProblemKind, Omit<AuthProblem, 'kind'>> = {
 function authProblemKind(error: unknown, step: AuthStep): AuthProblemKind | null {
   const e = toApiError(error)
   if (e.code === 'ACCOUNT_NOT_FOUND') return 'no-account'
-  if (e.code === 'EMAIL_VERIFICATION_RESEND_LIMIT' || e.code === 'PASSWORD_RESET_RESEND_LIMIT') {
+  // Codes the server sends since 2026-12-28 (backend question 3)
+  if (e.code === 'INVALID_CREDENTIALS') return step === 'sign-up' ? 'existing-account' : 'wrong-password'
+  if (e.code === 'OTP_INVALID') return 'wrong-code'
+  if (e.code === 'OTP_EXPIRED') return 'code-expired'
+  // A resend on cooldown: the current code still works (the 429 hands its token back, question 4)
+  if (
+    e.code === 'EMAIL_VERIFICATION_RESEND_LIMIT' ||
+    e.code === 'PASSWORD_RESET_RESEND_LIMIT' ||
+    (e.status === 429 && typeof e.details?.challengeToken === 'string')
+  ) {
     return 'code-sent-recently'
   }
+  // Before the codes above, every one of these was a 401 AUTH_REQUIRED; still read that way
   if (e.status === 401 && e.code === 'AUTH_REQUIRED') {
     if (step === 'sign-in') return 'wrong-password'
     // Sign-up with an email that has a verified account and a different password
@@ -144,9 +159,9 @@ function authProblemKind(error: unknown, step: AuthStep): AuthProblemKind | null
 
 /**
  * What went wrong on an auth screen, with a title and a sentence, or null to fall back to `errorMessage`.
- * The API returns 401 AUTH_REQUIRED for a wrong password and for a wrong or expired code, so the screen
- * decides what it means (roadmap fact 4, backend question 3). A missing account is a 401 from sign-in and a
- * 404 from asking for a verification code; both read the same.
+ * Since 2026-12-28 the server names a wrong password (`INVALID_CREDENTIALS`) and a wrong or expired code
+ * (`OTP_INVALID`, `OTP_EXPIRED`). An older 401 `AUTH_REQUIRED` is still read by screen. A missing account is a
+ * 401 from sign-in and a 404 from asking for a verification code; both read the same.
  */
 /** The words for an auth problem the screen found itself (e.g. a reset code for an email without an account). */
 export function authProblemFor(kind: AuthProblemKind): AuthProblem {

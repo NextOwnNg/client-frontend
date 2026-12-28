@@ -57,8 +57,9 @@ export const AREAS: Record<Area, AreaRule> = {
   // Not on the server yet
   saved: { source: 'mock', production: 'demo' },
   feed: hidden,
-  messages: hidden,
-  notifications: hidden,
+  // Live: conversations (one per offer) and notifications (Phase 6)
+  messages: { source: 'live', production: 'on' },
+  notifications: { source: 'live', production: 'on' },
   blocks: hidden,
   appeals: hidden,
   promotion: hidden,

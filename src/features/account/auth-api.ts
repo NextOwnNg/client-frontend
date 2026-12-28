@@ -2,16 +2,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { meKey } from '@/features/account/api'
 import { useChallengeStore } from '@/features/account/challenge'
 import { toMe } from '@/features/account/me-dto'
-import {
-  emailCodeResentSchema,
-  parseCodeOutcome,
-  passwordResetRequestedSchema,
-  passwordResetResentSchema,
-  sessionStartResponseSchema,
-  verifyEmailChallengeSchema,
-  type MemberSession,
-} from '@/lib/api/contract-gaps'
-import { parseGap, unwrapUnknown } from '@/lib/api/envelope'
+import { sessionStartResponseSchema } from '@/lib/api/contract-gaps'
+import { parseGap, unwrap, unwrapUnknown } from '@/lib/api/envelope'
 import {
   authControllerCompletePasswordReset,
   authControllerCreateSession,
@@ -20,26 +12,31 @@ import {
   authControllerResendEmailVerification,
   authControllerResendPasswordReset,
   authControllerVerifyEmail,
-  type MeResponseDto,
+  type CreateMemberSessionResponseDto,
 } from '@/lib/api/sdk'
 import { applyMe } from '@/stores/session'
 import type { Me } from '@/types/api'
 
 /**
- * The sign-in, sign-up, email code and password reset calls (roadmap Phase 1). Only the lazily loaded auth
- * pages use this module, so the generated SDK stays off first-load pages.
+ * The sign-in, sign-up, email code and password reset calls (roadmap Phase 1), on the responses the OpenAPI
+ * document describes since 2026-12-28. Only the lazily loaded auth pages use this module, so the generated SDK
+ * stays off first-load pages.
  */
 
 /** Where `POST /auth/session` left the person: signed in, or waiting for an emailed code. */
 export type SessionStart =
-  | { kind: 'session'; me: Me; nextStep: MemberSession['next_step'] }
+  | { kind: 'session'; me: Me; nextStep: CreateMemberSessionResponseDto['next_step'] }
   | { kind: 'verify'; token: string; resendAfterSeconds: number }
 
-/** What a correct code led to: a session, or a finished step the person signs in after. */
-export type CodeResult = { kind: 'session'; me: Me; nextStep: MemberSession['next_step'] } | { kind: 'done' }
+/** What a correct code led to: a session (verify), or a finished step the person signs in after (reset). */
+export type CodeResult =
+  { kind: 'session'; me: Me; nextStep: CreateMemberSessionResponseDto['next_step'] } | { kind: 'done' }
 
 /** A code was emailed. `token` is null after a reset request for an email without an account. */
 export type CodeSent = { token: string | null; resendAfterSeconds: number }
+
+/** The reset token is typed as an object by the generator; on the wire it's a string or null. */
+const tokenOf = (value: unknown): string | null => (typeof value === 'string' && value ? value : null)
 
 /** A code step finished without a session: its token is spent, so forget it. */
 function finished(): CodeResult {
@@ -50,8 +47,8 @@ function finished(): CodeResult {
 /** Signed in: the member goes into the cache and the session store at once, so the next route sees them. */
 function useSignedIn() {
   const queryClient = useQueryClient()
-  return (session: MemberSession) => {
-    const me = toMe(session.user as unknown as MeResponseDto)
+  return (session: CreateMemberSessionResponseDto) => {
+    const me = toMe(session.user)
     queryClient.setQueryData(meKey, me)
     applyMe(me)
     useChallengeStore.getState().clear()
@@ -64,8 +61,9 @@ function useStartSession(createAccount: boolean) {
   return useMutation({
     mutationFn: async (body: { email: string; password: string }): Promise<SessionStart> => {
       const res = await authControllerCreateSession({ body: { ...body, ...(createAccount && { createAccount }) } })
+      // The document lists only the session reply; the "check your email" reply is still a contract gap
       const outcome = parseGap(sessionStartResponseSchema, unwrapUnknown(res), 'POST /auth/session')
-      if ('user' in outcome) return signedIn(outcome)
+      if ('user' in outcome) return signedIn(outcome as unknown as CreateMemberSessionResponseDto)
       return { kind: 'verify', token: outcome.challengeToken, resendAfterSeconds: outcome.resendAfterSeconds }
     },
   })
@@ -81,7 +79,7 @@ export function useRequestEmailCode() {
   return useMutation({
     mutationFn: async (email: string): Promise<CodeSent> => {
       const res = await authControllerRequestEmailVerification({ body: { email } })
-      const sent = parseGap(verifyEmailChallengeSchema, unwrapUnknown(res), 'POST /auth/email-verification/request')
+      const sent = unwrap(res)
       return { token: sent.challengeToken, resendAfterSeconds: sent.resendAfterSeconds }
     },
   })
@@ -92,8 +90,8 @@ export function useResendEmailCode() {
   return useMutation({
     mutationFn: async (challengeToken: string): Promise<CodeSent> => {
       const res = await authControllerResendEmailVerification({ body: { challengeToken } })
-      const sent = parseGap(emailCodeResentSchema, unwrapUnknown(res), 'POST /auth/email-verification/resend')
-      return { token: challengeToken, resendAfterSeconds: sent.resendAfterSeconds }
+      const sent = unwrap(res)
+      return { token: sent.challengeToken, resendAfterSeconds: sent.resendAfterSeconds }
     },
   })
 }
@@ -102,9 +100,9 @@ export function useVerifyEmail() {
   const signedIn = useSignedIn()
   return useMutation({
     mutationFn: async (body: { challengeToken: string; code: string }): Promise<CodeResult> => {
+      // A correct code signs the person in: the session cookies come with this answer (backend question 1)
       const res = await authControllerVerifyEmail({ body })
-      const outcome = parseCodeOutcome(unwrapUnknown(res), 'POST /auth/email-verification/verify')
-      return outcome.kind === 'session' ? signedIn(outcome.session) : finished()
+      return signedIn(unwrap(res))
     },
   })
 }
@@ -113,8 +111,8 @@ export function useRequestPasswordReset() {
   return useMutation({
     mutationFn: async (email: string): Promise<CodeSent> => {
       const res = await authControllerRequestPasswordReset({ body: { email } })
-      const sent = parseGap(passwordResetRequestedSchema, unwrapUnknown(res), 'POST /auth/password/reset/request')
-      return { token: sent.challengeToken, resendAfterSeconds: sent.resendAfterSeconds }
+      const sent = unwrap(res)
+      return { token: tokenOf(sent.challengeToken), resendAfterSeconds: sent.resendAfterSeconds }
     },
   })
 }
@@ -124,19 +122,18 @@ export function useResendPasswordReset() {
   return useMutation({
     mutationFn: async (challengeToken: string): Promise<CodeSent> => {
       const res = await authControllerResendPasswordReset({ body: { challengeToken } })
-      const sent = parseGap(passwordResetResentSchema, unwrapUnknown(res), 'POST /auth/password/reset/resend')
-      return { token: sent.challengeToken, resendAfterSeconds: sent.resendAfterSeconds }
+      const sent = unwrap(res)
+      return { token: tokenOf(sent.challengeToken) ?? challengeToken, resendAfterSeconds: sent.resendAfterSeconds }
     },
   })
 }
 
 export function useCompletePasswordReset() {
-  const signedIn = useSignedIn()
   return useMutation({
     mutationFn: async (body: { challengeToken: string; code: string; password: string }): Promise<CodeResult> => {
-      const res = await authControllerCompletePasswordReset({ body })
-      const outcome = parseCodeOutcome(unwrapUnknown(res), 'POST /auth/password/reset/complete')
-      return outcome.kind === 'session' ? signedIn(outcome.session) : finished()
+      // The password changes and every session ends; the person signs in with the new one (`next_step: sign_in`)
+      unwrap(await authControllerCompletePasswordReset({ body }))
+      return finished()
     },
   })
 }

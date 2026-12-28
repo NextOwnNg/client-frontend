@@ -101,7 +101,7 @@ load()
 export type Cooldown = { ok: false; reason: 'cooldown'; retryAfterSeconds: number }
 export type CodeCheck =
   | { ok: true; email: string }
-  | { ok: false; reason: 'invalid' }
+  | { ok: false; reason: 'invalid' | 'expired' }
   | { ok: false; reason: 'locked'; retryAfterSeconds: number }
 export type SessionStart =
   | { ok: true; kind: 'session'; user: Me }
@@ -142,7 +142,7 @@ function checkCode(purpose: Purpose, token: string, code: string): CodeCheck {
   const entry = challenges.get(token)
   if (!entry || entry.purpose !== purpose) return { ok: false, reason: 'invalid' }
   if (entry.locked) return { ok: false, reason: 'locked', retryAfterSeconds: LOCK_SECONDS }
-  if (entry.expiresAt <= Date.now()) return { ok: false, reason: 'invalid' }
+  if (entry.expiresAt <= Date.now()) return { ok: false, reason: 'expired' }
   if (code !== SAMPLE_CODE) {
     entry.attempts += 1
     if (entry.attempts >= MAX_ATTEMPTS) {

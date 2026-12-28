@@ -4,9 +4,19 @@ import { TextAreaField } from '@/components/ui/TextAreaField'
 import { TextField } from '@/components/ui/TextField'
 import { conditionHelp } from '@/lib/copy/labels'
 import { conditionLabel } from '@/lib/copy/status'
-import type { ItemCondition } from '@/types/api'
+import type { ItemCondition, OwnershipDeclaration } from '@/types/api'
 import type { StepProps } from '@/features/selling/components/wizard-step'
 import { FieldAnchor } from '@/components/ui/FieldAnchor'
+
+/** Either answer confirms the seller may trade it; the second is shown to buyers. */
+const ownershipOptions: { value: OwnershipDeclaration; title: string; description: string }[] = [
+  { value: 'OWNS_ITEM', title: 'I own it', description: 'It’s mine, and I’m free to sell or swap it.' },
+  {
+    value: 'AUTHORISED_TO_SELL',
+    title: 'I’m selling it for the owner',
+    description: 'The owner asked me to sell or swap it. Buyers will see it’s listed on their behalf.',
+  },
+]
 
 export function ConditionStep({ input, change, errors }: StepProps) {
   return (
@@ -63,13 +73,14 @@ export function ConditionStep({ input, change, errors }: StepProps) {
         />
       </FieldAnchor>
       <FieldAnchor name="ownershipConfirmed">
-        <Checkbox
-          checked={input.ownershipConfirmed}
-          onChange={(ownershipConfirmed) => change({ ownershipConfirmed })}
+        <RadioCards<OwnershipDeclaration>
+          label="Do you own this item?"
+          options={ownershipOptions}
+          // A draft confirmed with the old checkbox is the seller's own
+          value={input.ownershipDeclaration ?? (input.ownershipConfirmed ? 'OWNS_ITEM' : null)}
+          onChange={(ownershipDeclaration) => change({ ownershipDeclaration, ownershipConfirmed: true })}
           error={errors.ownershipConfirmed}
-        >
-          This item belongs to me, and I’m free to sell or swap it
-        </Checkbox>
+        />
       </FieldAnchor>
     </div>
   )

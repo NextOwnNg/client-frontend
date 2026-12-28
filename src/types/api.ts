@@ -35,6 +35,8 @@ export type PublicSeller = {
   areaName: string
 }
 
+export type OwnershipDeclaration = 'OWNS_ITEM' | 'AUTHORISED_TO_SELL'
+
 export type ListingSummary = {
   id: string
   slug: string
@@ -55,6 +57,8 @@ export type ListingSummary = {
   sample?: boolean
   /** A paid promotion is running on it (it's live and labelled Promoted). */
   promoted: boolean
+  /** The seller lists it for its owner (OpenAPI document, 2026-12-28). */
+  listedOnBehalfOfOwner?: boolean
 }
 
 /** Full public listing (PRD FE-LDT-01). Removed listings come back stripped: no photos, text or seller. */
@@ -130,6 +134,8 @@ export type ListingInput = {
   repairs: string
   accessories: string
   ownershipConfirmed: boolean
+  /** Owns it, or sells it for the owner (shown to buyers as "Listed on behalf of the owner"). Null until answered. */
+  ownershipDeclaration: OwnershipDeclaration | null
   modes: TradeMode[]
   askingKobo: number | null
   desiredSwap: string
@@ -351,6 +357,8 @@ export type Review = {
   createdAt: string
 }
 
+export type DealPerson = Pick<PublicSeller, 'id' | 'displayName'>
+
 export type Transaction = {
   id: string
   offerId: string
@@ -359,8 +367,9 @@ export type Transaction = {
   /** Sent back as `expectedVersion` on every change, so a stale screen can't overwrite a newer state. */
   version: number
   viewerRole: 'offerer' | 'owner'
-  offerer: PublicSeller
-  owner: PublicSeller
+  /** The server sends only these two facts about each person on a deal. */
+  offerer: DealPerson
+  owner: DealPerson
   agreement: AgreementSnapshot
   meeting: Meeting | null
   /** When each person confirmed their side, or null. */
@@ -481,9 +490,12 @@ export type NotificationKind =
   | 'PROMOTION_ENDED'
 
 /** An in-app alert (FE-NTF-01). The text says what happened then; `link` opens where things stand now. */
+/** What a notification is about, as the server groups them. */
+export type NotificationType = 'OFFER' | 'MESSAGE' | 'TRANSACTION' | 'LISTING' | 'SYSTEM'
+
 export type AppNotification = {
   id: string
-  kind: NotificationKind
+  kind: NotificationType
   title: string
   body?: string
   link: string

@@ -165,7 +165,7 @@ export function OfferThread({
       <ListingPin listing={offer.listing} ownerName={offer.owner.displayName} label="Offer for" />
       {canMessageAboutOffers() && (
         <Link
-          to={`/messages?offer=${offer.id}`}
+          to={`/messages/${offer.id}`}
           className="-mt-2 inline-flex min-h-11 items-center gap-1.5 self-start rounded-control text-compact font-semibold text-action underline-offset-4 hover:underline"
         >
           <MessageCircle aria-hidden className="size-4" />

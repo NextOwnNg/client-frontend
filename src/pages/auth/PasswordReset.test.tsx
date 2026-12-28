@@ -1,6 +1,5 @@
 import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { http, HttpResponse } from 'msw'
 import { afterEach, describe, expect, it } from 'vitest'
 import { routes } from '@/app/router'
 import { useChallengeStore } from '@/features/account/challenge'
@@ -8,23 +7,6 @@ import { apiClient } from '@/lib/api/client'
 import { mockAuth, SAMPLE_CODE, SAMPLE_MEMBER_EMAIL } from '@/mocks/db/auth'
 import { server } from '@/test/msw/server'
 import { renderWithProviders } from '@/test/utils'
-
-const API = import.meta.env.VITE_API_BASE_URL
-
-const memberDto = {
-  id: 'u-tolu',
-  email: SAMPLE_MEMBER_EMAIL,
-  displayName: 'Tolu A.',
-  areaId: null,
-  interests: [],
-  phoneLast4: null,
-  onboarded: true,
-  restricted: false,
-  marketingOptIn: false,
-  reviewCount: 0,
-  memberSince: '2026-03-12T09:00:00.000Z',
-  deletionRequestedAt: null,
-}
 
 /** Counts requests to a path from now on. */
 function countRequests(pathname: string) {
@@ -141,25 +123,8 @@ describe('Forgot password', () => {
     // The old password no longer works; the new one does
     await expect(
       apiClient.post('/auth/session', { email: SAMPLE_MEMBER_EMAIL, password: 'nextown-pilot' }),
-    ).rejects.toMatchObject({ code: 'AUTH_REQUIRED' })
+    ).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS' })
     await apiClient.post('/auth/session', { email: SAMPLE_MEMBER_EMAIL, password: 'a new password' })
-  })
-
-  it('signs the member in and lands on next when the server starts a session', async () => {
-    server.use(
-      http.post(`${API}/auth/password/reset/complete`, () =>
-        HttpResponse.json({
-          success: true,
-          data: { user: { ...memberDto, onboarded: true }, isNew: false, next_step: 'ready' },
-          request_id: 'r',
-        }),
-      ),
-    )
-    const { router } = await askForCode(SAMPLE_MEMBER_EMAIL)
-
-    await fillReset(SAMPLE_CODE)
-
-    await waitFor(() => expect(path(router)).toBe('/me'))
   })
 
   it('after a reload, offers a new code instead of a form that can’t work', async () => {

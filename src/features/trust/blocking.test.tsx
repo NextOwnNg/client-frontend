@@ -39,7 +39,7 @@ describe('Blocking (FE-TRU-02, DSC-08)', () => {
   })
 
   it('turns the chat composer into a notice, with Unblock beside it', async () => {
-    await open('/messages/m-xbox')
+    await open('/messages/o-xbox-accepted')
 
     await userEvent.click(screen.getByRole('button', { name: 'Block Chidi O.' }))
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Block' }))

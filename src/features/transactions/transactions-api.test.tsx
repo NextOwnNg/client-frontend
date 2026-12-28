@@ -1,16 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { http, HttpResponse } from 'msw'
 import { createElement, type ReactNode } from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { fetchTransaction, useTransactionMutation, useTransactions } from '@/features/transactions/api'
-import { rememberConfirmed, withOwnConfirmation } from '@/features/transactions/confirmed-here'
 import { isNotFound } from '@/lib/api/error-checks'
 import { mockAuth, SAMPLE_MEMBER_ID } from '@/mocks/db/auth'
 import { server } from '@/test/msw/server'
-import type { Transaction } from '@/types/api'
+import { useSessionStore } from '@/stores/session'
 
-const API = import.meta.env.VITE_API_BASE_URL
 const XBOX = 't-o-xbox-accepted'
 const IPAD = 't-o-ipad-completed'
 
@@ -35,9 +32,15 @@ function posts() {
 
 afterEach(() => server.events.removeAllListeners())
 
-describe('deals joined from the summary, the offer and the reviews', () => {
+/** Signs in on the mock and in the session, which tells a deal which side the reader is on. */
+function signInAs(id: string) {
+  mockAuth.signInAs(id)
+  useSessionStore.setState({ status: 'member', userId: id })
+}
+
+describe('deals from the transaction detail and their reviews', () => {
   it('reads a deal with its terms and people from the accepted offer, and its version', async () => {
-    mockAuth.signInAs(SAMPLE_MEMBER_ID)
+    signInAs(SAMPLE_MEMBER_ID)
     const tx = await fetchTransaction(XBOX)
 
     expect(tx).toMatchObject({ id: XBOX, status: 'AWAITING_HANDOVER', version: 1, viewerRole: 'offerer' })
@@ -46,7 +49,7 @@ describe('deals joined from the summary, the offer and the reviews', () => {
   })
 
   it('reads a completed deal’s reviews, so the reader can review once', async () => {
-    mockAuth.signInAs(SAMPLE_MEMBER_ID)
+    signInAs(SAMPLE_MEMBER_ID)
     const tx = await fetchTransaction(IPAD)
 
     expect(tx.status).toBe('COMPLETED')
@@ -54,16 +57,26 @@ describe('deals joined from the summary, the offer and the reviews', () => {
     expect(tx.review.mine).toBeUndefined()
   })
 
-  it('treats a deal whose offer can’t be found as not found', async () => {
-    mockAuth.signInAs(SAMPLE_MEMBER_ID)
-    server.use(http.get(`${API}/offers`, () => HttpResponse.json({ success: true, data: [], request_id: 'r' })))
+  it('reads the terms from the deal itself, without reading the offers, when its snapshot is there', async () => {
+    signInAs(SAMPLE_MEMBER_ID)
+    let offersRead = 0
+    server.events.on('request:start', ({ request }) => {
+      if (new URL(request.url).pathname.endsWith('/offers')) offersRead += 1
+    })
 
+    const tx = await fetchTransaction(XBOX)
+    expect(tx.agreement.listingItem.title).toBeTruthy()
+    expect(offersRead).toBe(0)
+  })
+
+  it('reports a deal that isn’t the member’s as not found', async () => {
+    signInAs('u-zainab')
     const error = await fetchTransaction(XBOX).catch((e: unknown) => e)
     expect(isNotFound(error)).toBe(true)
   })
 
-  it('lists deals joined to their offers, leaving out any without one', async () => {
-    mockAuth.signInAs(SAMPLE_MEMBER_ID)
+  it('lists the member’s deals with their terms', async () => {
+    signInAs(SAMPLE_MEMBER_ID)
     const { result } = renderHook(() => useTransactions(), { wrapper: wrapper() })
 
     await waitFor(() => expect(result.current.data).toBeDefined())
@@ -72,7 +85,7 @@ describe('deals joined from the summary, the offer and the reviews', () => {
   })
 
   it('confirms with the live body and the deal’s version, then reads the deal again', async () => {
-    mockAuth.signInAs(SAMPLE_MEMBER_ID)
+    signInAs(SAMPLE_MEMBER_ID)
     const seen = posts()
     const tx = await fetchTransaction(XBOX)
     const { result } = renderHook(() => useTransactionMutation(tx), { wrapper: wrapper() })
@@ -89,7 +102,7 @@ describe('deals joined from the summary, the offer and the reviews', () => {
   })
 
   it('posts a review to the deal’s reviews with its version', async () => {
-    mockAuth.signInAs(SAMPLE_MEMBER_ID)
+    signInAs(SAMPLE_MEMBER_ID)
     const seen = posts()
     const tx = await fetchTransaction(IPAD)
     const { result } = renderHook(() => useTransactionMutation(tx), { wrapper: wrapper() })
@@ -102,27 +115,5 @@ describe('deals joined from the summary, the offer and the reviews', () => {
     await waitFor(() => expect(seen).toHaveLength(1))
     expect(seen[0]!.path).toMatch(new RegExp(`/transactions/${IPAD}/reviews$`))
     expect(seen[0]!.body).toEqual({ rating: 5, note: 'On time', expectedVersion: tx.version })
-  })
-})
-
-describe('the member’s own confirmation, remembered on this device', () => {
-  const live = {
-    id: 't-live',
-    status: 'AWAITING_HANDOVER',
-    viewerRole: 'owner',
-    confirmations: { offerer: null, owner: null },
-  } as Transaction
-
-  it('shows the member’s confirmation made here while the server doesn’t report it', () => {
-    expect(withOwnConfirmation(live).confirmations.owner).toBeNull()
-    rememberConfirmed(live, '2026-12-27T10:00:00.000Z')
-    expect(withOwnConfirmation(live).confirmations).toEqual({ offerer: null, owner: '2026-12-27T10:00:00.000Z' })
-  })
-
-  it('never overrides a confirmation the response carries', () => {
-    const other = { ...live, id: 't-live-2' }
-    rememberConfirmed(other, '2026-12-27T10:00:00.000Z')
-    const reported = { ...other, confirmations: { offerer: null, owner: '2026-12-26T09:00:00.000Z' } }
-    expect(withOwnConfirmation(reported).confirmations.owner).toBe('2026-12-26T09:00:00.000Z')
   })
 })

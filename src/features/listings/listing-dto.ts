@@ -33,10 +33,18 @@ function person<T extends PublicSellerResponseDto | PublicUserProfileResponseDto
   }
 }
 
+/**
+ * The server stands in `/brand/og-default.png` (a relative path to a share banner) when a photo is missing
+ * (2026-12-28, backend question 10). That's not a photo of the item, so it reads as none: "Photo unavailable".
+ */
+const SERVER_FALLBACK = '/brand/og-default.png'
+const photo = <T extends { url: string }>(image: T): T =>
+  image.url === SERVER_FALLBACK ? { ...image, url: '' } : image
+
 /** A public listing card. Not promoted unless the mock's promotion area says so. */
 export function toListingSummary(dto: PublicListingSummaryDto & ListingExtras): ListingSummary {
   const { sample, promoted, ...rest } = dto
-  return { ...rest, ...(sample && { sample }), promoted: promoted ?? false }
+  return { ...rest, cover: photo(rest.cover), ...(sample && { sample }), promoted: promoted ?? false }
 }
 
 /** The public listing page. `viewer` (did I block this seller) only comes from the mock's blocks area. */
@@ -46,7 +54,7 @@ export function toListingDetail(
   const { seller, viewer, ...rest } = dto
   return {
     ...toListingSummary(rest),
-    images: rest.images,
+    images: rest.images.map(photo),
     description: rest.description,
     defects: rest.defects,
     categoryFields: rest.categoryFields,

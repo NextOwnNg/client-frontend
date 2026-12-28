@@ -11,7 +11,8 @@ import { renderWithProviders } from '@/test/utils'
 
 const API = import.meta.env.VITE_API_BASE_URL
 
-async function openThread(path = '/messages/m-xbox') {
+/** Conversations are keyed by their offer, as on the live API. */
+async function openThread(path = '/messages/o-xbox-accepted') {
   const utils = renderWithProviders(routes, { initialPath: path })
   await screen.findByRole('heading', { level: 1, name: /Chidi O\./ })
   return utils
@@ -31,7 +32,7 @@ describe('Conversation (FE-MSG-01..06, UX-20)', () => {
   it('opens from an offer, with the item, the other person and the notice', async () => {
     const { router } = renderWithProviders(routes, { initialPath: '/messages?offer=o-xbox-accepted' })
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/messages/m-xbox'))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/messages/o-xbox-accepted'))
     expect(await screen.findByRole('heading', { level: 1, name: 'Chidi O.' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Xbox Series X · 1TB' })).toHaveAttribute('href', '/listings/xbox-series-x')
     expect(screen.getByText(copy.chatNote)).toBeInTheDocument()
@@ -67,15 +68,15 @@ describe('Conversation (FE-MSG-01..06, UX-20)', () => {
     expect(within(log()).queryByText('Sending…')).not.toBeInTheDocument()
   })
 
-  it('retries a message whose answer was lost, and shows it once (FE-MSG-02)', async () => {
+  it('retries a message whose answer was lost, finds it stored, and shows it once (FE-MSG-02)', async () => {
     const user = userEvent.setup()
     // The server stores the message, then the answer never arrives
     server.use(
       http.post(
         `${API}/conversations/:id/messages`,
         async ({ request }) => {
-          const { clientId, body } = (await request.json()) as { clientId: string; body: string }
-          messagesDb.send(messagesDb.get('m-xbox', SAMPLE_MEMBER_ID)!, SAMPLE_MEMBER_ID, clientId, body)
+          const { body } = (await request.json()) as { body: string }
+          messagesDb.send(messagesDb.get('m-xbox', SAMPLE_MEMBER_ID)!, SAMPLE_MEMBER_ID, 'lost-answer', body)
           return HttpResponse.json({ code: 'SERVER_ERROR' }, { status: 503 })
         },
         { once: true },
@@ -107,7 +108,7 @@ describe('Conversation (FE-MSG-01..06, UX-20)', () => {
     const { queryClient } = await openThread()
 
     mockMessages.otherPartyReplies('m-xbox', 'Are you free tomorrow at 4?')
-    await queryClient.invalidateQueries({ queryKey: ['conversations', 'one', 'm-xbox'] })
+    await queryClient.invalidateQueries({ queryKey: ['conversations', 'one', 'o-xbox-accepted'] })
 
     expect(await within(log()).findByText('Are you free tomorrow at 4?')).toBeInTheDocument()
     await waitFor(() =>
@@ -138,7 +139,7 @@ describe('Conversation (FE-MSG-01..06, UX-20)', () => {
 
   it('doesn’t reveal someone else’s conversation', async () => {
     mockAuth.signInAs('u-zainab')
-    renderWithProviders(routes, { initialPath: '/messages/m-xbox' })
+    renderWithProviders(routes, { initialPath: '/messages/o-xbox-accepted' })
 
     expect(await screen.findByRole('heading', { name: 'We couldn’t find that conversation' })).toBeInTheDocument()
   })
@@ -165,7 +166,7 @@ describe('Messages inbox', () => {
     renderWithProviders(routes, { initialPath: '/offers/o-ps4-counter' })
     expect(await screen.findByRole('link', { name: 'Message Ibrahim S.' })).toHaveAttribute(
       'href',
-      '/messages?offer=o-ps4-counter',
+      '/messages/o-ps4-counter',
     )
   })
 })
