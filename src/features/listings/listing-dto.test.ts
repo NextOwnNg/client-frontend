@@ -88,7 +88,12 @@ describe('listing DTOs', () => {
       sample: true,
       promoted: true,
       viewer: { blockedSeller: true },
-      seller: { ...seed.seller, rating: 4.5, avatarUrl: '/a.webp' },
+      // The avatar URL is a string on the wire; the generator types it as an object
+      seller: {
+        ...seed.seller,
+        rating: 4.5,
+        avatarUrl: '/a.webp' as unknown as PublicListingDetailDto['seller']['avatarUrl'],
+      },
     }
 
     expect(toListingDetail(mock)).toMatchObject({

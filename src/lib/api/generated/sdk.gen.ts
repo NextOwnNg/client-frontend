@@ -2,7 +2,7 @@
 
 import { type Client, type ClientMeta, formDataBodySerializer, type Options as Options2, type RequestResult, type TDataShape } from './client';
 import { client } from './client.gen';
-import type { AdminAuthControllerCompletePasswordResetData, AdminAuthControllerCompletePasswordResetResponses, AdminAuthControllerCreateSessionData, AdminAuthControllerCreateSessionErrors, AdminAuthControllerCreateSessionResponses, AdminAuthControllerGetRefreshCsrfData, AdminAuthControllerGetRefreshCsrfErrors, AdminAuthControllerGetRefreshCsrfResponses, AdminAuthControllerGetSessionData, AdminAuthControllerGetSessionErrors, AdminAuthControllerGetSessionResponses, AdminAuthControllerRefreshData, AdminAuthControllerRefreshErrors, AdminAuthControllerRefreshResponses, AdminAuthControllerRequestPasswordResetData, AdminAuthControllerRequestPasswordResetResponses, AdminAuthControllerResendPasswordResetData, AdminAuthControllerResendPasswordResetResponses, AdminAuthControllerResendSecondFactorData, AdminAuthControllerResendSecondFactorErrors, AdminAuthControllerResendSecondFactorResponses, AdminAuthControllerSignOutData, AdminAuthControllerSignOutErrors, AdminAuthControllerSignOutResponses, AdminAuthControllerVerifySecondFactorData, AdminAuthControllerVerifySecondFactorErrors, AdminAuthControllerVerifySecondFactorResponses, AdminOperationsControllerActOnCaseData, AdminOperationsControllerActOnCaseResponses, AdminOperationsControllerAddCaseNoteData, AdminOperationsControllerAddCaseNoteResponses, AdminOperationsControllerAssignCaseData, AdminOperationsControllerAssignCaseResponses, AdminOperationsControllerDashboardData, AdminOperationsControllerDashboardResponses, AdminOperationsControllerGetAssignableStaffData, AdminOperationsControllerGetAssignableStaffResponses, AdminOperationsControllerGetCaseData, AdminOperationsControllerGetCaseResponses, AdminOperationsControllerGetTransactionData, AdminOperationsControllerGetTransactionResponses, AdminOperationsControllerInviteStaffData, AdminOperationsControllerInviteStaffResponses, AdminOperationsControllerListAuditLogData, AdminOperationsControllerListAuditLogResponses, AdminOperationsControllerListCasesData, AdminOperationsControllerListCasesResponses, AdminOperationsControllerListStaffData, AdminOperationsControllerListStaffResponses, AdminOperationsControllerReleaseReservationData, AdminOperationsControllerReleaseReservationResponses, AdminOperationsControllerResendInviteData, AdminOperationsControllerResendInviteResponses, AdminOperationsControllerResolveTransactionData, AdminOperationsControllerResolveTransactionResponses, AdminOperationsControllerRevokeInviteData, AdminOperationsControllerRevokeInviteResponses, AdminOperationsControllerRevokeStaffData, AdminOperationsControllerRevokeStaffResponses, AuthControllerCompletePasswordResetData, AuthControllerCompletePasswordResetErrors, AuthControllerCompletePasswordResetResponses, AuthControllerCreateSessionData, AuthControllerCreateSessionErrors, AuthControllerCreateSessionResponses, AuthControllerGetMeData, AuthControllerGetMeErrors, AuthControllerGetMeResponses, AuthControllerGetRefreshCsrfData, AuthControllerGetRefreshCsrfErrors, AuthControllerGetRefreshCsrfResponses, AuthControllerLogoutData, AuthControllerLogoutErrors, AuthControllerLogoutResponses, AuthControllerRefreshData, AuthControllerRefreshErrors, AuthControllerRefreshResponses, AuthControllerRequestDeletionData, AuthControllerRequestDeletionErrors, AuthControllerRequestDeletionResponses, AuthControllerRequestEmailVerificationData, AuthControllerRequestEmailVerificationResponses, AuthControllerRequestPasswordResetData, AuthControllerRequestPasswordResetResponses, AuthControllerResendEmailVerificationData, AuthControllerResendEmailVerificationErrors, AuthControllerResendEmailVerificationResponses, AuthControllerResendPasswordResetData, AuthControllerResendPasswordResetErrors, AuthControllerResendPasswordResetResponses, AuthControllerUpdateMeData, AuthControllerUpdateMeErrors, AuthControllerUpdateMeResponses, AuthControllerVerifyEmailData, AuthControllerVerifyEmailErrors, AuthControllerVerifyEmailResponses, CatalogAdminControllerCreateAreaData, CatalogAdminControllerCreateAreaErrors, CatalogAdminControllerCreateAreaResponses, CatalogAdminControllerCreateCategoryData, CatalogAdminControllerCreateCategoryErrors, CatalogAdminControllerCreateCategoryResponses, CatalogAdminControllerCreateCityData, CatalogAdminControllerCreateCityErrors, CatalogAdminControllerCreateCityResponses, CatalogAdminControllerDeactivateCategoryData, CatalogAdminControllerDeactivateCategoryResponses, CatalogAdminControllerGetCategoryData, CatalogAdminControllerGetCategoryResponses, CatalogAdminControllerListCategoriesData, CatalogAdminControllerListCategoriesResponses, CatalogAdminControllerUpdateCategoryData, CatalogAdminControllerUpdateCategoryResponses, CitiesControllerListActiveData, CitiesControllerListActiveResponses, HealthControllerCheckData, HealthControllerCheckResponses, HealthControllerReadinessData, HealthControllerReadinessErrors, HealthControllerReadinessResponses, ListingReviewsControllerGetDetailData, ListingReviewsControllerGetDetailErrors, ListingReviewsControllerGetDetailResponses, ListingReviewsControllerListData, ListingReviewsControllerListErrors, ListingReviewsControllerListResponses, ListingReviewsControllerOverturnData, ListingReviewsControllerOverturnErrors, ListingReviewsControllerOverturnResponses, ListingReviewsControllerReasonCodesData, ListingReviewsControllerReasonCodesErrors, ListingReviewsControllerReasonCodesResponses, ListingReviewsControllerReviewData, ListingReviewsControllerReviewErrors, ListingReviewsControllerReviewResponses, ListingsControllerCloseData, ListingsControllerCloseResponses, ListingsControllerCreateDraftData, ListingsControllerCreateDraftErrors, ListingsControllerCreateDraftResponses, ListingsControllerDeleteDraftData, ListingsControllerDeleteDraftErrors, ListingsControllerDeleteDraftResponses, ListingsControllerGetMineData, ListingsControllerGetMineErrors, ListingsControllerGetMineResponses, ListingsControllerListMineData, ListingsControllerListMineErrors, ListingsControllerListMineResponses, ListingsControllerPublishDraftData, ListingsControllerPublishDraftErrors, ListingsControllerPublishDraftResponses, ListingsControllerRenewData, ListingsControllerRenewResponses, ListingsControllerUpdateDraftData, ListingsControllerUpdateDraftErrors, ListingsControllerUpdateDraftResponses, MediaControllerUploadData, MediaControllerUploadErrors, MediaControllerUploadResponses, MessagingControllerGetConversationData, MessagingControllerGetConversationResponses, MessagingControllerListConversationsData, MessagingControllerListConversationsResponses, MessagingControllerListNotificationsData, MessagingControllerListNotificationsResponses, MessagingControllerMarkNotificationReadData, MessagingControllerMarkNotificationReadResponses, MessagingControllerMarkReadData, MessagingControllerMarkReadResponses, MessagingControllerSendMessageData, MessagingControllerSendMessageResponses, OffersControllerAcceptData, OffersControllerAcceptErrors, OffersControllerAcceptResponses, OffersControllerCounterData, OffersControllerCounterErrors, OffersControllerCounterResponses, OffersControllerCreateData, OffersControllerCreateErrors, OffersControllerCreateMyItemData, OffersControllerCreateMyItemErrors, OffersControllerCreateMyItemResponses, OffersControllerCreateResponses, OffersControllerDeclineData, OffersControllerDeclineErrors, OffersControllerDeclineResponses, OffersControllerGetMineData, OffersControllerGetMineErrors, OffersControllerGetMineResponses, OffersControllerListMineData, OffersControllerListMineErrors, OffersControllerListMineResponses, OffersControllerListMyItemsData, OffersControllerListMyItemsErrors, OffersControllerListMyItemsResponses, OffersControllerWithdrawData, OffersControllerWithdrawErrors, OffersControllerWithdrawResponses, PublicCategoriesControllerListData, PublicCategoriesControllerListResponses, PublicListingsControllerGetBySlugOrIdData, PublicListingsControllerGetBySlugOrIdErrors, PublicListingsControllerGetBySlugOrIdResponses, PublicListingsControllerListData, PublicListingsControllerListErrors, PublicListingsControllerListResponses, PublicListingsControllerSuggestData, PublicListingsControllerSuggestResponses, PublicUsersControllerGetListingsData, PublicUsersControllerGetListingsErrors, PublicUsersControllerGetListingsResponses, PublicUsersControllerGetProfileData, PublicUsersControllerGetProfileErrors, PublicUsersControllerGetProfileResponses, RealtimeControllerConversationData, RealtimeControllerConversationResponses, RealtimeControllerListingsData, RealtimeControllerListingsResponses, RealtimeControllerOfferData, RealtimeControllerOfferResponses, ReportReasonCodesControllerListData, ReportReasonCodesControllerListResponses, ReportsControllerCreateData, ReportsControllerCreateResponses, StaffInviteControllerAcceptData, StaffInviteControllerAcceptResponses, TransactionsControllerCancelData, TransactionsControllerCancelErrors, TransactionsControllerCancelResponses, TransactionsControllerConfirmData, TransactionsControllerConfirmErrors, TransactionsControllerConfirmResponses, TransactionsControllerCreateReviewData, TransactionsControllerCreateReviewErrors, TransactionsControllerCreateReviewResponses, TransactionsControllerDisputeData, TransactionsControllerDisputeErrors, TransactionsControllerDisputeResponses, TransactionsControllerGetData, TransactionsControllerGetErrors, TransactionsControllerGetResponses, TransactionsControllerListData, TransactionsControllerListErrors, TransactionsControllerListResponses, TransactionsControllerListReviewsData, TransactionsControllerListReviewsResponses } from './types.gen';
+import type { AdminAuthControllerCompletePasswordResetData, AdminAuthControllerCompletePasswordResetErrors, AdminAuthControllerCompletePasswordResetResponses, AdminAuthControllerCreateSessionData, AdminAuthControllerCreateSessionErrors, AdminAuthControllerCreateSessionResponses, AdminAuthControllerGetRefreshCsrfData, AdminAuthControllerGetRefreshCsrfErrors, AdminAuthControllerGetRefreshCsrfResponses, AdminAuthControllerGetSessionData, AdminAuthControllerGetSessionErrors, AdminAuthControllerGetSessionResponses, AdminAuthControllerRefreshData, AdminAuthControllerRefreshErrors, AdminAuthControllerRefreshResponses, AdminAuthControllerRequestPasswordResetData, AdminAuthControllerRequestPasswordResetResponses, AdminAuthControllerResendPasswordResetData, AdminAuthControllerResendPasswordResetResponses, AdminAuthControllerResendSecondFactorData, AdminAuthControllerResendSecondFactorErrors, AdminAuthControllerResendSecondFactorResponses, AdminAuthControllerSignOutData, AdminAuthControllerSignOutErrors, AdminAuthControllerSignOutResponses, AdminAuthControllerVerifySecondFactorData, AdminAuthControllerVerifySecondFactorErrors, AdminAuthControllerVerifySecondFactorResponses, AdminOperationsControllerActOnCaseData, AdminOperationsControllerActOnCaseResponses, AdminOperationsControllerAddCaseNoteData, AdminOperationsControllerAddCaseNoteResponses, AdminOperationsControllerAssignCaseData, AdminOperationsControllerAssignCaseResponses, AdminOperationsControllerDashboardData, AdminOperationsControllerDashboardResponses, AdminOperationsControllerGetAssignableStaffData, AdminOperationsControllerGetAssignableStaffResponses, AdminOperationsControllerGetCaseData, AdminOperationsControllerGetCaseResponses, AdminOperationsControllerGetTransactionData, AdminOperationsControllerGetTransactionResponses, AdminOperationsControllerInviteStaffData, AdminOperationsControllerInviteStaffResponses, AdminOperationsControllerListAuditLogData, AdminOperationsControllerListAuditLogResponses, AdminOperationsControllerListCasesData, AdminOperationsControllerListCasesResponses, AdminOperationsControllerListStaffData, AdminOperationsControllerListStaffResponses, AdminOperationsControllerReleaseReservationData, AdminOperationsControllerReleaseReservationResponses, AdminOperationsControllerResendInviteData, AdminOperationsControllerResendInviteResponses, AdminOperationsControllerResolveTransactionData, AdminOperationsControllerResolveTransactionResponses, AdminOperationsControllerRevokeInviteData, AdminOperationsControllerRevokeInviteResponses, AdminOperationsControllerRevokeStaffData, AdminOperationsControllerRevokeStaffResponses, AuthControllerBlockUserData, AuthControllerBlockUserResponses, AuthControllerCompletePasswordResetData, AuthControllerCompletePasswordResetErrors, AuthControllerCompletePasswordResetResponses, AuthControllerCreateSessionData, AuthControllerCreateSessionErrors, AuthControllerCreateSessionResponses, AuthControllerGetMeData, AuthControllerGetMeErrors, AuthControllerGetMeResponses, AuthControllerGetRefreshCsrfData, AuthControllerGetRefreshCsrfErrors, AuthControllerGetRefreshCsrfResponses, AuthControllerListBlocksData, AuthControllerListBlocksResponses, AuthControllerLogoutData, AuthControllerLogoutErrors, AuthControllerLogoutResponses, AuthControllerRefreshData, AuthControllerRefreshErrors, AuthControllerRefreshResponses, AuthControllerRequestDeletionData, AuthControllerRequestDeletionErrors, AuthControllerRequestDeletionResponses, AuthControllerRequestEmailVerificationData, AuthControllerRequestEmailVerificationResponses, AuthControllerRequestPasswordResetData, AuthControllerRequestPasswordResetResponses, AuthControllerResendEmailVerificationData, AuthControllerResendEmailVerificationErrors, AuthControllerResendEmailVerificationResponses, AuthControllerResendPasswordResetData, AuthControllerResendPasswordResetErrors, AuthControllerResendPasswordResetResponses, AuthControllerUnblockUserData, AuthControllerUnblockUserResponses, AuthControllerUpdateMeData, AuthControllerUpdateMeErrors, AuthControllerUpdateMeResponses, AuthControllerVerifyEmailData, AuthControllerVerifyEmailErrors, AuthControllerVerifyEmailResponses, CatalogAdminControllerCreateAreaData, CatalogAdminControllerCreateAreaErrors, CatalogAdminControllerCreateAreaResponses, CatalogAdminControllerCreateCategoryData, CatalogAdminControllerCreateCategoryErrors, CatalogAdminControllerCreateCategoryResponses, CatalogAdminControllerCreateCityData, CatalogAdminControllerCreateCityErrors, CatalogAdminControllerCreateCityResponses, CatalogAdminControllerDeactivateCategoryData, CatalogAdminControllerDeactivateCategoryResponses, CatalogAdminControllerGetCategoryData, CatalogAdminControllerGetCategoryResponses, CatalogAdminControllerListCategoriesData, CatalogAdminControllerListCategoriesResponses, CatalogAdminControllerListCitiesData, CatalogAdminControllerListCitiesResponses, CatalogAdminControllerUpdateAreaData, CatalogAdminControllerUpdateAreaResponses, CatalogAdminControllerUpdateCategoryData, CatalogAdminControllerUpdateCategoryResponses, CatalogAdminControllerUpdateCityData, CatalogAdminControllerUpdateCityResponses, CitiesControllerListActiveData, CitiesControllerListActiveResponses, HealthControllerCheckData, HealthControllerCheckResponses, HealthControllerReadinessData, HealthControllerReadinessErrors, HealthControllerReadinessResponses, ListingReviewsControllerGetDetailData, ListingReviewsControllerGetDetailErrors, ListingReviewsControllerGetDetailResponses, ListingReviewsControllerListData, ListingReviewsControllerListErrors, ListingReviewsControllerListResponses, ListingReviewsControllerOverturnData, ListingReviewsControllerOverturnErrors, ListingReviewsControllerOverturnResponses, ListingReviewsControllerReasonCodesData, ListingReviewsControllerReasonCodesErrors, ListingReviewsControllerReasonCodesResponses, ListingReviewsControllerReviewData, ListingReviewsControllerReviewErrors, ListingReviewsControllerReviewResponses, ListingsControllerCloseData, ListingsControllerCloseResponses, ListingsControllerCreateDraftData, ListingsControllerCreateDraftErrors, ListingsControllerCreateDraftResponses, ListingsControllerDeleteDraftData, ListingsControllerDeleteDraftErrors, ListingsControllerDeleteDraftResponses, ListingsControllerGetMineData, ListingsControllerGetMineErrors, ListingsControllerGetMineResponses, ListingsControllerListMineData, ListingsControllerListMineErrors, ListingsControllerListMineResponses, ListingsControllerPublishDraftData, ListingsControllerPublishDraftErrors, ListingsControllerPublishDraftResponses, ListingsControllerRenewData, ListingsControllerRenewResponses, ListingsControllerUpdateDraftData, ListingsControllerUpdateDraftErrors, ListingsControllerUpdateDraftResponses, MediaControllerUploadData, MediaControllerUploadErrors, MediaControllerUploadResponses, MessagingControllerGetConversationData, MessagingControllerGetConversationResponses, MessagingControllerGetNotificationPreferencesData, MessagingControllerGetNotificationPreferencesResponses, MessagingControllerListConversationsData, MessagingControllerListConversationsResponses, MessagingControllerListNotificationsData, MessagingControllerListNotificationsResponses, MessagingControllerMarkAllNotificationsReadData, MessagingControllerMarkAllNotificationsReadResponses, MessagingControllerMarkNotificationReadData, MessagingControllerMarkNotificationReadResponses, MessagingControllerMarkReadData, MessagingControllerMarkReadResponses, MessagingControllerNotificationCountsData, MessagingControllerNotificationCountsResponses, MessagingControllerSendMessageData, MessagingControllerSendMessageResponses, MessagingControllerUpdateNotificationPreferencesData, MessagingControllerUpdateNotificationPreferencesResponses, OffersControllerAcceptData, OffersControllerAcceptErrors, OffersControllerAcceptResponses, OffersControllerCounterData, OffersControllerCounterErrors, OffersControllerCounterResponses, OffersControllerCreateData, OffersControllerCreateErrors, OffersControllerCreateMyItemData, OffersControllerCreateMyItemErrors, OffersControllerCreateMyItemResponses, OffersControllerCreateResponses, OffersControllerDeclineData, OffersControllerDeclineErrors, OffersControllerDeclineResponses, OffersControllerGetMineData, OffersControllerGetMineErrors, OffersControllerGetMineResponses, OffersControllerListMineData, OffersControllerListMineErrors, OffersControllerListMineResponses, OffersControllerListMyItemsData, OffersControllerListMyItemsErrors, OffersControllerListMyItemsResponses, OffersControllerWithdrawData, OffersControllerWithdrawErrors, OffersControllerWithdrawResponses, PublicCategoriesControllerListData, PublicCategoriesControllerListResponses, PublicListingsControllerGetBySlugOrIdData, PublicListingsControllerGetBySlugOrIdErrors, PublicListingsControllerGetBySlugOrIdResponses, PublicListingsControllerListData, PublicListingsControllerListErrors, PublicListingsControllerListResponses, PublicListingsControllerSuggestData, PublicListingsControllerSuggestResponses, PublicUsersControllerGetListingsData, PublicUsersControllerGetListingsErrors, PublicUsersControllerGetListingsResponses, PublicUsersControllerGetProfileData, PublicUsersControllerGetProfileErrors, PublicUsersControllerGetProfileResponses, RealtimeControllerConversationData, RealtimeControllerConversationResponses, RealtimeControllerListingsData, RealtimeControllerListingsResponses, RealtimeControllerOfferData, RealtimeControllerOfferResponses, ReportReasonCodesControllerListData, ReportReasonCodesControllerListResponses, ReportsControllerCreateData, ReportsControllerCreateResponses, SocialControllerCreateCommentData, SocialControllerCreateCommentErrors, SocialControllerCreateCommentResponses, SocialControllerCreatePostData, SocialControllerCreatePostErrors, SocialControllerCreatePostResponses, SocialControllerGetPostData, SocialControllerGetPostResponses, SocialControllerListCommentsData, SocialControllerListCommentsResponses, SocialControllerListFeedData, SocialControllerListFeedResponses, SocialControllerSaveData, SocialControllerSavedIdsData, SocialControllerSavedIdsResponses, SocialControllerSavedListingsData, SocialControllerSavedListingsResponses, SocialControllerSavedPostsData, SocialControllerSavedPostsResponses, SocialControllerSaveResponses, SocialControllerUnsaveData, SocialControllerUnsaveResponses, StaffInviteControllerAcceptData, StaffInviteControllerAcceptResponses, TransactionsControllerCancelData, TransactionsControllerCancelErrors, TransactionsControllerCancelResponses, TransactionsControllerConfirmData, TransactionsControllerConfirmErrors, TransactionsControllerConfirmResponses, TransactionsControllerCreateReviewData, TransactionsControllerCreateReviewErrors, TransactionsControllerCreateReviewResponses, TransactionsControllerDisputeData, TransactionsControllerDisputeErrors, TransactionsControllerDisputeResponses, TransactionsControllerGetData, TransactionsControllerGetErrors, TransactionsControllerGetResponses, TransactionsControllerListData, TransactionsControllerListErrors, TransactionsControllerListResponses, TransactionsControllerListReviewsData, TransactionsControllerListReviewsResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -166,6 +166,36 @@ export const authControllerUpdateMe = <ThrowOnError extends boolean = false>(opt
     }
 });
 
+export const authControllerListBlocks = <ThrowOnError extends boolean = false>(options?: Options<AuthControllerListBlocksData, ThrowOnError>): RequestResult<AuthControllerListBlocksResponses, unknown, ThrowOnError> => (options?.client ?? client).get<AuthControllerListBlocksResponses, unknown, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'nextown_session',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/me/blocks',
+    ...options
+});
+
+export const authControllerUnblockUser = <ThrowOnError extends boolean = false>(options: Options<AuthControllerUnblockUserData, ThrowOnError>): RequestResult<AuthControllerUnblockUserResponses, unknown, ThrowOnError> => (options.client ?? client).delete<AuthControllerUnblockUserResponses, unknown, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'nextown_session',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/me/blocks/{userId}',
+    ...options
+});
+
+export const authControllerBlockUser = <ThrowOnError extends boolean = false>(options: Options<AuthControllerBlockUserData, ThrowOnError>): RequestResult<AuthControllerBlockUserResponses, unknown, ThrowOnError> => (options.client ?? client).put<AuthControllerBlockUserResponses, unknown, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'nextown_session',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/me/blocks/{userId}',
+    ...options
+});
+
 /**
  * Create or return the member account deletion request
  *
@@ -227,6 +257,7 @@ export const adminAuthControllerResendSecondFactor = <ThrowOnError extends boole
 });
 
 export const adminAuthControllerRequestPasswordReset = <ThrowOnError extends boolean = false>(options: Options<AdminAuthControllerRequestPasswordResetData, ThrowOnError>): RequestResult<AdminAuthControllerRequestPasswordResetResponses, unknown, ThrowOnError> => (options.client ?? client).post<AdminAuthControllerRequestPasswordResetResponses, unknown, ThrowOnError>({
+    responseType: 'json',
     url: '/api/v1/admin/auth/password/reset/request',
     ...options,
     headers: {
@@ -236,6 +267,7 @@ export const adminAuthControllerRequestPasswordReset = <ThrowOnError extends boo
 });
 
 export const adminAuthControllerResendPasswordReset = <ThrowOnError extends boolean = false>(options: Options<AdminAuthControllerResendPasswordResetData, ThrowOnError>): RequestResult<AdminAuthControllerResendPasswordResetResponses, unknown, ThrowOnError> => (options.client ?? client).post<AdminAuthControllerResendPasswordResetResponses, unknown, ThrowOnError>({
+    responseType: 'json',
     url: '/api/v1/admin/auth/password/reset/resend',
     ...options,
     headers: {
@@ -244,7 +276,8 @@ export const adminAuthControllerResendPasswordReset = <ThrowOnError extends bool
     }
 });
 
-export const adminAuthControllerCompletePasswordReset = <ThrowOnError extends boolean = false>(options: Options<AdminAuthControllerCompletePasswordResetData, ThrowOnError>): RequestResult<AdminAuthControllerCompletePasswordResetResponses, unknown, ThrowOnError> => (options.client ?? client).post<AdminAuthControllerCompletePasswordResetResponses, unknown, ThrowOnError>({
+export const adminAuthControllerCompletePasswordReset = <ThrowOnError extends boolean = false>(options: Options<AdminAuthControllerCompletePasswordResetData, ThrowOnError>): RequestResult<AdminAuthControllerCompletePasswordResetResponses, AdminAuthControllerCompletePasswordResetErrors, ThrowOnError> => (options.client ?? client).post<AdminAuthControllerCompletePasswordResetResponses, AdminAuthControllerCompletePasswordResetErrors, ThrowOnError>({
+    responseType: 'json',
     url: '/api/v1/admin/auth/password/reset/complete',
     ...options,
     headers: {
@@ -318,6 +351,7 @@ export const adminAuthControllerSignOut = <ThrowOnError extends boolean = false>
  * List all marketplace categories for administration
  */
 export const catalogAdminControllerListCategories = <ThrowOnError extends boolean = false>(options?: Options<CatalogAdminControllerListCategoriesData, ThrowOnError>): RequestResult<CatalogAdminControllerListCategoriesResponses, unknown, ThrowOnError> => (options?.client ?? client).get<CatalogAdminControllerListCategoriesResponses, unknown, ThrowOnError>({
+    responseType: 'json',
     security: [{
             in: 'cookie',
             name: 'nextown_admin_session',
@@ -364,6 +398,7 @@ export const catalogAdminControllerDeactivateCategory = <ThrowOnError extends bo
  * Get a marketplace category for administration
  */
 export const catalogAdminControllerGetCategory = <ThrowOnError extends boolean = false>(options: Options<CatalogAdminControllerGetCategoryData, ThrowOnError>): RequestResult<CatalogAdminControllerGetCategoryResponses, unknown, ThrowOnError> => (options.client ?? client).get<CatalogAdminControllerGetCategoryResponses, unknown, ThrowOnError>({
+    responseType: 'json',
     security: [{
             in: 'cookie',
             name: 'nextown_admin_session',
@@ -377,6 +412,7 @@ export const catalogAdminControllerGetCategory = <ThrowOnError extends boolean =
  * Update a marketplace category
  */
 export const catalogAdminControllerUpdateCategory = <ThrowOnError extends boolean = false>(options: Options<CatalogAdminControllerUpdateCategoryData, ThrowOnError>): RequestResult<CatalogAdminControllerUpdateCategoryResponses, unknown, ThrowOnError> => (options.client ?? client).patch<CatalogAdminControllerUpdateCategoryResponses, unknown, ThrowOnError>({
+    responseType: 'json',
     security: [{
             in: 'cookie',
             name: 'nextown_admin_session',
@@ -388,6 +424,17 @@ export const catalogAdminControllerUpdateCategory = <ThrowOnError extends boolea
         'Content-Type': 'application/json',
         ...options.headers
     }
+});
+
+export const catalogAdminControllerListCities = <ThrowOnError extends boolean = false>(options?: Options<CatalogAdminControllerListCitiesData, ThrowOnError>): RequestResult<CatalogAdminControllerListCitiesResponses, unknown, ThrowOnError> => (options?.client ?? client).get<CatalogAdminControllerListCitiesResponses, unknown, ThrowOnError>({
+    responseType: 'json',
+    security: [{
+            in: 'cookie',
+            name: 'nextown_admin_session',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/admin/cities',
+    ...options
 });
 
 /**
@@ -403,6 +450,36 @@ export const catalogAdminControllerCreateCity = <ThrowOnError extends boolean = 
             type: 'apiKey'
         }],
     url: '/api/v1/admin/cities',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+export const catalogAdminControllerUpdateCity = <ThrowOnError extends boolean = false>(options: Options<CatalogAdminControllerUpdateCityData, ThrowOnError>): RequestResult<CatalogAdminControllerUpdateCityResponses, unknown, ThrowOnError> => (options.client ?? client).patch<CatalogAdminControllerUpdateCityResponses, unknown, ThrowOnError>({
+    responseType: 'json',
+    security: [{
+            in: 'cookie',
+            name: 'nextown_admin_session',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/admin/cities/{cityId}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+export const catalogAdminControllerUpdateArea = <ThrowOnError extends boolean = false>(options: Options<CatalogAdminControllerUpdateAreaData, ThrowOnError>): RequestResult<CatalogAdminControllerUpdateAreaResponses, unknown, ThrowOnError> => (options.client ?? client).patch<CatalogAdminControllerUpdateAreaResponses, unknown, ThrowOnError>({
+    responseType: 'json',
+    security: [{
+            in: 'cookie',
+            name: 'nextown_admin_session',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/admin/areas/{areaId}',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -530,6 +607,7 @@ export const adminOperationsControllerDashboard = <ThrowOnError extends boolean 
 });
 
 export const adminOperationsControllerListAuditLog = <ThrowOnError extends boolean = false>(options?: Options<AdminOperationsControllerListAuditLogData, ThrowOnError>): RequestResult<AdminOperationsControllerListAuditLogResponses, unknown, ThrowOnError> => (options?.client ?? client).get<AdminOperationsControllerListAuditLogResponses, unknown, ThrowOnError>({
+    responseType: 'json',
     security: [{
             in: 'cookie',
             name: 'nextown_admin_session',
@@ -540,6 +618,7 @@ export const adminOperationsControllerListAuditLog = <ThrowOnError extends boole
 });
 
 export const adminOperationsControllerGetAssignableStaff = <ThrowOnError extends boolean = false>(options?: Options<AdminOperationsControllerGetAssignableStaffData, ThrowOnError>): RequestResult<AdminOperationsControllerGetAssignableStaffResponses, unknown, ThrowOnError> => (options?.client ?? client).get<AdminOperationsControllerGetAssignableStaffResponses, unknown, ThrowOnError>({
+    responseType: 'json',
     security: [{
             in: 'cookie',
             name: 'nextown_admin_session',
@@ -550,6 +629,7 @@ export const adminOperationsControllerGetAssignableStaff = <ThrowOnError extends
 });
 
 export const adminOperationsControllerListStaff = <ThrowOnError extends boolean = false>(options?: Options<AdminOperationsControllerListStaffData, ThrowOnError>): RequestResult<AdminOperationsControllerListStaffResponses, unknown, ThrowOnError> => (options?.client ?? client).get<AdminOperationsControllerListStaffResponses, unknown, ThrowOnError>({
+    responseType: 'json',
     security: [{
             in: 'cookie',
             name: 'nextown_admin_session',
@@ -560,6 +640,7 @@ export const adminOperationsControllerListStaff = <ThrowOnError extends boolean 
 });
 
 export const adminOperationsControllerInviteStaff = <ThrowOnError extends boolean = false>(options: Options<AdminOperationsControllerInviteStaffData, ThrowOnError>): RequestResult<AdminOperationsControllerInviteStaffResponses, unknown, ThrowOnError> => (options.client ?? client).post<AdminOperationsControllerInviteStaffResponses, unknown, ThrowOnError>({
+    responseType: 'json',
     security: [{
             in: 'cookie',
             name: 'nextown_admin_session',
@@ -574,6 +655,7 @@ export const adminOperationsControllerInviteStaff = <ThrowOnError extends boolea
 });
 
 export const adminOperationsControllerResendInvite = <ThrowOnError extends boolean = false>(options: Options<AdminOperationsControllerResendInviteData, ThrowOnError>): RequestResult<AdminOperationsControllerResendInviteResponses, unknown, ThrowOnError> => (options.client ?? client).post<AdminOperationsControllerResendInviteResponses, unknown, ThrowOnError>({
+    responseType: 'json',
     security: [{
             in: 'cookie',
             name: 'nextown_admin_session',
@@ -584,6 +666,7 @@ export const adminOperationsControllerResendInvite = <ThrowOnError extends boole
 });
 
 export const adminOperationsControllerRevokeInvite = <ThrowOnError extends boolean = false>(options: Options<AdminOperationsControllerRevokeInviteData, ThrowOnError>): RequestResult<AdminOperationsControllerRevokeInviteResponses, unknown, ThrowOnError> => (options.client ?? client).post<AdminOperationsControllerRevokeInviteResponses, unknown, ThrowOnError>({
+    responseType: 'json',
     security: [{
             in: 'cookie',
             name: 'nextown_admin_session',
@@ -598,6 +681,7 @@ export const adminOperationsControllerRevokeInvite = <ThrowOnError extends boole
 });
 
 export const adminOperationsControllerRevokeStaff = <ThrowOnError extends boolean = false>(options: Options<AdminOperationsControllerRevokeStaffData, ThrowOnError>): RequestResult<AdminOperationsControllerRevokeStaffResponses, unknown, ThrowOnError> => (options.client ?? client).post<AdminOperationsControllerRevokeStaffResponses, unknown, ThrowOnError>({
+    responseType: 'json',
     security: [{
             in: 'cookie',
             name: 'nextown_admin_session',
@@ -612,6 +696,7 @@ export const adminOperationsControllerRevokeStaff = <ThrowOnError extends boolea
 });
 
 export const adminOperationsControllerListCases = <ThrowOnError extends boolean = false>(options?: Options<AdminOperationsControllerListCasesData, ThrowOnError>): RequestResult<AdminOperationsControllerListCasesResponses, unknown, ThrowOnError> => (options?.client ?? client).get<AdminOperationsControllerListCasesResponses, unknown, ThrowOnError>({
+    responseType: 'json',
     security: [{
             in: 'cookie',
             name: 'nextown_admin_session',
@@ -622,6 +707,7 @@ export const adminOperationsControllerListCases = <ThrowOnError extends boolean 
 });
 
 export const adminOperationsControllerGetCase = <ThrowOnError extends boolean = false>(options: Options<AdminOperationsControllerGetCaseData, ThrowOnError>): RequestResult<AdminOperationsControllerGetCaseResponses, unknown, ThrowOnError> => (options.client ?? client).get<AdminOperationsControllerGetCaseResponses, unknown, ThrowOnError>({
+    responseType: 'json',
     security: [{
             in: 'cookie',
             name: 'nextown_admin_session',
@@ -632,6 +718,7 @@ export const adminOperationsControllerGetCase = <ThrowOnError extends boolean = 
 });
 
 export const adminOperationsControllerAssignCase = <ThrowOnError extends boolean = false>(options: Options<AdminOperationsControllerAssignCaseData, ThrowOnError>): RequestResult<AdminOperationsControllerAssignCaseResponses, unknown, ThrowOnError> => (options.client ?? client).post<AdminOperationsControllerAssignCaseResponses, unknown, ThrowOnError>({
+    responseType: 'json',
     security: [{
             in: 'cookie',
             name: 'nextown_admin_session',
@@ -646,6 +733,7 @@ export const adminOperationsControllerAssignCase = <ThrowOnError extends boolean
 });
 
 export const adminOperationsControllerAddCaseNote = <ThrowOnError extends boolean = false>(options: Options<AdminOperationsControllerAddCaseNoteData, ThrowOnError>): RequestResult<AdminOperationsControllerAddCaseNoteResponses, unknown, ThrowOnError> => (options.client ?? client).post<AdminOperationsControllerAddCaseNoteResponses, unknown, ThrowOnError>({
+    responseType: 'json',
     security: [{
             in: 'cookie',
             name: 'nextown_admin_session',
@@ -660,6 +748,7 @@ export const adminOperationsControllerAddCaseNote = <ThrowOnError extends boolea
 });
 
 export const adminOperationsControllerActOnCase = <ThrowOnError extends boolean = false>(options: Options<AdminOperationsControllerActOnCaseData, ThrowOnError>): RequestResult<AdminOperationsControllerActOnCaseResponses, unknown, ThrowOnError> => (options.client ?? client).post<AdminOperationsControllerActOnCaseResponses, unknown, ThrowOnError>({
+    responseType: 'json',
     security: [{
             in: 'cookie',
             name: 'nextown_admin_session',
@@ -674,6 +763,7 @@ export const adminOperationsControllerActOnCase = <ThrowOnError extends boolean 
 });
 
 export const adminOperationsControllerGetTransaction = <ThrowOnError extends boolean = false>(options: Options<AdminOperationsControllerGetTransactionData, ThrowOnError>): RequestResult<AdminOperationsControllerGetTransactionResponses, unknown, ThrowOnError> => (options.client ?? client).get<AdminOperationsControllerGetTransactionResponses, unknown, ThrowOnError>({
+    responseType: 'json',
     security: [{
             in: 'cookie',
             name: 'nextown_admin_session',
@@ -684,6 +774,7 @@ export const adminOperationsControllerGetTransaction = <ThrowOnError extends boo
 });
 
 export const adminOperationsControllerResolveTransaction = <ThrowOnError extends boolean = false>(options: Options<AdminOperationsControllerResolveTransactionData, ThrowOnError>): RequestResult<AdminOperationsControllerResolveTransactionResponses, unknown, ThrowOnError> => (options.client ?? client).post<AdminOperationsControllerResolveTransactionResponses, unknown, ThrowOnError>({
+    responseType: 'json',
     security: [{
             in: 'cookie',
             name: 'nextown_admin_session',
@@ -698,6 +789,7 @@ export const adminOperationsControllerResolveTransaction = <ThrowOnError extends
 });
 
 export const adminOperationsControllerReleaseReservation = <ThrowOnError extends boolean = false>(options: Options<AdminOperationsControllerReleaseReservationData, ThrowOnError>): RequestResult<AdminOperationsControllerReleaseReservationResponses, unknown, ThrowOnError> => (options.client ?? client).post<AdminOperationsControllerReleaseReservationResponses, unknown, ThrowOnError>({
+    responseType: 'json',
     security: [{
             in: 'cookie',
             name: 'nextown_admin_session',
@@ -715,6 +807,7 @@ export const adminOperationsControllerReleaseReservation = <ThrowOnError extends
  * Accept a staff invitation and create the local admin password
  */
 export const staffInviteControllerAccept = <ThrowOnError extends boolean = false>(options: Options<StaffInviteControllerAcceptData, ThrowOnError>): RequestResult<StaffInviteControllerAcceptResponses, unknown, ThrowOnError> => (options.client ?? client).post<StaffInviteControllerAcceptResponses, unknown, ThrowOnError>({
+    responseType: 'json',
     url: '/api/v1/admin/staff/invites/accept',
     ...options,
     headers: {
@@ -1314,6 +1407,52 @@ export const messagingControllerMarkNotificationRead = <ThrowOnError extends boo
     ...options
 });
 
+export const messagingControllerNotificationCounts = <ThrowOnError extends boolean = false>(options?: Options<MessagingControllerNotificationCountsData, ThrowOnError>): RequestResult<MessagingControllerNotificationCountsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<MessagingControllerNotificationCountsResponses, unknown, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'nextown_session',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/notifications/counts',
+    ...options
+});
+
+export const messagingControllerMarkAllNotificationsRead = <ThrowOnError extends boolean = false>(options: Options<MessagingControllerMarkAllNotificationsReadData, ThrowOnError>): RequestResult<MessagingControllerMarkAllNotificationsReadResponses, unknown, ThrowOnError> => (options.client ?? client).post<MessagingControllerMarkAllNotificationsReadResponses, unknown, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'nextown_session',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/notifications/read-all',
+    ...options
+});
+
+export const messagingControllerGetNotificationPreferences = <ThrowOnError extends boolean = false>(options?: Options<MessagingControllerGetNotificationPreferencesData, ThrowOnError>): RequestResult<MessagingControllerGetNotificationPreferencesResponses, unknown, ThrowOnError> => (options?.client ?? client).get<MessagingControllerGetNotificationPreferencesResponses, unknown, ThrowOnError>({
+    responseType: 'json',
+    security: [{
+            in: 'cookie',
+            name: 'nextown_session',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/notifications/preferences',
+    ...options
+});
+
+export const messagingControllerUpdateNotificationPreferences = <ThrowOnError extends boolean = false>(options: Options<MessagingControllerUpdateNotificationPreferencesData, ThrowOnError>): RequestResult<MessagingControllerUpdateNotificationPreferencesResponses, unknown, ThrowOnError> => (options.client ?? client).patch<MessagingControllerUpdateNotificationPreferencesResponses, unknown, ThrowOnError>({
+    responseType: 'json',
+    security: [{
+            in: 'cookie',
+            name: 'nextown_session',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/notifications/preferences',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
 export const realtimeControllerListings = <ThrowOnError extends boolean = false>(options?: Options<RealtimeControllerListingsData, ThrowOnError>): RequestResult<RealtimeControllerListingsResponses, unknown, ThrowOnError> => (options?.client ?? client).post<RealtimeControllerListingsResponses, unknown, ThrowOnError>({ url: '/api/v1/realtime/listings', ...options });
 
 export const realtimeControllerOffer = <ThrowOnError extends boolean = false>(options: Options<RealtimeControllerOfferData, ThrowOnError>): RequestResult<RealtimeControllerOfferResponses, unknown, ThrowOnError> => (options.client ?? client).post<RealtimeControllerOfferResponses, unknown, ThrowOnError>({
@@ -1333,5 +1472,106 @@ export const realtimeControllerConversation = <ThrowOnError extends boolean = fa
             type: 'apiKey'
         }],
     url: '/api/v1/realtime/conversations/{offerId}',
+    ...options
+});
+
+export const socialControllerListFeed = <ThrowOnError extends boolean = false>(options: Options<SocialControllerListFeedData, ThrowOnError>): RequestResult<SocialControllerListFeedResponses, unknown, ThrowOnError> => (options.client ?? client).get<SocialControllerListFeedResponses, unknown, ThrowOnError>({
+    responseType: 'json',
+    url: '/api/v1/feed',
+    ...options
+});
+
+export const socialControllerCreatePost = <ThrowOnError extends boolean = false>(options: Options<SocialControllerCreatePostData, ThrowOnError>): RequestResult<SocialControllerCreatePostResponses, SocialControllerCreatePostErrors, ThrowOnError> => (options.client ?? client).post<SocialControllerCreatePostResponses, SocialControllerCreatePostErrors, ThrowOnError>({
+    responseType: 'json',
+    security: [{
+            in: 'cookie',
+            name: 'nextown_session',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/feed',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+export const socialControllerGetPost = <ThrowOnError extends boolean = false>(options: Options<SocialControllerGetPostData, ThrowOnError>): RequestResult<SocialControllerGetPostResponses, unknown, ThrowOnError> => (options.client ?? client).get<SocialControllerGetPostResponses, unknown, ThrowOnError>({
+    responseType: 'json',
+    url: '/api/v1/feed/{id}',
+    ...options
+});
+
+export const socialControllerListComments = <ThrowOnError extends boolean = false>(options: Options<SocialControllerListCommentsData, ThrowOnError>): RequestResult<SocialControllerListCommentsResponses, unknown, ThrowOnError> => (options.client ?? client).get<SocialControllerListCommentsResponses, unknown, ThrowOnError>({
+    responseType: 'json',
+    url: '/api/v1/feed/{id}/comments',
+    ...options
+});
+
+export const socialControllerCreateComment = <ThrowOnError extends boolean = false>(options: Options<SocialControllerCreateCommentData, ThrowOnError>): RequestResult<SocialControllerCreateCommentResponses, SocialControllerCreateCommentErrors, ThrowOnError> => (options.client ?? client).post<SocialControllerCreateCommentResponses, SocialControllerCreateCommentErrors, ThrowOnError>({
+    responseType: 'json',
+    security: [{
+            in: 'cookie',
+            name: 'nextown_session',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/feed/{id}/comments',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+export const socialControllerSavedIds = <ThrowOnError extends boolean = false>(options?: Options<SocialControllerSavedIdsData, ThrowOnError>): RequestResult<SocialControllerSavedIdsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<SocialControllerSavedIdsResponses, unknown, ThrowOnError>({
+    responseType: 'json',
+    security: [{
+            in: 'cookie',
+            name: 'nextown_session',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/saved/ids',
+    ...options
+});
+
+export const socialControllerSavedListings = <ThrowOnError extends boolean = false>(options?: Options<SocialControllerSavedListingsData, ThrowOnError>): RequestResult<SocialControllerSavedListingsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<SocialControllerSavedListingsResponses, unknown, ThrowOnError>({
+    responseType: 'json',
+    security: [{
+            in: 'cookie',
+            name: 'nextown_session',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/saved/listings',
+    ...options
+});
+
+export const socialControllerSavedPosts = <ThrowOnError extends boolean = false>(options?: Options<SocialControllerSavedPostsData, ThrowOnError>): RequestResult<SocialControllerSavedPostsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<SocialControllerSavedPostsResponses, unknown, ThrowOnError>({
+    responseType: 'json',
+    security: [{
+            in: 'cookie',
+            name: 'nextown_session',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/saved/posts',
+    ...options
+});
+
+export const socialControllerUnsave = <ThrowOnError extends boolean = false>(options: Options<SocialControllerUnsaveData, ThrowOnError>): RequestResult<SocialControllerUnsaveResponses, unknown, ThrowOnError> => (options.client ?? client).delete<SocialControllerUnsaveResponses, unknown, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'nextown_session',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/saved/{kind}/{id}',
+    ...options
+});
+
+export const socialControllerSave = <ThrowOnError extends boolean = false>(options: Options<SocialControllerSaveData, ThrowOnError>): RequestResult<SocialControllerSaveResponses, unknown, ThrowOnError> => (options.client ?? client).put<SocialControllerSaveResponses, unknown, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'nextown_session',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/saved/{kind}/{id}',
     ...options
 });

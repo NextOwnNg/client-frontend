@@ -21,14 +21,17 @@ import type {
  * photo or a block only exist on the mock (hidden areas), and `sample` marks fictional mock data.
  */
 type ListingExtras = { sample?: boolean; promoted?: boolean }
-type PersonExtras = { avatarUrl?: string; rating?: number }
+/** `avatarUrl` is a string or null on the wire; the generator types it as an object. */
+type PersonExtras = { avatarUrl?: unknown; rating?: number }
 
 /** Rating totals are hidden on the real API (roadmap Phase 2); the mock's ratings show while they're mocked. */
-function person<T extends PublicSellerResponseDto | PublicUserProfileResponseDto>(dto: T & PersonExtras) {
+function person<T extends PublicSellerResponseDto | PublicUserProfileResponseDto>(
+  dto: Omit<T, 'avatarUrl'> & PersonExtras,
+) {
   const { rating, avatarUrl, ...rest } = dto
   return {
     ...rest,
-    ...(avatarUrl && { avatarUrl }),
+    ...(typeof avatarUrl === 'string' && avatarUrl && { avatarUrl }),
     ...(rating !== undefined && isAreaMocked('ratings') && { rating }),
   }
 }

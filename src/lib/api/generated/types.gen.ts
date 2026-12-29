@@ -271,14 +271,34 @@ export type StaffPasswordResetRequestDto = {
     email: string;
 };
 
+export type StaffPasswordResetChallengeResponseDto = {
+    passwordResetRequested: boolean;
+    challengeToken: {
+        [key: string]: unknown;
+    } | null;
+    resendAfterSeconds: number;
+    next_step: 'verify_password_reset' | 'check_email';
+};
+
 export type StaffPasswordResetResendDto = {
     challengeToken: string;
+};
+
+export type StaffPasswordResetResendResponseDto = {
+    challengeToken: string;
+    resendAfterSeconds: number;
+    next_step: 'verify_password_reset';
 };
 
 export type StaffPasswordResetCompleteDto = {
     challengeToken: string;
     code: string;
     password: string;
+};
+
+export type StaffPasswordResetCompleteResponseDto = {
+    passwordResetComplete: boolean;
+    next_step: 'sign_in';
 };
 
 export type StaffSessionResponseDto = {
@@ -327,29 +347,11 @@ export type CategoryFieldDto = {
     allowUnknown?: boolean;
 };
 
-export type UpdateCategoryDto = {
-    name?: string;
-    slug?: string;
-    fields?: Array<CategoryFieldDto>;
-    isActive?: boolean;
-};
-
-export type CreateCategoryDto = {
-    /**
-     * Display name.
-     */
-    name: string;
-    /**
-     * URL-safe unique slug. Lowercase letters, digits, and hyphens.
-     */
-    slug: string;
-    /**
-     * Category-specific fields sellers complete for listings.
-     */
-    fields: Array<CategoryFieldDto>;
-};
-
 export type CategoryResponseDto = {
+    /**
+     * Optimistic concurrency version.
+     */
+    version: number;
     /**
      * Stable category identifier.
      */
@@ -376,7 +378,18 @@ export type CategoryResponseDto = {
     createdAt: string;
 };
 
-export type CreateCityDto = {
+export type UpdateCategoryDto = {
+    /**
+     * Current category version for optimistic concurrency.
+     */
+    expectedVersion: number;
+    name?: string;
+    slug?: string;
+    fields?: Array<CategoryFieldDto>;
+    isActive?: boolean;
+};
+
+export type CreateCategoryDto = {
     /**
      * Display name.
      */
@@ -385,9 +398,14 @@ export type CreateCityDto = {
      * URL-safe unique slug. Lowercase letters, digits, and hyphens.
      */
     slug: string;
+    /**
+     * Category-specific fields sellers complete for listings.
+     */
+    fields: Array<CategoryFieldDto>;
 };
 
 export type CityResponseDto = {
+    version: number;
     /**
      * Stable city identifier.
      */
@@ -410,18 +428,22 @@ export type CityResponseDto = {
     createdAt: string;
 };
 
-export type CreateAreaDto = {
-    /**
-     * Display name.
-     */
-    name: string;
-    /**
-     * URL-safe unique slug. Lowercase letters, digits, and hyphens.
-     */
-    slug: string;
+export type UpdateCityDto = {
+    name?: string;
+    slug?: string;
+    isActive?: boolean;
+    expectedVersion?: number;
+};
+
+export type UpdateAreaDto = {
+    name?: string;
+    slug?: string;
+    isActive?: boolean;
+    expectedVersion?: number;
 };
 
 export type AreaResponseDto = {
+    version: number;
     /**
      * Stable area identifier.
      */
@@ -446,6 +468,28 @@ export type AreaResponseDto = {
      * ISO-8601 creation timestamp.
      */
     createdAt: string;
+};
+
+export type CreateCityDto = {
+    /**
+     * Display name.
+     */
+    name: string;
+    /**
+     * URL-safe unique slug. Lowercase letters, digits, and hyphens.
+     */
+    slug: string;
+};
+
+export type CreateAreaDto = {
+    /**
+     * Display name.
+     */
+    name: string;
+    /**
+     * URL-safe unique slug. Lowercase letters, digits, and hyphens.
+     */
+    slug: string;
 };
 
 export type AdminReasonCodeDto = {
@@ -933,11 +977,63 @@ export type AdminDashboardResponseDto = {
     overdueCases: number;
 };
 
+export type AuditLogEntryDto = {
+    id: string;
+    actorId?: {
+        [key: string]: unknown;
+    } | null;
+    actorName?: {
+        [key: string]: unknown;
+    } | null;
+    action: string;
+    entityType: string;
+    entityId?: {
+        [key: string]: unknown;
+    } | null;
+    reason?: {
+        [key: string]: unknown;
+    } | null;
+    metadata?: {
+        [key: string]: unknown;
+    } | null;
+    createdAt: string;
+};
+
+export type AuditLogPageDto = {
+    items: Array<AuditLogEntryDto>;
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+};
+
+export type StaffMemberResponseDto = {
+    id: string;
+    displayName: string;
+    email: string;
+    role: 'support_agent' | 'moderator' | 'administrator';
+    status: 'active' | 'invited' | 'invite_expired' | 'revoked';
+    invitedAt: string;
+    expiresAt?: {
+        [key: string]: unknown;
+    } | null;
+};
+
 export type InviteStaffDto = {
     email: string;
     displayName: string;
     role: 'support_agent' | 'moderator' | 'administrator';
     reason: string;
+};
+
+export type StaffInviteResponseDto = {
+    inviteId: string;
+    email: string;
+    displayName: string;
+    role: 'support_agent' | 'moderator' | 'administrator';
+    status: string;
+    invitedAt: string;
+    expiresAt: string;
 };
 
 export type ReasonDto = {
@@ -946,6 +1042,60 @@ export type ReasonDto = {
 
 export type RevokeStaffDto = {
     reason: string;
+};
+
+export type StaffActionResponseDto = {
+    staffId: string;
+    revoked: boolean;
+    email: string;
+    roles: Array<'support_agent' | 'moderator' | 'administrator'>;
+};
+
+export type ModerationCaseSummaryDto = {
+    id: string;
+    kind: 'report' | 'appeal' | 'duplicate';
+    severity: 'S1' | 'S2' | 'S3' | 'S4';
+    status: 'open' | 'assigned' | 'awaiting_info' | 'escalated' | 'resolved' | 'closed';
+    type: string;
+    targetId: string;
+    summary: string;
+    reasonCode: string;
+    reportCount: number;
+    assigneeId?: {
+        [key: string]: unknown;
+    } | null;
+    dueAt: string;
+    overdue: boolean;
+    openedAt: string;
+    version: number;
+};
+
+export type ModerationCasePageDto = {
+    items: Array<ModerationCaseSummaryDto>;
+    nextCursor: string | null;
+    total: number;
+};
+
+export type ModerationCaseDetailDto = {
+    id: string;
+    kind: 'report' | 'appeal' | 'duplicate';
+    severity: 'S1' | 'S2' | 'S3' | 'S4';
+    status: 'open' | 'assigned' | 'awaiting_info' | 'escalated' | 'resolved' | 'closed';
+    type: string;
+    targetId: string;
+    summary: string;
+    reasonCode: string;
+    reportCount: number;
+    assigneeId?: {
+        [key: string]: unknown;
+    } | null;
+    dueAt: string;
+    overdue: boolean;
+    openedAt: string;
+    version: number;
+    reports: Array<AuditLogEntryDto>;
+    notes: Array<AuditLogEntryDto>;
+    actions: Array<AuditLogEntryDto>;
 };
 
 export type AssignCaseDto = {
@@ -960,11 +1110,25 @@ export type CaseNoteDto = {
 };
 
 export type CaseActionDto = {
-    action: string;
+    action: 'hide' | 'remove' | 'warn' | 'restrict' | 'lift_restriction' | 'close' | 'request_info' | 'escalate' | 'investigate' | 'wait' | 'resolve' | 'reopen';
+    target?: {
+        type?: string;
+        id?: string;
+    };
     reasonCode?: string;
     note?: string;
-    outcome?: string;
+    message?: string;
+    durationDays?: 1 | 3 | 7 | 30;
+    outcome?: 'no_violation' | 'action_taken' | 'duplicate' | 'upheld';
     expectedVersion: number;
+};
+
+export type AdminTransactionResponseDto = {
+    id: string;
+    status: string;
+    version: number;
+    createdAt: string;
+    reservationExpiresAt: string;
 };
 
 export type TransactionResolutionDto = {
@@ -985,6 +1149,13 @@ export type AcceptStaffInviteDto = {
     password: string;
     token: string;
     displayName?: string;
+};
+
+export type StaffInviteAcceptedResponseDto = {
+    staffId: string;
+    email: string;
+    displayName: string;
+    roles: Array<'support_agent' | 'moderator' | 'administrator'>;
 };
 
 export type AreaSummaryDto = {
@@ -1473,6 +1644,12 @@ export type PublicSellerResponseDto = {
      * Media ID for the public profile avatar, or null.
      */
     avatarId?: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Short-lived signed avatar image URL, or null.
+     */
+    avatarUrl?: {
         [key: string]: unknown;
     } | null;
     /**
@@ -2005,6 +2182,12 @@ export type PublicUserProfileResponseDto = {
         [key: string]: unknown;
     } | null;
     /**
+     * Short-lived signed avatar image URL, or null.
+     */
+    avatarUrl?: {
+        [key: string]: unknown;
+    } | null;
+    /**
      * Whether the member has a confirmed email address.
      */
     emailConfirmed: boolean;
@@ -2084,6 +2267,69 @@ export type NotificationResponseDto = {
         [key: string]: unknown;
     } | null;
     createdAt: string;
+};
+
+export type NotificationPreferenceDto = {
+    type: 'OFFER' | 'MESSAGE' | 'TRANSACTION' | 'LISTING' | 'SYSTEM';
+    inApp: boolean;
+    email: boolean;
+};
+
+export type NotificationPreferencesResponseDto = {
+    preferences: Array<NotificationPreferenceDto>;
+};
+
+export type UpdateNotificationPreferencesDto = {
+    preferences: Array<NotificationPreferenceDto>;
+};
+
+export type FeedAuthorDto = {
+    id: string;
+    displayName: {
+        [key: string]: unknown;
+    };
+    emailConfirmed: boolean;
+    areaName?: {
+        [key: string]: unknown;
+    } | null;
+};
+
+export type FeedPostDto = {
+    id: string;
+    author: FeedAuthorDto;
+    caption: string;
+    listing?: PublicListingSummaryDto | null;
+    commentCount: number;
+    createdAt: string;
+    removed?: boolean;
+};
+
+export type CreateFeedPostDto = {
+    listingId: string;
+    caption: string;
+};
+
+export type FeedCommentDto = {
+    id: string;
+    author: FeedAuthorDto;
+    body: string;
+    removed: boolean;
+    createdAt: string;
+    parentId?: {
+        [key: string]: unknown;
+    } | null;
+};
+
+export type CreateFeedCommentDto = {
+    body: string;
+    parentId?: {
+        [key: string]: unknown;
+    } | null;
+};
+
+export type SavedIdsDto = {
+    listings: Array<string>;
+    posts: Array<string>;
 };
 
 export type AuthControllerCreateSessionData = {
@@ -2446,6 +2692,64 @@ export type AuthControllerUpdateMeResponses = {
 
 export type AuthControllerUpdateMeResponse = AuthControllerUpdateMeResponses[keyof AuthControllerUpdateMeResponses];
 
+export type AuthControllerListBlocksData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/me/blocks';
+};
+
+export type AuthControllerListBlocksResponses = {
+    /**
+     * Members blocked by the signed-in account.
+     */
+    200: unknown;
+};
+
+export type AuthControllerUnblockUserData = {
+    body?: never;
+    headers: {
+        /**
+         * CSRF token bound to the current session.
+         */
+        'X-CSRF-Token': string;
+    };
+    path: {
+        userId: string;
+    };
+    query?: never;
+    url: '/api/v1/me/blocks/{userId}';
+};
+
+export type AuthControllerUnblockUserResponses = {
+    /**
+     * Member unblocked; no response body.
+     */
+    200: unknown;
+};
+
+export type AuthControllerBlockUserData = {
+    body?: never;
+    headers: {
+        /**
+         * CSRF token bound to the current session.
+         */
+        'X-CSRF-Token': string;
+    };
+    path: {
+        userId: string;
+    };
+    query?: never;
+    url: '/api/v1/me/blocks/{userId}';
+};
+
+export type AuthControllerBlockUserResponses = {
+    /**
+     * Member blocked; no response body.
+     */
+    200: unknown;
+};
+
 export type AuthControllerRequestDeletionData = {
     body?: never;
     headers: {
@@ -2601,8 +2905,17 @@ export type AdminAuthControllerRequestPasswordResetData = {
 };
 
 export type AdminAuthControllerRequestPasswordResetResponses = {
-    202: unknown;
+    /**
+     * Generic password-reset acknowledgement. Unknown addresses receive the same envelope.
+     */
+    202: {
+        success: boolean;
+        data: StaffPasswordResetChallengeResponseDto;
+        request_id: string;
+    };
 };
+
+export type AdminAuthControllerRequestPasswordResetResponse = AdminAuthControllerRequestPasswordResetResponses[keyof AdminAuthControllerRequestPasswordResetResponses];
 
 export type AdminAuthControllerResendPasswordResetData = {
     body: StaffPasswordResetResendDto;
@@ -2612,8 +2925,17 @@ export type AdminAuthControllerResendPasswordResetData = {
 };
 
 export type AdminAuthControllerResendPasswordResetResponses = {
-    200: unknown;
+    /**
+     * Replacement password-reset code emailed.
+     */
+    200: {
+        success: boolean;
+        data: StaffPasswordResetResendResponseDto;
+        request_id: string;
+    };
 };
+
+export type AdminAuthControllerResendPasswordResetResponse = AdminAuthControllerResendPasswordResetResponses[keyof AdminAuthControllerResendPasswordResetResponses];
 
 export type AdminAuthControllerCompletePasswordResetData = {
     body: StaffPasswordResetCompleteDto;
@@ -2622,9 +2944,27 @@ export type AdminAuthControllerCompletePasswordResetData = {
     url: '/api/v1/admin/auth/password/reset/complete';
 };
 
-export type AdminAuthControllerCompletePasswordResetResponses = {
-    200: unknown;
+export type AdminAuthControllerCompletePasswordResetErrors = {
+    /**
+     * Wrong reset code (`OTP_INVALID`) or expired code (`OTP_EXPIRED`).
+     */
+    401: ApiErrorResponseDto;
 };
+
+export type AdminAuthControllerCompletePasswordResetError = AdminAuthControllerCompletePasswordResetErrors[keyof AdminAuthControllerCompletePasswordResetErrors];
+
+export type AdminAuthControllerCompletePasswordResetResponses = {
+    /**
+     * Password reset complete; existing admin sessions are revoked.
+     */
+    200: {
+        success: boolean;
+        data: StaffPasswordResetCompleteResponseDto;
+        request_id: string;
+    };
+};
+
+export type AdminAuthControllerCompletePasswordResetResponse = AdminAuthControllerCompletePasswordResetResponses[keyof AdminAuthControllerCompletePasswordResetResponses];
 
 export type AdminAuthControllerGetRefreshCsrfData = {
     body?: never;
@@ -2766,8 +3106,14 @@ export type CatalogAdminControllerListCategoriesData = {
 };
 
 export type CatalogAdminControllerListCategoriesResponses = {
-    200: unknown;
+    200: {
+        success: boolean;
+        data: Array<CategoryResponseDto>;
+        request_id: string;
+    };
 };
+
+export type CatalogAdminControllerListCategoriesResponse = CatalogAdminControllerListCategoriesResponses[keyof CatalogAdminControllerListCategoriesResponses];
 
 export type CatalogAdminControllerCreateCategoryData = {
     body: CreateCategoryDto;
@@ -2835,8 +3181,14 @@ export type CatalogAdminControllerGetCategoryData = {
 };
 
 export type CatalogAdminControllerGetCategoryResponses = {
-    200: unknown;
+    200: {
+        success: boolean;
+        data: CategoryResponseDto;
+        request_id: string;
+    };
 };
+
+export type CatalogAdminControllerGetCategoryResponse = CatalogAdminControllerGetCategoryResponses[keyof CatalogAdminControllerGetCategoryResponses];
 
 export type CatalogAdminControllerUpdateCategoryData = {
     body: UpdateCategoryDto;
@@ -2848,8 +3200,31 @@ export type CatalogAdminControllerUpdateCategoryData = {
 };
 
 export type CatalogAdminControllerUpdateCategoryResponses = {
-    200: unknown;
+    200: {
+        success: boolean;
+        data: CategoryResponseDto;
+        request_id: string;
+    };
 };
+
+export type CatalogAdminControllerUpdateCategoryResponse = CatalogAdminControllerUpdateCategoryResponses[keyof CatalogAdminControllerUpdateCategoryResponses];
+
+export type CatalogAdminControllerListCitiesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/cities';
+};
+
+export type CatalogAdminControllerListCitiesResponses = {
+    200: {
+        success: boolean;
+        data: Array<CityResponseDto>;
+        request_id: string;
+    };
+};
+
+export type CatalogAdminControllerListCitiesResponse = CatalogAdminControllerListCitiesResponses[keyof CatalogAdminControllerListCitiesResponses];
 
 export type CatalogAdminControllerCreateCityData = {
     body: CreateCityDto;
@@ -2891,6 +3266,44 @@ export type CatalogAdminControllerCreateCityResponses = {
 };
 
 export type CatalogAdminControllerCreateCityResponse = CatalogAdminControllerCreateCityResponses[keyof CatalogAdminControllerCreateCityResponses];
+
+export type CatalogAdminControllerUpdateCityData = {
+    body: UpdateCityDto;
+    path: {
+        cityId: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/cities/{cityId}';
+};
+
+export type CatalogAdminControllerUpdateCityResponses = {
+    200: {
+        success: boolean;
+        data: CityResponseDto;
+        request_id: string;
+    };
+};
+
+export type CatalogAdminControllerUpdateCityResponse = CatalogAdminControllerUpdateCityResponses[keyof CatalogAdminControllerUpdateCityResponses];
+
+export type CatalogAdminControllerUpdateAreaData = {
+    body: UpdateAreaDto;
+    path: {
+        areaId: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/areas/{areaId}';
+};
+
+export type CatalogAdminControllerUpdateAreaResponses = {
+    200: {
+        success: boolean;
+        data: AreaResponseDto;
+        request_id: string;
+    };
+};
+
+export type CatalogAdminControllerUpdateAreaResponse = CatalogAdminControllerUpdateAreaResponses[keyof CatalogAdminControllerUpdateAreaResponses];
 
 export type CatalogAdminControllerCreateAreaData = {
     body: CreateAreaDto;
@@ -3235,8 +3648,14 @@ export type AdminOperationsControllerListAuditLogData = {
 };
 
 export type AdminOperationsControllerListAuditLogResponses = {
-    200: unknown;
+    200: {
+        success: boolean;
+        data: AuditLogPageDto;
+        request_id: string;
+    };
 };
+
+export type AdminOperationsControllerListAuditLogResponse = AdminOperationsControllerListAuditLogResponses[keyof AdminOperationsControllerListAuditLogResponses];
 
 export type AdminOperationsControllerGetAssignableStaffData = {
     body?: never;
@@ -3246,8 +3665,14 @@ export type AdminOperationsControllerGetAssignableStaffData = {
 };
 
 export type AdminOperationsControllerGetAssignableStaffResponses = {
-    200: unknown;
+    200: {
+        success: boolean;
+        data: Array<StaffMemberResponseDto>;
+        request_id: string;
+    };
 };
+
+export type AdminOperationsControllerGetAssignableStaffResponse = AdminOperationsControllerGetAssignableStaffResponses[keyof AdminOperationsControllerGetAssignableStaffResponses];
 
 export type AdminOperationsControllerListStaffData = {
     body?: never;
@@ -3257,8 +3682,14 @@ export type AdminOperationsControllerListStaffData = {
 };
 
 export type AdminOperationsControllerListStaffResponses = {
-    200: unknown;
+    200: {
+        success: boolean;
+        data: Array<StaffMemberResponseDto>;
+        request_id: string;
+    };
 };
+
+export type AdminOperationsControllerListStaffResponse = AdminOperationsControllerListStaffResponses[keyof AdminOperationsControllerListStaffResponses];
 
 export type AdminOperationsControllerInviteStaffData = {
     body: InviteStaffDto;
@@ -3268,8 +3699,14 @@ export type AdminOperationsControllerInviteStaffData = {
 };
 
 export type AdminOperationsControllerInviteStaffResponses = {
-    201: unknown;
+    201: {
+        success: boolean;
+        data: StaffInviteResponseDto;
+        request_id: string;
+    };
 };
+
+export type AdminOperationsControllerInviteStaffResponse = AdminOperationsControllerInviteStaffResponses[keyof AdminOperationsControllerInviteStaffResponses];
 
 export type AdminOperationsControllerResendInviteData = {
     body?: never;
@@ -3281,8 +3718,14 @@ export type AdminOperationsControllerResendInviteData = {
 };
 
 export type AdminOperationsControllerResendInviteResponses = {
-    201: unknown;
+    200: {
+        success: boolean;
+        data: StaffInviteResponseDto;
+        request_id: string;
+    };
 };
+
+export type AdminOperationsControllerResendInviteResponse = AdminOperationsControllerResendInviteResponses[keyof AdminOperationsControllerResendInviteResponses];
 
 export type AdminOperationsControllerRevokeInviteData = {
     body: ReasonDto;
@@ -3294,8 +3737,14 @@ export type AdminOperationsControllerRevokeInviteData = {
 };
 
 export type AdminOperationsControllerRevokeInviteResponses = {
-    201: unknown;
+    200: {
+        success: boolean;
+        data: StaffInviteResponseDto;
+        request_id: string;
+    };
 };
+
+export type AdminOperationsControllerRevokeInviteResponse = AdminOperationsControllerRevokeInviteResponses[keyof AdminOperationsControllerRevokeInviteResponses];
 
 export type AdminOperationsControllerRevokeStaffData = {
     body: RevokeStaffDto;
@@ -3307,19 +3756,48 @@ export type AdminOperationsControllerRevokeStaffData = {
 };
 
 export type AdminOperationsControllerRevokeStaffResponses = {
-    201: unknown;
+    200: {
+        success: boolean;
+        data: StaffActionResponseDto;
+        request_id: string;
+    };
 };
+
+export type AdminOperationsControllerRevokeStaffResponse = AdminOperationsControllerRevokeStaffResponses[keyof AdminOperationsControllerRevokeStaffResponses];
 
 export type AdminOperationsControllerListCasesData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        cursor?: string;
+        /**
+         * Comma-separated case statuses.
+         */
+        status?: string;
+        /**
+         * Comma-separated severities.
+         */
+        severity?: string;
+        type?: 'listing' | 'comment' | 'feed_post' | 'message' | 'account' | 'transaction' | 'case';
+        /**
+         * me, unassigned, or a staff ID.
+         */
+        assignee?: string;
+        age?: '1h' | '24h' | '7d' | 'older';
+        sort?: 'severity' | 'age' | '-age';
+    };
     url: '/api/v1/admin/cases';
 };
 
 export type AdminOperationsControllerListCasesResponses = {
-    200: unknown;
+    200: {
+        success: boolean;
+        data: ModerationCasePageDto;
+        request_id: string;
+    };
 };
+
+export type AdminOperationsControllerListCasesResponse = AdminOperationsControllerListCasesResponses[keyof AdminOperationsControllerListCasesResponses];
 
 export type AdminOperationsControllerGetCaseData = {
     body?: never;
@@ -3331,8 +3809,14 @@ export type AdminOperationsControllerGetCaseData = {
 };
 
 export type AdminOperationsControllerGetCaseResponses = {
-    200: unknown;
+    200: {
+        success: boolean;
+        data: ModerationCaseDetailDto;
+        request_id: string;
+    };
 };
+
+export type AdminOperationsControllerGetCaseResponse = AdminOperationsControllerGetCaseResponses[keyof AdminOperationsControllerGetCaseResponses];
 
 export type AdminOperationsControllerAssignCaseData = {
     body: AssignCaseDto;
@@ -3344,8 +3828,14 @@ export type AdminOperationsControllerAssignCaseData = {
 };
 
 export type AdminOperationsControllerAssignCaseResponses = {
-    201: unknown;
+    200: {
+        success: boolean;
+        data: ModerationCaseDetailDto;
+        request_id: string;
+    };
 };
+
+export type AdminOperationsControllerAssignCaseResponse = AdminOperationsControllerAssignCaseResponses[keyof AdminOperationsControllerAssignCaseResponses];
 
 export type AdminOperationsControllerAddCaseNoteData = {
     body: CaseNoteDto;
@@ -3357,11 +3847,23 @@ export type AdminOperationsControllerAddCaseNoteData = {
 };
 
 export type AdminOperationsControllerAddCaseNoteResponses = {
-    201: unknown;
+    200: {
+        success: boolean;
+        data: ModerationCaseDetailDto;
+        request_id: string;
+    };
 };
+
+export type AdminOperationsControllerAddCaseNoteResponse = AdminOperationsControllerAddCaseNoteResponses[keyof AdminOperationsControllerAddCaseNoteResponses];
 
 export type AdminOperationsControllerActOnCaseData = {
     body: CaseActionDto;
+    headers: {
+        /**
+         * Unique key used to replay the same moderation action.
+         */
+        'Idempotency-Key': string;
+    };
     path: {
         id: string;
     };
@@ -3370,8 +3872,14 @@ export type AdminOperationsControllerActOnCaseData = {
 };
 
 export type AdminOperationsControllerActOnCaseResponses = {
-    201: unknown;
+    200: {
+        success: boolean;
+        data: ModerationCaseDetailDto;
+        request_id: string;
+    };
 };
+
+export type AdminOperationsControllerActOnCaseResponse = AdminOperationsControllerActOnCaseResponses[keyof AdminOperationsControllerActOnCaseResponses];
 
 export type AdminOperationsControllerGetTransactionData = {
     body?: never;
@@ -3383,8 +3891,14 @@ export type AdminOperationsControllerGetTransactionData = {
 };
 
 export type AdminOperationsControllerGetTransactionResponses = {
-    200: unknown;
+    200: {
+        success: boolean;
+        data: AdminTransactionResponseDto;
+        request_id: string;
+    };
 };
+
+export type AdminOperationsControllerGetTransactionResponse = AdminOperationsControllerGetTransactionResponses[keyof AdminOperationsControllerGetTransactionResponses];
 
 export type AdminOperationsControllerResolveTransactionData = {
     body: TransactionResolutionDto;
@@ -3396,8 +3910,14 @@ export type AdminOperationsControllerResolveTransactionData = {
 };
 
 export type AdminOperationsControllerResolveTransactionResponses = {
-    201: unknown;
+    200: {
+        success: boolean;
+        data: AdminTransactionResponseDto;
+        request_id: string;
+    };
 };
+
+export type AdminOperationsControllerResolveTransactionResponse = AdminOperationsControllerResolveTransactionResponses[keyof AdminOperationsControllerResolveTransactionResponses];
 
 export type AdminOperationsControllerReleaseReservationData = {
     body: TransactionReleaseDto;
@@ -3409,8 +3929,14 @@ export type AdminOperationsControllerReleaseReservationData = {
 };
 
 export type AdminOperationsControllerReleaseReservationResponses = {
-    201: unknown;
+    200: {
+        success: boolean;
+        data: AdminTransactionResponseDto;
+        request_id: string;
+    };
 };
+
+export type AdminOperationsControllerReleaseReservationResponse = AdminOperationsControllerReleaseReservationResponses[keyof AdminOperationsControllerReleaseReservationResponses];
 
 export type StaffInviteControllerAcceptData = {
     body: AcceptStaffInviteDto;
@@ -3420,8 +3946,14 @@ export type StaffInviteControllerAcceptData = {
 };
 
 export type StaffInviteControllerAcceptResponses = {
-    201: unknown;
+    201: {
+        success: boolean;
+        data: StaffInviteAcceptedResponseDto;
+        request_id: string;
+    };
 };
+
+export type StaffInviteControllerAcceptResponse = StaffInviteControllerAcceptResponses[keyof StaffInviteControllerAcceptResponses];
 
 export type PublicCategoriesControllerListData = {
     body?: never;
@@ -3652,6 +4184,10 @@ export type PublicListingsControllerListData = {
          */
         area?: string;
         /**
+         * Comma-separated city IDs.
+         */
+        city?: string;
+        /**
          * Comma-separated trade modes.
          */
         mode?: Array<'CASH' | 'SWAP' | 'QUICK_SELL'>;
@@ -3668,9 +4204,9 @@ export type PublicListingsControllerListData = {
          */
         price_max?: number;
         /**
-         * Sort order; currently only `recent` (newest published first).
+         * Sort order: newest published first, lowest asking price first, or highest asking price first.
          */
-        sort?: 'recent';
+        sort?: 'recent' | 'price_low' | 'price_high';
     };
     url: '/api/v1/listings';
 };
@@ -4926,6 +5462,80 @@ export type MessagingControllerMarkNotificationReadResponses = {
     201: unknown;
 };
 
+export type MessagingControllerNotificationCountsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/notifications/counts';
+};
+
+export type MessagingControllerNotificationCountsResponses = {
+    /**
+     * Unread notification and message counts.
+     */
+    200: unknown;
+};
+
+export type MessagingControllerMarkAllNotificationsReadData = {
+    body?: never;
+    headers: {
+        /**
+         * CSRF token bound to the current session.
+         */
+        'X-CSRF-Token': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/notifications/read-all';
+};
+
+export type MessagingControllerMarkAllNotificationsReadResponses = {
+    /**
+     * All notifications marked read.
+     */
+    200: unknown;
+};
+
+export type MessagingControllerGetNotificationPreferencesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/notifications/preferences';
+};
+
+export type MessagingControllerGetNotificationPreferencesResponses = {
+    200: {
+        success: boolean;
+        data: NotificationPreferencesResponseDto;
+        request_id: string;
+    };
+};
+
+export type MessagingControllerGetNotificationPreferencesResponse = MessagingControllerGetNotificationPreferencesResponses[keyof MessagingControllerGetNotificationPreferencesResponses];
+
+export type MessagingControllerUpdateNotificationPreferencesData = {
+    body: UpdateNotificationPreferencesDto;
+    headers: {
+        /**
+         * CSRF token bound to the current session.
+         */
+        'X-CSRF-Token': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/notifications/preferences';
+};
+
+export type MessagingControllerUpdateNotificationPreferencesResponses = {
+    200: {
+        success: boolean;
+        data: NotificationPreferencesResponseDto;
+        request_id: string;
+    };
+};
+
+export type MessagingControllerUpdateNotificationPreferencesResponse = MessagingControllerUpdateNotificationPreferencesResponses[keyof MessagingControllerUpdateNotificationPreferencesResponses];
+
 export type RealtimeControllerListingsData = {
     body?: never;
     path?: never;
@@ -4968,6 +5578,226 @@ export type RealtimeControllerConversationData = {
 export type RealtimeControllerConversationResponses = {
     /**
      * Short-lived sealed live conversation query.
+     */
+    200: unknown;
+};
+
+export type SocialControllerListFeedData = {
+    body?: never;
+    path?: never;
+    query: {
+        cursor: string;
+    };
+    url: '/api/v1/feed';
+};
+
+export type SocialControllerListFeedResponses = {
+    200: {
+        success: boolean;
+        data: Array<FeedPostDto>;
+        request_id: string;
+    };
+};
+
+export type SocialControllerListFeedResponse = SocialControllerListFeedResponses[keyof SocialControllerListFeedResponses];
+
+export type SocialControllerCreatePostData = {
+    body: CreateFeedPostDto;
+    headers: {
+        /**
+         * CSRF token bound to the current session.
+         */
+        'X-CSRF-Token': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/feed';
+};
+
+export type SocialControllerCreatePostErrors = {
+    /**
+     * A valid member session is required.
+     */
+    401: ApiErrorResponseDto;
+};
+
+export type SocialControllerCreatePostError = SocialControllerCreatePostErrors[keyof SocialControllerCreatePostErrors];
+
+export type SocialControllerCreatePostResponses = {
+    201: {
+        success: boolean;
+        data: FeedPostDto;
+        request_id: string;
+    };
+};
+
+export type SocialControllerCreatePostResponse = SocialControllerCreatePostResponses[keyof SocialControllerCreatePostResponses];
+
+export type SocialControllerGetPostData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/feed/{id}';
+};
+
+export type SocialControllerGetPostResponses = {
+    200: {
+        success: boolean;
+        data: FeedPostDto;
+        request_id: string;
+    };
+};
+
+export type SocialControllerGetPostResponse = SocialControllerGetPostResponses[keyof SocialControllerGetPostResponses];
+
+export type SocialControllerListCommentsData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/feed/{id}/comments';
+};
+
+export type SocialControllerListCommentsResponses = {
+    200: {
+        success: boolean;
+        data: Array<FeedCommentDto>;
+        request_id: string;
+    };
+};
+
+export type SocialControllerListCommentsResponse = SocialControllerListCommentsResponses[keyof SocialControllerListCommentsResponses];
+
+export type SocialControllerCreateCommentData = {
+    body: CreateFeedCommentDto;
+    headers: {
+        /**
+         * CSRF token bound to the current session.
+         */
+        'X-CSRF-Token': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/feed/{id}/comments';
+};
+
+export type SocialControllerCreateCommentErrors = {
+    /**
+     * A valid member session is required.
+     */
+    401: ApiErrorResponseDto;
+};
+
+export type SocialControllerCreateCommentError = SocialControllerCreateCommentErrors[keyof SocialControllerCreateCommentErrors];
+
+export type SocialControllerCreateCommentResponses = {
+    201: {
+        success: boolean;
+        data: FeedCommentDto;
+        request_id: string;
+    };
+};
+
+export type SocialControllerCreateCommentResponse = SocialControllerCreateCommentResponses[keyof SocialControllerCreateCommentResponses];
+
+export type SocialControllerSavedIdsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/saved/ids';
+};
+
+export type SocialControllerSavedIdsResponses = {
+    200: {
+        success: boolean;
+        data: SavedIdsDto;
+        request_id: string;
+    };
+};
+
+export type SocialControllerSavedIdsResponse = SocialControllerSavedIdsResponses[keyof SocialControllerSavedIdsResponses];
+
+export type SocialControllerSavedListingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/saved/listings';
+};
+
+export type SocialControllerSavedListingsResponses = {
+    200: {
+        success: boolean;
+        data: Array<PublicListingSummaryDto>;
+        request_id: string;
+    };
+};
+
+export type SocialControllerSavedListingsResponse = SocialControllerSavedListingsResponses[keyof SocialControllerSavedListingsResponses];
+
+export type SocialControllerSavedPostsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/saved/posts';
+};
+
+export type SocialControllerSavedPostsResponses = {
+    200: {
+        success: boolean;
+        data: Array<FeedPostDto>;
+        request_id: string;
+    };
+};
+
+export type SocialControllerSavedPostsResponse = SocialControllerSavedPostsResponses[keyof SocialControllerSavedPostsResponses];
+
+export type SocialControllerUnsaveData = {
+    body?: never;
+    headers: {
+        /**
+         * CSRF token bound to the current session.
+         */
+        'X-CSRF-Token': string;
+    };
+    path: {
+        kind: string;
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/saved/{kind}/{id}';
+};
+
+export type SocialControllerUnsaveResponses = {
+    /**
+     * The item is unsaved.
+     */
+    200: unknown;
+};
+
+export type SocialControllerSaveData = {
+    body?: never;
+    headers: {
+        /**
+         * CSRF token bound to the current session.
+         */
+        'X-CSRF-Token': string;
+    };
+    path: {
+        kind: string;
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/saved/{kind}/{id}';
+};
+
+export type SocialControllerSaveResponses = {
+    /**
+     * The item is saved.
      */
     200: unknown;
 };
