@@ -147,5 +147,7 @@ Most important first.
 - **Production:**
   - The build reads `VITE_API_MODE=live` from `.env.production`, and the Vercel rewrite forwards `/api/v1/*` to the API.
   - The rewrite in `vercel.json` points at **staging** (`nextown-server-60br.onrender.com`) today. Change it to the production API origin before launch.
-- **Previews:** set `VITE_API_MODE=hybrid` in the Vercel project's Preview environment variables. The areas above then use the API, and the hidden ones use the in-browser mock.
+- **Previews:** in the Vercel project's Preview environment variables, set:
+  - `VITE_API_MODE=hybrid`: the areas above then use the API, and the hidden ones use the in-browser mock;
+  - `VITE_API_KEEP_AWAKE=true`: the app pings `GET /health/ready` as it opens and `GET /health` every 10 minutes while a tab is visible, so staging doesn't fall asleep mid-session. `npm run dev` does the same locally (`.env.development`). Production leaves it off.
 - **Build check:** `npm run check:prod` builds in live mode and fails if anything every first visit downloads contains the mock's sign-in or sample data.

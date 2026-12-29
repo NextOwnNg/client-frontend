@@ -2,11 +2,37 @@
 import { fileURLToPath, URL } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import { defineConfig, loadEnv } from 'vite'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 import { resolveApiMode } from './src/lib/api-mode.ts'
 
 /** Where /api/v1 is proxied in development. The session cookies need the browser to see one origin. */
 const STAGING_API = 'https://nextown-server-60br.onrender.com'
+
+/**
+ * Wakes the API as `npm run dev` starts, so a host that sleeps when idle (staging on Render's free tier) is
+ * usually up by the time the browser opens. The app keeps it awake from there (src/lib/api/keep-awake.ts).
+ */
+function wakeApi(target: string): Plugin {
+  return {
+    name: 'nextown:wake-api',
+    apply: 'serve',
+    configureServer(server) {
+      server.httpServer?.once('listening', () => {
+        const { logger } = server.config
+        const started = Date.now()
+        const seconds = () => ((Date.now() - started) / 1000).toFixed(1)
+        logger.info(`  Waking the API at ${target}…`)
+        fetch(`${target}/api/v1/health/ready`, { signal: AbortSignal.timeout(90_000) })
+          .then((res) =>
+            res.ok
+              ? logger.info(`  API awake (${seconds()} s)`)
+              : logger.warn(`  API answered ${res.status} after ${seconds()} s: it may still be starting`),
+          )
+          .catch(() => logger.warn(`  API didn't answer within ${seconds()} s: it may still be waking`))
+      })
+    },
+  }
+}
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
@@ -15,12 +41,14 @@ export default defineConfig(({ mode }) => {
   if (process.env.ENFORCE_LIVE_API === 'true' && resolveApiMode(env) !== 'live') {
     throw new Error('Production builds must use VITE_API_MODE=live')
   }
+  const apiTarget = env.API_PROXY_TARGET || STAGING_API
+  const keepAwake = env.VITE_API_KEEP_AWAKE === 'true' && resolveApiMode(env) !== 'mock' && !process.env.VITEST
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), ...(keepAwake ? [wakeApi(apiTarget)] : [])],
     server: {
       proxy: {
         '/api/v1': {
-          target: env.API_PROXY_TARGET || STAGING_API,
+          target: apiTarget,
           changeOrigin: true,
           secure: true,
           // Cookies come back for this dev origin (localhost), not the API's host

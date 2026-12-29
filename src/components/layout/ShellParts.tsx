@@ -19,9 +19,9 @@ export function OfflineBanner() {
   )
 }
 
-/** While a read waits longer on a waking API (cold start), so a slow first load doesn't look broken. */
+/** While the API may be waking (cold start), so a slow first load doesn't look broken. */
 export function ApiWakingNotice() {
-  const waking = useApiStatus((s) => s.waking)
+  const waking = useApiStatus((s) => s.waking || s.starting)
   if (!waking) return null
   return (
     <div role="status" className="animate-drop border-b border-info/20 bg-info/10">
