@@ -9,7 +9,6 @@ const levels: Record<Exclude<PasswordStrength, 'empty'>, { filled: number; bar: 
   strong: { filled: 4, bar: 'bg-success', label: 'Strong' },
 }
 
-
 export function PasswordStrengthMeter({ password }: { password: string }) {
   const strength = passwordStrength(password)
   if (strength === 'empty') return null

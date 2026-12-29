@@ -52,14 +52,15 @@ export function ReportForm({
 
   const submit = handleSubmit(async ({ reason, description, alsoBlock }) => {
     try {
-      const receipt = await send.mutateAsync({
+      const { receipt, blocked } = await send.mutateAsync({
         targetType: target.type,
         targetId: target.id,
         reasonCode: reason,
         description,
-        alsoBlock: canBlock && alsoBlock,
+        ...(canBlock && alsoBlock && target.author && { blockUserId: target.author.id }),
+        ...(target.sendAs && { sendAs: target.sendAs }),
       })
-      onDone(receipt, canBlock && alsoBlock)
+      onDone(receipt, blocked)
     } catch (error) {
       const server = fieldErrorsOf(error)
       if (!server) return setError('root', { message: errorMessage(error, 'Your report wasn’t sent.') })

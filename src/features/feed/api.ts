@@ -1,6 +1,9 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { toFeedComment, toFeedPage, toFeedPost } from '@/features/feed/feed-dto'
 import { apiClient } from '@/lib/api/client'
-import type { FeedComment, FeedPost, Paginated } from '@/types/api'
+import { unwrap, unwrapUnknown } from '@/lib/api/envelope'
+import type { FeedCommentDto, FeedPostDto } from '@/lib/api/generated/types.gen'
+import type { FeedComment, FeedPost } from '@/types/api'
 
 export const feedKeys = {
   all: ['feed'] as const,
@@ -16,10 +19,11 @@ export const feedKeys = {
 export function useFeed() {
   return useInfiniteQuery({
     queryKey: feedKeys.list,
+    // `cursor` only when there is one (the document marks it required; the server doesn't need it)
     queryFn: ({ pageParam, signal }) =>
       apiClient
-        .get<Paginated<FeedPost>>('/feed', { params: { cursor: pageParam ?? undefined }, signal })
-        .then((r) => r.data),
+        .get<unknown>('/feed', { params: pageParam ? { cursor: pageParam } : {}, signal })
+        .then((r) => toFeedPage(unwrapUnknown(r))),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
     select: (data) => {
@@ -31,11 +35,19 @@ export function useFeed() {
   })
 }
 
+export const fetchPost = (id: string, signal?: AbortSignal): Promise<FeedPost> =>
+  apiClient.get<{ data: FeedPostDto }>(`/feed/${encodeURIComponent(id)}`, { signal }).then((r) => toFeedPost(unwrap(r)))
+
+export const fetchComments = (postId: string, signal?: AbortSignal): Promise<FeedComment[]> =>
+  apiClient
+    .get<{ data: FeedCommentDto[] }>(`/feed/${encodeURIComponent(postId)}/comments`, { signal })
+    .then((r) => unwrap(r).map(toFeedComment))
+
 /** One post, for a link from a notification (`/feed?post=`). */
 export function usePost(id: string | null) {
   return useQuery({
     queryKey: feedKeys.post(id ?? ''),
-    queryFn: ({ signal }) => apiClient.get<FeedPost>(`/feed/${id}`, { signal }).then((r) => r.data),
+    queryFn: ({ signal }) => fetchPost(id!, signal),
     enabled: Boolean(id),
   })
 }
@@ -43,7 +55,7 @@ export function usePost(id: string | null) {
 export function useComments(postId: string, enabled: boolean) {
   return useQuery({
     queryKey: feedKeys.comments(postId),
-    queryFn: ({ signal }) => apiClient.get<FeedComment[]>(`/feed/${postId}/comments`, { signal }).then((r) => r.data),
+    queryFn: ({ signal }) => fetchComments(postId, signal),
     enabled,
   })
 }
@@ -53,7 +65,9 @@ export function useAddComment(postId: string) {
   return useMutation({
     // `parentId` makes it a reply; the server files a reply to a reply under the same thread
     mutationFn: (input: { body: string; parentId?: string }) =>
-      apiClient.post<FeedComment>(`/feed/${postId}/comments`, input).then((r) => r.data),
+      apiClient
+        .post<{ data: FeedCommentDto }>(`/feed/${encodeURIComponent(postId)}/comments`, input)
+        .then((r) => toFeedComment(unwrap(r))),
     onSuccess: (comment) => {
       queryClient.setQueryData<FeedComment[]>(feedKeys.comments(postId), (list) => [comment, ...(list ?? [])])
       // The card's comment count
@@ -66,7 +80,7 @@ export function useSharePost() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (input: { listingId: string; caption: string }) =>
-      apiClient.post<FeedPost>('/feed', input).then((r) => r.data),
+      apiClient.post<{ data: FeedPostDto }>('/feed', input).then((r) => toFeedPost(unwrap(r))),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: feedKeys.list }),
   })
 }

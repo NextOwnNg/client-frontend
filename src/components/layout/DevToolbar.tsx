@@ -508,31 +508,37 @@ export function DevToolbar() {
                 </button>
               </>
             )}
+            {isAreaMocked('feed') && (
+              <button
+                type="button"
+                onClick={() => communityAct('A comment was removed.', () => mockFeed.removeNewestComment())}
+                className={tool}
+              >
+                Remove a comment
+              </button>
+            )}
+          </div>
+          {isAreaMocked('feed') && (
             <button
               type="button"
-              onClick={() => communityAct('A comment was removed.', () => mockFeed.removeNewestComment())}
-              className={tool}
+              onClick={() => {
+                mockFeed.rateLimitNextComment()
+                setNote('Your next comment will be refused as too fast.')
+              }}
+              className={`${tool} mt-2 w-full`}
             >
-              Remove a comment
+              Rate-limit next comment
             </button>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              mockFeed.rateLimitNextComment()
-              setNote('Your next comment will be refused as too fast.')
-            }}
-            className={`${tool} mt-2 w-full`}
-          >
-            Rate-limit next comment
-          </button>
-          <button
-            type="button"
-            onClick={() => communityAct('Your newest report moved on.', () => mockTrust.advanceNewestReport(me.id))}
-            className={`${tool} mt-2 w-full`}
-          >
-            Move my newest report forward
-          </button>
+          )}
+          {isAreaMocked('reports') && (
+            <button
+              type="button"
+              onClick={() => communityAct('Your newest report moved on.', () => mockTrust.advanceNewestReport(me.id))}
+              className={`${tool} mt-2 w-full`}
+            >
+              Move my newest report forward
+            </button>
+          )}
         </div>
       )}
       <p role="status" className="mt-2 text-caption text-white/70 empty:hidden">

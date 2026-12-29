@@ -252,6 +252,9 @@ describe('Saving a listing (FE-SAV-01)', () => {
     await waitFor(() =>
       expect(screen.getAllByRole('button', { name: 'Saved' })[0]).toHaveAttribute('aria-pressed', 'true'),
     )
+    // The server answers with no body: the toggle stays on once the saved ids are read again
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.getAllByRole('button', { name: 'Saved' })[0]).toHaveAttribute('aria-pressed', 'true')
 
     await router.navigate('/saved')
     expect(await screen.findByRole('link', { name: /MacBook Air M1, 2020/ })).toBeInTheDocument()

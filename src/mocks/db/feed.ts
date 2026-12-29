@@ -2,7 +2,7 @@ import { authDb } from '@/mocks/db/auth'
 import { listingsDb, toSummary } from '@/mocks/db/listings'
 import { notificationsDb } from '@/mocks/db/notifications'
 import { seedFeed, type StoredComment, type StoredPost } from '@/mocks/fixtures/community'
-import type { FeedComment, FeedPost } from '@/types/api'
+import type { FeedAuthor, FeedComment, FeedPost } from '@/types/api'
 import { mockViewer } from '@/mocks/viewer'
 
 /**
@@ -54,24 +54,30 @@ load()
 
 const newest = (a: { createdAt: string }, b: { createdAt: string }) => Date.parse(b.createdAt) - Date.parse(a.createdAt)
 
+/** An author as `FeedAuthorDto` has it: no review count or rating, and no photo. */
+function author(id: string): FeedAuthor {
+  const { displayName, emailConfirmed, areaName } = authDb.seller(id)
+  return { id, displayName, emailConfirmed, areaName: areaName || null }
+}
+
 function view(post: StoredPost): FeedPost {
   const listing = listingsDb.byIdOrSlug(post.listingId)?.detail
   // A removed listing takes its post with it (ruling R6-2)
   const removed = post.removed || !listing || listing.status === 'REMOVED'
   return {
     id: post.id,
-    author: authDb.seller(post.authorId),
+    author: author(post.authorId),
     caption: removed ? '' : post.caption,
     listing: removed ? null : toSummary(listing),
     commentCount: comments.filter((c) => c.postId === post.id).length,
     createdAt: post.createdAt,
-    removed: removed || undefined,
+    removed,
   }
 }
 
 const commentView = (c: StoredComment): FeedComment => ({
   id: c.id,
-  author: authDb.seller(c.authorId),
+  author: author(c.authorId),
   body: c.removed ? '' : c.body,
   removed: c.removed,
   createdAt: c.createdAt,

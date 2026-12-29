@@ -10,18 +10,42 @@ export type ListingFilters = {
   q?: string
   /** Category ids; several widen each other, and empty means every category. */
   categories: string[]
+  /** City ids; several widen each other, and empty means every city. Offered only when there are several. */
+  cities: string[]
   /** Area ids; several widen each other, and empty means the whole pilot city. */
   areas: string[]
   modes: ModeFilter[]
   priceMin?: number
   priceMax?: number
   conditions: ItemCondition[]
-  sort: 'recent'
+  sort: ListingSort
 }
+
+export type ListingSort = 'recent' | 'price_low' | 'price_high'
 
 export type FilterIssue = 'min_gt_max'
 
-export const defaultFilters: ListingFilters = { categories: [], areas: [], modes: [], conditions: [], sort: 'recent' }
+export const defaultFilters: ListingFilters = {
+  categories: [],
+  cities: [],
+  areas: [],
+  modes: [],
+  conditions: [],
+  sort: 'recent',
+}
+
+export const sortLabels: Record<ListingSort, string> = {
+  recent: 'Newest',
+  price_low: 'Price: low to high',
+  price_high: 'Price: high to low',
+}
+
+/** How the results count describes the order, e.g. "14 items · lowest price first". */
+export const sortOrder: Record<ListingSort, string> = {
+  recent: 'newest first',
+  price_low: 'lowest price first',
+  price_high: 'highest price first',
+}
 
 export const modeLabels: Record<ModeFilter, string> = {
   CASH: 'For sale',
@@ -30,6 +54,7 @@ export const modeLabels: Record<ModeFilter, string> = {
 }
 
 const modeSlugs: Record<ModeFilter, string> = { CASH: 'cash', SWAP: 'swap', QUICK_SELL: 'quick-sell' }
+const sortSlugs: Record<ListingSort, string> = { recent: 'recent', price_low: 'price-low', price_high: 'price-high' }
 const conditionSlugs: Record<ItemCondition, string> = {
   LIKE_NEW: 'like-new',
   GOOD: 'good',
@@ -81,17 +106,19 @@ export function parseFilters(
     ),
   ]
   const categories = ids(params.get('category')).filter((id) => !config || config.categories.some((c) => c.id === id))
+  const cities = ids(params.get('city')).filter((id) => !config || config.cities.some((c) => c.id === id))
   const areas = ids(params.get('area')).filter((id) => !config || config.areas.some((a) => a.id === id))
 
   const filters: ListingFilters = {
     q,
     categories,
+    cities,
     areas,
     modes: fromSlugs(params.get('mode'), modeSlugs),
     priceMin: nairaParam(params.get('min')),
     priceMax: nairaParam(params.get('max')),
     conditions: fromSlugs(params.get('condition'), conditionSlugs),
-    sort: 'recent',
+    sort: fromSlugs(params.get('sort'), sortSlugs)[0] ?? 'recent',
   }
   const issue = validatePrice(filters.priceMin, filters.priceMax)
   return { filters, issues: issue ? [issue] : [] }
@@ -101,11 +128,13 @@ export function serializeFilters(filters: ListingFilters): URLSearchParams {
   const params = new URLSearchParams()
   if (filters.q) params.set('q', filters.q)
   if (filters.categories.length) params.set('category', filters.categories.join(','))
+  if (filters.cities.length) params.set('city', filters.cities.join(','))
   if (filters.areas.length) params.set('area', filters.areas.join(','))
   if (filters.modes.length) params.set('mode', filters.modes.map((m) => modeSlugs[m]).join(','))
   if (filters.priceMin !== undefined) params.set('min', String(filters.priceMin))
   if (filters.priceMax !== undefined) params.set('max', String(filters.priceMax))
   if (filters.conditions.length) params.set('condition', filters.conditions.map((c) => conditionSlugs[c]).join(','))
+  if (filters.sort !== 'recent') params.set('sort', sortSlugs[filters.sort])
   return params
 }
 
@@ -114,6 +143,7 @@ export function toApiParams(filters: ListingFilters): Record<string, string | nu
   const params: Record<string, string | number> = {}
   if (filters.q) params.q = filters.q
   if (filters.categories.length) params.category = filters.categories.join(',')
+  if (filters.cities.length) params.city = filters.cities.join(',')
   if (filters.areas.length) params.area = filters.areas.join(',')
   if (filters.modes.length) params.mode = filters.modes.join(',')
   if (filters.conditions.length) params.condition = filters.conditions.join(',')
@@ -147,6 +177,13 @@ export function activeChips(filters: ListingFilters, config?: RuntimeConfig): Fi
       remove: () => ({ ...filters, categories: filters.categories.filter((c) => c !== id) }),
     })
   }
+  for (const id of filters.cities) {
+    chips.push({
+      key: `city-${id}`,
+      label: config?.cities.find((c) => c.id === id)?.name ?? id,
+      remove: () => ({ ...filters, cities: filters.cities.filter((c) => c !== id) }),
+    })
+  }
   for (const id of filters.areas) {
     chips.push({
       key: `area-${id}`,
@@ -178,6 +215,7 @@ export function activeChips(filters: ListingFilters, config?: RuntimeConfig): Fi
 export function countPanelFilters(filters: ListingFilters): number {
   return (
     filters.categories.length +
+    filters.cities.length +
     filters.areas.length +
     filters.modes.length +
     (filters.priceMin !== undefined || filters.priceMax !== undefined ? 1 : 0) +
@@ -198,4 +236,11 @@ export function canonicalSearch(filters: ListingFilters): string {
 export function areaSummary(areaIds: string[], config: RuntimeConfig | undefined, none: string): string {
   if (areaIds.length > 1) return `${areaIds.length} areas`
   return config?.areas.find((a) => a.id === areaIds[0])?.name ?? none
+}
+
+/** Chooses cities; an area chosen in a city that's no longer chosen is dropped. No cities means every city. */
+export function withCities(filters: ListingFilters, cities: string[], config?: RuntimeConfig): ListingFilters {
+  const inChosen = (areaId: string) =>
+    cities.length === 0 || cities.includes(config?.areas.find((a) => a.id === areaId)?.cityId ?? '')
+  return { ...filters, cities, areas: filters.areas.filter(inChosen) }
 }

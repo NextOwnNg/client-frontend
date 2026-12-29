@@ -35,7 +35,7 @@ describe('reports split by target', () => {
   it('keeps feed-post reports on the mock while the feed is mocked', async () => {
     setAreaOverrides({ reports: 'live' })
 
-    const response = await send({ targetType: 'post', targetId: 'missing-post', reasonCode: 'SPAM' })
+    const response = await send({ targetType: 'feed', targetId: 'missing-post', reasonCode: 'SPAM' })
 
     expect(response).not.toBeNull()
     expect(response && isPassthroughResponse(response)).toBe(false)
@@ -48,7 +48,7 @@ describe('reports split by target', () => {
 
   it('belongs to the feed area, so it runs whenever the feed is mocked', () => {
     expect(areaOf(reportsSplitHandler)).toBe('feed')
-    setAreaOverrides({ reports: 'live' })
+    setAreaOverrides({ reports: 'live', feed: 'mock' })
     expect(mockHandlers()).toContain(reportsSplitHandler)
   })
 })

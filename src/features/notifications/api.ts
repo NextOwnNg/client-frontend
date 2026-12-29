@@ -2,7 +2,8 @@ import { useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey 
 import { toNotification } from '@/features/notifications/notification-dto'
 import { ownListingKeys } from '@/features/selling/api'
 import { apiClient } from '@/lib/api/client'
-import { unwrap } from '@/lib/api/envelope'
+import { unwrap, unwrapUnknown } from '@/lib/api/envelope'
+import { warnShape } from '@/lib/api/shape-warning'
 import type {
   MessagingControllerListConversationsResponse,
   MessagingControllerListNotificationsResponse,
@@ -24,11 +25,22 @@ export const fetchNotifications = (signal?: AbortSignal): Promise<AppNotificatio
     .get<MessagingControllerListNotificationsResponse>('/notifications', { signal })
     .then((r) => unwrap(r).map(toNotification))
 
+const count = (...values: unknown[]) => values.find((v): v is number => typeof v === 'number' && v >= 0)
+
 /**
- * Unread alerts and unread messages for the header badges. The server has no counts endpoint, so they come from
- * the two lists (the conversations without their offers: only the unread counts are needed).
+ * `GET /notifications/counts` has no documented response. Read `{ notifications, messages }` (or the
+ * `unread…` names); anything else gives null. Hand-written rather than Zod: the header loads it on every page.
  */
-export async function fetchNotificationCounts(signal?: AbortSignal): Promise<NotificationCounts> {
+export function readCounts(raw: unknown): NotificationCounts | null {
+  if (typeof raw !== 'object' || raw === null) return null
+  const r = raw as Record<string, unknown>
+  const notifications = count(r.notifications, r.unreadNotifications)
+  const messages = count(r.messages, r.unreadMessages)
+  return notifications === undefined || messages === undefined ? null : { notifications, messages }
+}
+
+/** The counts the two lists give: the fallback when the counts endpoint answers in an unknown shape. */
+async function countFromLists(signal?: AbortSignal): Promise<NotificationCounts> {
   const [notifications, conversations] = await Promise.all([
     fetchNotifications(signal),
     apiClient.get<MessagingControllerListConversationsResponse>('/conversations', { signal }).then(unwrap),
@@ -37,6 +49,15 @@ export async function fetchNotificationCounts(signal?: AbortSignal): Promise<Not
     notifications: notifications.filter((n) => !n.read).length,
     messages: conversations.reduce((sum, c) => sum + c.unreadCount, 0),
   }
+}
+
+/** Unread alerts and unread messages for the header badges. */
+export async function fetchNotificationCounts(signal?: AbortSignal): Promise<NotificationCounts> {
+  const raw = unwrapUnknown(await apiClient.get<unknown>('/notifications/counts', { signal }))
+  const counts = readCounts(raw)
+  if (counts) return counts
+  warnShape('GET /notifications/counts', raw)
+  return countFromLists(signal)
 }
 
 /** Polled while the tab is visible (FE-NTF-01). */
@@ -82,10 +103,8 @@ export function openNotification(queryClient: QueryClient, notification: AppNoti
   void markRead(notification.id).finally(() => void queryClient.invalidateQueries({ queryKey: notificationKeys.all }))
 }
 
-/** There's no "mark all read" on the server: each unread alert is marked in turn. */
-export async function markAllRead(signal?: AbortSignal) {
-  const unread = (await fetchNotifications(signal)).filter((n) => !n.read)
-  await Promise.all(unread.map((n) => markRead(n.id)))
+export async function markAllRead() {
+  await apiClient.post('/notifications/read-all')
 }
 
 export function useMarkAllRead() {

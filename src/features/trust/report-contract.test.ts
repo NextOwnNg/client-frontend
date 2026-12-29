@@ -57,16 +57,16 @@ describe('the report request and receipt', () => {
     targetId: 'l3',
     reasonCode: 'SPAM',
     description: '  ',
-    alsoBlock: true,
+    blockUserId: 'u-amaka',
   }
 
   it('sends only the fields the server takes', () => {
-    expect(toReportBody(report, { toMock: false })).toEqual({
+    expect(toReportBody(report)).toEqual({
       targetType: 'listing',
       targetId: 'l3',
       reasonCode: 'SPAM',
     })
-    expect(toReportBody({ ...report, description: ' Repeated ads ' }, { toMock: false })).toEqual({
+    expect(toReportBody({ ...report, description: ' Repeated ads ' })).toEqual({
       targetType: 'listing',
       targetId: 'l3',
       reasonCode: 'SPAM',
@@ -74,8 +74,33 @@ describe('the report request and receipt', () => {
     })
   })
 
-  it('asks the mock to block alongside, since only it can', () => {
-    expect(toReportBody(report, { toMock: true })).toMatchObject({ alsoBlock: true })
+  it('sends a post as the server’s feed target, and a comment as its post with the comment quoted', () => {
+    const post = {
+      ...report,
+      targetType: 'post' as const,
+      targetId: 'p-1',
+      sendAs: { targetType: 'feed' as const, targetId: 'p-1' },
+    }
+    expect(toReportBody(post)).toEqual({ targetType: 'feed', targetId: 'p-1', reasonCode: 'SPAM' })
+
+    const comment = {
+      ...report,
+      targetType: 'comment' as const,
+      targetId: 'c-1',
+      description: 'Rude to everyone',
+      sendAs: { targetType: 'feed' as const, targetId: 'p-1', quote: 'You are all idiots' },
+    }
+    expect(toReportBody(comment)).toEqual({
+      targetType: 'feed',
+      targetId: 'p-1',
+      reasonCode: 'SPAM',
+      description: 'About this comment: “You are all idiots”\n\nRude to everyone',
+    })
+  })
+
+  it('never asks the report to block: blocking is its own request', () => {
+    expect(toReportBody(report)).not.toHaveProperty('alsoBlock')
+    expect(toReportBody(report)).not.toHaveProperty('blockUserId')
   })
 
   it('reads the receipt, using the report ID when there’s no case yet', () => {

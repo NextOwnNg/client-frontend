@@ -15,7 +15,7 @@ beforeEach(() => setApiModeOverride('hybrid'))
 afterEach(() => resetAreaOverrides())
 
 describe('areas', () => {
-  it('runs sign-in, the account, the catalog (1), discovery (2), selling and media (3) live; the rest on the mock', () => {
+  it('runs every area with a server endpoint live; the rest on the mock', () => {
     const live = Object.entries(AREAS)
       .filter(([, a]) => a.source === 'live')
       .map(([name]) => name)
@@ -29,8 +29,12 @@ describe('areas', () => {
       'transactions',
       'reviews',
       'reports',
+      'saved',
+      'feed',
       'messages',
       'notifications',
+      'blocks',
+      'avatar',
     ])
     expect(isAreaLive('auth')).toBe(true)
   })
@@ -39,7 +43,7 @@ describe('areas', () => {
     setAreaOverrides({ discovery: 'live' })
     expect(areaSource('discovery')).toBe('live')
     expect(isAreaLive('discovery')).toBe(true)
-    expect(isAreaLive('feed')).toBe(false)
+    expect(isAreaLive('promotion')).toBe(false)
   })
 
   it('mock mode mocks every area', () => {
@@ -50,25 +54,19 @@ describe('areas', () => {
 
   it('hides only mock areas marked hidden, and only in live mode', () => {
     setApiModeOverride('live')
-    expect(isAreaVisible('feed')).toBe(false)
+    expect(isAreaVisible('promotion')).toBe(false)
+    expect(isAreaVisible('feed')).toBe(true)
     expect(isAreaVisible('saved')).toBe(true)
-    expect(isDemoArea('saved')).toBe(true)
-    expect(isAreaVisible('discovery')).toBe(true)
+    expect(isDemoArea('saved')).toBe(false)
 
     setApiModeOverride('hybrid')
-    expect(isAreaVisible('feed')).toBe(true)
-    expect(isDemoArea('saved')).toBe(false)
+    expect(isAreaVisible('promotion')).toBe(true)
   })
 
-  it('needs the mock worker while any visible area is mocked', () => {
+  it('needs the mock worker only while some area is mocked, never in live mode', () => {
     expect(needsMockWorker()).toBe(true)
 
     setApiModeOverride('live')
-    expect(needsMockWorker()).toBe(true) // saved runs as a labelled demo
-    setAreaOverrides({ saved: 'live' })
-    expect(needsMockWorker()).toBe(false) // nothing else is ever mocked in live mode
-
-    setAreaOverrides(Object.fromEntries(Object.keys(AREAS).map((a) => [a, 'live'])))
     expect(needsMockWorker()).toBe(false)
   })
 })

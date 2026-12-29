@@ -31,7 +31,7 @@ describe('Saved (FE-SAV-01, UX-26)', () => {
     expect(within(items[2]!).getByText('Expired')).toBeInTheDocument()
   })
 
-  it('loads each saved listing from the public listing endpoint, so real listings work too', async () => {
+  it('reads the saved listings in one request, not one per listing', async () => {
     const read: string[] = []
     server.events.on('request:start', ({ request }) => {
       const { pathname } = new URL(request.url)
@@ -40,9 +40,8 @@ describe('Saved (FE-SAV-01, UX-26)', () => {
     await open()
     await screen.findByRole('list', { name: 'Saved listings' })
 
-    const ids = (await apiClient.get<SavedIds>('/saved/ids')).data.listings
-    expect(read).toEqual(expect.arrayContaining(ids.map((id) => `/listings/${id}`)))
-    expect(read).not.toContain('/saved/listings')
+    expect(read).toContain('/saved/listings')
+    expect(read.filter((path) => path.startsWith('/listings/'))).toEqual([])
   })
 
   it('shows a saved listing that no longer exists as unavailable, with Remove', async () => {
@@ -67,7 +66,7 @@ describe('Saved (FE-SAV-01, UX-26)', () => {
     await waitFor(() =>
       expect(within(screen.getByRole('list', { name: 'Saved listings' })).getAllByRole('listitem')).toHaveLength(2),
     )
-    expect((await apiClient.get<SavedIds>('/saved/ids')).data.listings).not.toContain('l15')
+    expect((await apiClient.get<{ data: SavedIds }>('/saved/ids')).data.data.listings).not.toContain('l15')
   })
 
   it('shows saved posts with the listing as it is now', async () => {

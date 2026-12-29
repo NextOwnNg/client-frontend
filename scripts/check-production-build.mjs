@@ -2,7 +2,7 @@
 /**
  * Builds the app as production does (VITE_API_MODE=live) and checks what every first visit downloads: the entry
  * script and everything it imports statically. None of it may carry the mock's sign-in or sample member, and
- * the mock worker may only be loaded on demand (for the labelled demo areas).
+ * the mock worker may only be loaded on demand (in production nothing is mocked, so it never loads).
  *   npm run check:prod
  */
 import { execSync } from 'node:child_process'

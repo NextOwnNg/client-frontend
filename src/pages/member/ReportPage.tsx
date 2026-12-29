@@ -1,6 +1,6 @@
 import { SearchX } from 'lucide-react'
 import { useState } from 'react'
-import { useParams } from 'react-router'
+import { useParams, useSearchParams } from 'react-router'
 import { Seo } from '@/components/seo/Seo'
 import { ButtonLink } from '@/components/ui/Button'
 import { EmptyState, ErrorState } from '@/components/ui/States'
@@ -11,8 +11,6 @@ import { targetNoun } from '@/features/trust/copy'
 import { isMissingOrPrivate } from '@/lib/api/error-checks'
 import { useSessionStore } from '@/stores/session'
 import type { ReportReceipt, ReportTarget, ReportTargetType } from '@/types/api'
-import { reportGoesToMock } from '@/features/trust/report-contract'
-import { isAreaVisible } from '@/lib/features'
 
 /** Where "back" goes once the report is in. */
 function backTo({ type, id }: ReportTarget): { to: string; label: string } {
@@ -30,8 +28,9 @@ function backTo({ type, id }: ReportTarget): { to: string; label: string } {
 /** UX-23 / FE-TRU-01: `/report/:type/:id`, signed in only. What's reported is named before anything is asked. */
 export function ReportPage() {
   const { type = '', id = '' } = useParams()
+  const [search] = useSearchParams()
   const viewerId = useSessionStore((s) => s.userId)
-  const { data: target, isPending, isError, error, refetch } = useReportTarget(type, id)
+  const { data: target, isPending, isError, error, refetch } = useReportTarget(type, id, search.get('post'))
   const { data: blocked } = useBlockedPeople()
   const [done, setDone] = useState<{ receipt: ReportReceipt; blocked: boolean } | null>(null)
 
@@ -63,14 +62,8 @@ export function ReportPage() {
 
   const noun = targetNoun[target.type]
   const author = target.author
-  // Blocking exists only on the mock (a hidden area), so it's offered only where the mock takes the report
-  const canBlock = Boolean(
-    reportGoesToMock(target.type) &&
-    isAreaVisible('blocks') &&
-    author &&
-    author.id !== viewerId &&
-    !blocked?.some((p) => p.id === author.id),
-  )
+  // Someone else, not already blocked; the block is its own request once the report is in
+  const canBlock = Boolean(author && author.id !== viewerId && !blocked?.some((p) => p.id === author.id))
 
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-6">
@@ -80,6 +73,9 @@ export function ReportPage() {
         <div className="flex flex-col gap-0.5 rounded-control border border-border bg-surface px-4 py-3">
           <p className="text-body font-semibold break-words text-ink">{target.label}</p>
           {author && target.type !== 'user' && <p className="text-compact text-muted">by {author.displayName}</p>}
+          {target.type === 'comment' && target.sendAs && (
+            <p className="text-compact text-muted">We’ll send this to moderators with the post it’s on.</p>
+          )}
         </div>
       </div>
       {done ? (

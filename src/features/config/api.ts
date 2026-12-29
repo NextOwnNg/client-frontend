@@ -49,11 +49,16 @@ export function useRuntimeConfig() {
 }
 
 /** The area choices for a picker. With more than one city, each area says its city: "Garki · Abuja". */
-export function areaOptions(config: RuntimeConfig | undefined): { value: string; label: string }[] {
+export function areaOptions(
+  config: RuntimeConfig | undefined,
+  /** Only these cities' areas; empty or left out means every city. */
+  cities: string[] = [],
+): { value: string; label: string }[] {
   if (!config) return []
   const cityName = new Map(config.cities.map((c) => [c.id, c.name]))
   const several = config.cities.length > 1
-  return config.areas.map((a) => {
+  const areas = cities.length ? config.areas.filter((a) => cities.includes(a.cityId)) : config.areas
+  return areas.map((a) => {
     const city = several ? cityName.get(a.cityId) : undefined
     return { value: a.id, label: city ? `${a.name} · ${city}` : a.name }
   })

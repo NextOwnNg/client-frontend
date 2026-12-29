@@ -4,7 +4,7 @@ import type { Me } from '@/types/api'
 /** The generator types the server's nullable strings as objects; they are strings or null on the wire. */
 const text = (value: unknown): string | null => (typeof value === 'string' ? value : null)
 
-/** What mock areas add to `/me` while sign-in is mocked; the server sends none of it (hidden areas). */
+/** What mock areas add to `/me` while sign-in is mocked. `avatarUrl` is read if the server ever adds it to `/me`. */
 type MockExtras = Pick<Me, 'appeal' | 'avatarUrl' | 'rating'>
 
 /** The server's member (`GET /me`, `PATCH /me`, a new session) as the app's `Me`. */

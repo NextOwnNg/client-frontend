@@ -10,6 +10,7 @@ import {
   serializeFilters,
   toApiParams,
   validatePrice,
+  withCities,
 } from '@/features/listings/filters'
 
 const parse = (query: string) => parseFilters(new URLSearchParams(query), runtimeConfig)
@@ -19,6 +20,7 @@ describe('listing filters in the URL', () => {
     const filters = {
       q: 'iphone',
       categories: ['phones'],
+      cities: [],
       areas: ['central'],
       modes: ['CASH', 'QUICK_SELL'] as const,
       priceMin: 100_000,
@@ -192,5 +194,50 @@ describe('the GET /listings query, for every filter combination', () => {
 
   it('rounds a hand-typed fractional price in the URL to whole naira', () => {
     expect(toApiParams(parse('min=1500.6&max=2000.2').filters)).toMatchObject({ price_min: 1501, price_max: 2000 })
+  })
+})
+
+describe('sorting and cities', () => {
+  const twoCities = {
+    ...runtimeConfig,
+    cities: [...runtimeConfig.cities, { id: 'second', name: '[Second City]' }],
+    areas: [...runtimeConfig.areas, { id: 'harbour', name: '[Second Area] Harbour', cityId: 'second' }],
+  }
+  const parseTwo = (query: string) => parseFilters(new URLSearchParams(query), twoCities).filters
+
+  it('round-trips the sort and the chosen cities through the URL', () => {
+    const filters = parseTwo('city=second&sort=price-low')
+
+    expect(filters).toMatchObject({ cities: ['second'], sort: 'price_low' })
+    expect(serializeFilters(filters).toString()).toBe('city=second&sort=price-low')
+    expect(parseTwo('sort=price-high').sort).toBe('price_high')
+  })
+
+  it('leaves the sort out of the URL when it’s newest first, and drops an unknown city', () => {
+    expect(serializeFilters({ ...defaultFilters, sort: 'recent' }).toString()).toBe('')
+    expect(parseTwo('city=atlantis,second').cities).toEqual(['second'])
+  })
+
+  it('sends the sort and the cities to the server', () => {
+    expect(toApiParams({ ...defaultFilters, cities: ['pilot', 'second'], sort: 'price_high' })).toEqual({
+      city: 'pilot,second',
+      sort: 'price_high',
+    })
+  })
+
+  it('shows each city as a chip and counts it as a filter; the sort is neither', () => {
+    const filters = { ...defaultFilters, cities: ['second'], sort: 'price_low' as const }
+    const chips = activeChips(filters, twoCities)
+
+    expect(chips.map((c) => c.label)).toEqual(['[Second City]'])
+    expect(chips[0]!.remove().cities).toEqual([])
+    expect(countPanelFilters(filters)).toBe(1)
+  })
+
+  it('drops chosen areas outside the chosen cities', () => {
+    const filters = { ...defaultFilters, areas: ['central', 'harbour'] }
+
+    expect(withCities(filters, ['second'], twoCities)).toMatchObject({ cities: ['second'], areas: ['harbour'] })
+    expect(withCities(filters, [], twoCities).areas).toEqual(['central', 'harbour'])
   })
 })

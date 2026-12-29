@@ -1,4 +1,5 @@
 import { QueryClient } from '@tanstack/react-query'
+import { http, HttpResponse } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
 import {
   fetchNotificationCounts,
@@ -8,7 +9,12 @@ import {
 } from '@/features/notifications/api'
 import { mockAuth, SAMPLE_MEMBER_ID } from '@/mocks/db/auth'
 import { ownListingKeys } from '@/features/selling/api'
+import { server } from '@/test/msw/server'
 import type { AppNotification } from '@/types/api'
+
+const API = import.meta.env.VITE_API_BASE_URL
+const counts = (data: unknown) =>
+  server.use(http.get(`${API}/notifications/counts`, () => HttpResponse.json({ success: true, data, request_id: 'r' })))
 
 const alert = (link: string): AppNotification => ({
   id: 'n1',
@@ -43,18 +49,38 @@ describe('notifications on the live contract', () => {
     expect(list.every((n) => n.link.startsWith('/'))).toBe(true)
   })
 
-  it('counts unread alerts and unread messages from the two lists, as the server has no counts', async () => {
+  it('reads the header counts from the server', async () => {
     mockAuth.signInAs(SAMPLE_MEMBER_ID)
-    const counts = await fetchNotificationCounts()
+    counts({ notifications: 3, messages: 2 })
 
-    expect(counts.notifications).toBe((await fetchNotifications()).filter((n) => !n.read).length)
-    expect(counts.messages).toBeGreaterThanOrEqual(0)
+    expect(await fetchNotificationCounts()).toEqual({ notifications: 3, messages: 2 })
   })
 
-  it('marks every unread alert read, one by one', async () => {
+  it('accepts the counts under their longer names', async () => {
     mockAuth.signInAs(SAMPLE_MEMBER_ID)
-    await markAllRead()
+    counts({ unreadNotifications: 4, unreadMessages: 1 })
 
+    expect(await fetchNotificationCounts()).toEqual({ notifications: 4, messages: 1 })
+  })
+
+  it('counts from the two lists when the counts come back in a shape it doesn’t know', async () => {
+    mockAuth.signInAs(SAMPLE_MEMBER_ID)
+    counts({ total: 7 })
+    const unread = (await fetchNotifications()).filter((n) => !n.read).length
+
+    expect((await fetchNotificationCounts()).notifications).toBe(unread)
+  })
+
+  it('marks every alert read with one request', async () => {
+    mockAuth.signInAs(SAMPLE_MEMBER_ID)
+    const perAlert = vi.fn()
+    server.events.on('request:start', ({ request }) => {
+      if (/\/notifications\/[^/]+\/read$/.test(new URL(request.url).pathname)) perAlert()
+    })
+    await markAllRead()
+    server.events.removeAllListeners()
+
+    expect(perAlert).not.toHaveBeenCalled()
     expect((await fetchNotifications()).some((n) => !n.read)).toBe(false)
     expect((await fetchNotificationCounts()).notifications).toBe(0)
   })

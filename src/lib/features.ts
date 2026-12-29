@@ -54,17 +54,18 @@ export const AREAS: Record<Area, AreaRule> = {
   transactions: { source: 'live', production: 'on' },
   reviews: { source: 'live', production: 'on' },
   reports: { source: 'live', production: 'on' },
-  // Not on the server yet
-  saved: { source: 'mock', production: 'demo' },
-  feed: hidden,
-  // Live: conversations (one per offer) and notifications (Phase 6)
+  // Live: saved, the feed, blocks and profile photos (Phase 7)
+  saved: { source: 'live', production: 'on' },
+  feed: { source: 'live', production: 'on' },
+  // Live: conversations (one per offer) and notifications (Phase 6), with counts and preferences (Phase 7)
   messages: { source: 'live', production: 'on' },
   notifications: { source: 'live', production: 'on' },
-  blocks: hidden,
+  blocks: { source: 'live', production: 'on' },
+  avatar: { source: 'live', production: 'on' },
+  // Not on the server yet: hidden in production
   appeals: hidden,
   promotion: hidden,
   ratings: hidden,
-  avatar: hidden,
   myReports: hidden,
   myReviews: hidden,
   meetings: hidden,

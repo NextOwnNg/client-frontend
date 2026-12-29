@@ -8,6 +8,7 @@ import { mockFeed } from '@/mocks/db/feed'
 import { mockListings } from '@/mocks/db/listings'
 import { mockMessages } from '@/mocks/db/messages'
 import { mockOffers } from '@/mocks/db/offers'
+import { savedDb } from '@/mocks/db/saved'
 import { setApiModeOverride, setAreaOverrides } from '@/lib/features'
 import type { FeedComment, FeedPost, Paginated, SavedIds } from '@/types/api'
 
@@ -22,7 +23,8 @@ const fail = (promise: Promise<unknown>) =>
     },
   )
 
-const get = async <T>(path: string) => (await apiClient.get<T>(path)).data
+/** The payload, from the envelope the server (and the mock) wraps successes in. */
+const get = async <T>(path: string) => (await apiClient.get<{ data: T }>(path)).data.data
 const feedPage = (cursor?: string) => get<Paginated<FeedPost>>(`/feed${cursor ? `?cursor=${cursor}` : ''}`)
 
 beforeEach(() => mockAuth.signInAs(SAMPLE_MEMBER_ID))
@@ -61,7 +63,9 @@ describe('mock feed API', () => {
     const twice = await fail(apiClient.post('/feed', { listingId: 'l1', caption: 'Again' }))
     expect(twice.code).toBe('ALREADY_SHARED')
 
-    const created = (await apiClient.post<FeedPost>('/feed', { listingId: 'l6', caption: 'Space Grey, like new' })).data
+    const created = (
+      await apiClient.post<{ data: FeedPost }>('/feed', { listingId: 'l6', caption: 'Space Grey, like new' })
+    ).data.data
     expect(created.listing!.id).toBe('l6')
     expect((await feedPage()).items[0]!.id).toBe(created.id)
   })
@@ -82,11 +86,11 @@ describe('mock feed API', () => {
 
   it('adds a reply to a comment and tells the person replied to', async () => {
     const reply = (
-      await apiClient.post<FeedComment>('/feed/p-switch/comments', {
+      await apiClient.post<{ data: FeedComment }>('/feed/p-switch/comments', {
         body: 'Is the dock included too?',
         parentId: 'c-1',
       })
-    ).data
+    ).data.data
     expect(reply.parentId).toBe('c-1')
 
     mockAuth.signInAs('u-amaka')
@@ -99,8 +103,9 @@ describe('mock feed API', () => {
   })
 
   it('keeps threads one level deep: a reply to a reply joins the same thread', async () => {
-    const reply = (await apiClient.post<FeedComment>('/feed/p-switch/comments', { body: 'Thanks!', parentId: 'c-2' }))
-      .data
+    const reply = (
+      await apiClient.post<{ data: FeedComment }>('/feed/p-switch/comments', { body: 'Thanks!', parentId: 'c-2' })
+    ).data.data
 
     expect(reply.parentId).toBe('c-1')
   })
@@ -114,7 +119,9 @@ describe('mock feed API', () => {
   })
 
   it('adds a comment, notifies the author, and throttles bursts', async () => {
-    const comment = (await apiClient.post<FeedComment>('/feed/p-switch/comments', { body: 'Still available?' })).data
+    const comment = (
+      await apiClient.post<{ data: FeedComment }>('/feed/p-switch/comments', { body: 'Still available?' })
+    ).data.data
     expect((await get<FeedComment[]>('/feed/p-switch/comments'))[0]!.id).toBe(comment.id)
 
     mockAuth.signInAs('u-zainab')
@@ -156,6 +163,22 @@ describe('mock saved API', () => {
     const error = await apiClient.put('/saved/listing/nope').catch((e: unknown) => e)
 
     expect(error).toMatchObject({ status: 404 })
+  })
+
+  it('answers a save with no body, as the server documents', async () => {
+    const res = await apiClient.put('/saved/listing/l2')
+
+    expect(res.status).toBe(200)
+    expect(res.data).toBeFalsy()
+  })
+
+  it('returns saved listings as summaries, without ones that are gone', async () => {
+    savedDb.set(SAMPLE_MEMBER_ID, 'listing', 'l-gone', true)
+    const listings = await get<{ id: string; title: string }[]>('/saved/listings')
+    const ids = (await get<SavedIds>('/saved/ids')).listings
+
+    expect(listings.map((l) => l.id)).toEqual(ids.filter((id) => id !== 'l-gone'))
+    expect(listings[0]).toHaveProperty('title')
   })
 
   it('returns saved posts with their live listing', async () => {

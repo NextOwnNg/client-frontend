@@ -394,9 +394,18 @@ export type ReviewWithContext = Review & {
 }
 
 /** A feed highlight (FE-FED-01): a caption on one of the author's listings. Price and status are the listing's own. */
+/** Who wrote a post or comment (`FeedAuthorDto`): no review count, and a photo only if the server adds one. */
+export type FeedAuthor = {
+  id: string
+  displayName: string
+  emailConfirmed: boolean
+  areaName: string | null
+  avatarUrl?: string
+}
+
 export type FeedPost = {
   id: string
-  author: PublicSeller
+  author: FeedAuthor
   caption: string
   /** The listing as it is now; null once the listing or the post was removed. */
   listing: ListingSummary | null
@@ -408,7 +417,7 @@ export type FeedPost = {
 
 export type FeedComment = {
   id: string
-  author: PublicSeller
+  author: FeedAuthor
   /** Empty when moderators removed it. */
   body: string
   removed: boolean
@@ -493,6 +502,9 @@ export type NotificationKind =
 /** What a notification is about, as the server groups them. */
 export type NotificationType = 'OFFER' | 'MESSAGE' | 'TRANSACTION' | 'LISTING' | 'SYSTEM'
 
+/** Whether one kind of update shows in the app and is emailed (`/notifications/preferences`). */
+export type NotificationPreference = { type: NotificationType; inApp: boolean; email: boolean }
+
 export type AppNotification = {
   id: string
   kind: NotificationType
@@ -517,11 +529,18 @@ export type ReportReasonCode = { code: string; label: string }
 export type ReportStatus = 'RECEIVED' | 'IN_REVIEW' | 'ACTION_TAKEN' | 'CLOSED'
 
 /** What a report is about, as the reporter may see it. `author` is who would be blocked alongside the report. */
+/** What `POST /reports` takes as `targetType`: posts are `feed`, and comments and conversations aren't targets. */
+export type ServerReportTargetType = 'user' | 'listing' | 'offer' | 'transaction' | 'feed'
+
+/** How a report reaches the server when the app's target isn't one of its own: a comment goes as its post. */
+export type ReportSendAs = { targetType: ServerReportTargetType; targetId: string; quote?: string }
+
 export type ReportTarget = {
   type: ReportTargetType
   id: string
   label: string
   author: { id: string; displayName: string } | null
+  sendAs?: ReportSendAs
 }
 
 export type NewReport = {
@@ -529,8 +548,9 @@ export type NewReport = {
   targetId: string
   reasonCode: ReportReason
   description: string
-  /** Only the mock can block in the same step (blocks are a hidden area). */
-  alsoBlock?: boolean
+  /** Block this person too, with its own request once the report is in (`PUT /me/blocks/:id`). */
+  blockUserId?: string
+  sendAs?: ReportSendAs
 }
 
 /** One of the member's own cases (FE-TRU-03): status only, never moderator notes. */

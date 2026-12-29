@@ -9,8 +9,8 @@ function renderAt(path: string) {
   const router = createMemoryRouter(
     [
       {
-        element: <AreaRoute area="feed" />,
-        children: [{ path: '/feed', element: <h1>Community feed</h1> }],
+        element: <AreaRoute area="promotion" />,
+        children: [{ path: '/promoted', element: <h1>Promoted listings</h1> }],
       },
     ],
     { initialEntries: [path] },
@@ -27,14 +27,14 @@ afterEach(() => resetAreaOverrides())
 describe('AreaRoute', () => {
   it('shows not found for a hidden area in live mode', async () => {
     setApiModeOverride('live')
-    renderAt('/feed')
-    expect(await screen.findByRole('heading', { level: 1 })).not.toHaveTextContent('Community feed')
-    expect(screen.queryByText('Community feed')).not.toBeInTheDocument()
+    renderAt('/promoted')
+    expect(await screen.findByRole('heading', { level: 1 })).not.toHaveTextContent('Promoted listings')
+    expect(screen.queryByText('Promoted listings')).not.toBeInTheDocument()
   })
 
   it('shows the area in hybrid mode', async () => {
     setApiModeOverride('hybrid')
-    renderAt('/feed')
-    expect(await screen.findByRole('heading', { name: 'Community feed' })).toBeInTheDocument()
+    renderAt('/promoted')
+    expect(await screen.findByRole('heading', { name: 'Promoted listings' })).toBeInTheDocument()
   })
 })

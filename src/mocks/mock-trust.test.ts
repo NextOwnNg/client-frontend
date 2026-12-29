@@ -32,7 +32,11 @@ const fail = (promise: Promise<unknown>) =>
     },
   )
 
-const get = async <T>(path: string) => (await apiClient.get<T>(path)).data
+/** The payload, from the envelope when there is one (the feed answers in it, like the server). */
+const get = async <T>(path: string) => {
+  const body = (await apiClient.get<{ success?: boolean; data: T } | T>(path)).data
+  return (typeof body === 'object' && body !== null && 'success' in body ? body.data : body) as T
+}
 /** `/me` is on the live contract: wrapped as `{ success, data, request_id }`. */
 const getMe = async () => (await apiClient.get<{ data: Me }>('/me')).data.data
 /** `POST /reports` on the live contract: a reason code, and `{ reportId, caseId, duplicated }` back. */
@@ -130,12 +134,6 @@ describe('mock reports API (TRU-03)', () => {
     mockTrust.advanceNewestReport(SAMPLE_MEMBER_ID)
 
     expect((await get<CaseReport[]>('/me/reports'))[0]!.status).toBe('IN_REVIEW')
-  })
-
-  it('blocks the author alongside the report when asked', async () => {
-    await report({ targetType: 'comment', targetId: 'c-1', reasonCode: 'HARASSMENT', alsoBlock: true })
-
-    expect((await get<BlockedPerson[]>('/me/blocks')).map((p) => p.id)).toEqual(['u-amaka'])
   })
 })
 
@@ -238,13 +236,14 @@ describe('mock profile photos (FE-SET-01)', () => {
     form.append('file', file)
     const media = (await apiClient.post<{ data: MediaRef }>('/media', form)).data.data
 
+    // Like the server, /me carries no photo address: public people do
     const me = (await apiClient.patch<{ data: Me }>('/me', { avatarId: media.id })).data.data
-    expect(me.avatarUrl).toBe(media.url)
+    expect(me.avatarUrl).toBeUndefined()
     expect((await publicGet<{ avatarUrl?: string }>(`/users/${SAMPLE_MEMBER_ID}`)).avatarUrl).toBe(media.url)
     expect((await publicGet<ListingDetail>('/listings/l1')).seller.avatarUrl).toBe(media.url)
 
     await apiClient.patch('/me', { avatarId: null })
-    expect((await getMe()).avatarUrl).toBeUndefined()
+    expect((await publicGet<{ avatarUrl?: string }>(`/users/${SAMPLE_MEMBER_ID}`)).avatarUrl).toBeUndefined()
   })
 
   it('refuses a photo that was never uploaded', async () => {

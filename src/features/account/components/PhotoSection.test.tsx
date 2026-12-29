@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { routes } from '@/app/router'
 import { Avatar } from '@/components/domain/Avatar'
 import { apiClient } from '@/lib/api/client'
-import { mockAuth, SAMPLE_MEMBER_ID } from '@/mocks/db/auth'
+import { authDb, mockAuth, SAMPLE_MEMBER_ID } from '@/mocks/db/auth'
 import { renderWithProviders } from '@/test/utils'
 import type * as Compress from '@/lib/images/compress'
 import type { Me } from '@/types/api'
@@ -16,7 +16,7 @@ vi.mock('@/lib/images/compress', async (original) => ({
 }))
 
 const photo = () => new File([new Uint8Array(500)], 'me.jpg', { type: 'image/jpeg' })
-const me = async () => (await apiClient.get<Me>('/me')).data
+const me = async () => (await apiClient.get<{ data: Me }>('/me')).data.data
 
 beforeEach(() => mockAuth.signInAs(SAMPLE_MEMBER_ID))
 
@@ -33,6 +33,18 @@ describe('Profile photo (FE-SET-01, ruling R7-7)', () => {
     await userEvent.click(await screen.findByRole('button', { name: /Photo 1 options/ }))
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Remove' }))
     await waitFor(async () => expect((await me()).avatarUrl).toBeUndefined())
+  })
+})
+
+describe('Profile photo on the live contract', () => {
+  it('shows the current photo from the member’s public profile, as /me has no photo address', async () => {
+    authDb.update({ avatarUrl: 'https://media.example/me.webp' })
+    expect((await me()).avatarUrl).toBeUndefined()
+
+    renderWithProviders(routes, { initialPath: '/settings' })
+    const section = await screen.findByRole('region', { name: 'Profile photo' })
+
+    await waitFor(() => expect(section.querySelector('img[src="https://media.example/me.webp"]')).not.toBeNull())
   })
 })
 

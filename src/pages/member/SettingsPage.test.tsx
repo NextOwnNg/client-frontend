@@ -81,6 +81,46 @@ describe('Account settings', () => {
     await waitFor(async () => expect((await me()).marketingOptIn).toBe(true))
   })
 
+  it('chooses, per kind of update, whether it shows in the app and by email', async () => {
+    await renderSettings()
+    const section = await screen.findByRole('region', { name: 'Notifications' })
+
+    expect(within(section).getByText('Choose how we tell you about each kind of update.')).toBeInTheDocument()
+    for (const row of ['Offers', 'Messages', 'Deals', 'Your listings', 'Account and safety']) {
+      expect(await within(section).findByRole('checkbox', { name: `${row} in the app` })).toBeChecked()
+      expect(within(section).getByRole('checkbox', { name: `${row} by email` })).toBeChecked()
+    }
+
+    await userEvent.click(within(section).getByRole('checkbox', { name: 'Deals by email' }))
+
+    await waitFor(async () =>
+      expect(
+        (
+          await apiClient.get<{ data: { preferences: { type: string; email: boolean }[] } }>(
+            '/notifications/preferences',
+          )
+        ).data.data.preferences.find((p) => p.type === 'TRANSACTION')?.email,
+      ).toBe(false),
+    )
+    expect(within(section).getByRole('checkbox', { name: 'Deals by email' })).not.toBeChecked()
+  })
+
+  it('puts a preference back and says so when it isn’t saved', async () => {
+    server.use(
+      http.patch(`${API}/notifications/preferences`, () =>
+        HttpResponse.json({ code: 'INTERNAL', message: 'Something went wrong', request_id: 'r' }, { status: 500 }),
+      ),
+    )
+    await renderSettings()
+    const section = await screen.findByRole('region', { name: 'Notifications' })
+    const box = await within(section).findByRole('checkbox', { name: 'Offers in the app' })
+
+    await userEvent.click(box)
+
+    expect(await within(section).findByRole('alert')).toHaveTextContent('We couldn’t update this.')
+    expect(box).toBeChecked()
+  })
+
   it('signs out, returns home, and refuses later member requests', async () => {
     const { router } = await renderSettings()
 

@@ -14,32 +14,27 @@ describe('production mode', () => {
     expect(resolveApiMode({ VITE_API_MODE: 'hybrid' })).toBe('hybrid')
   })
 
-  it('answers only the labelled demo areas from the mock: never sign-in, offers, deals or messages', () => {
+  it('answers nothing from the mock: every visible area is live', () => {
     setApiModeOverride('live')
 
-    const mocked = areas.filter(isAreaMocked)
-    expect(mocked).toEqual(areas.filter((a) => AREAS[a].production === 'demo'))
-    expect(mocked).toEqual(['saved'])
-    for (const area of ['auth', 'offers', 'transactions', 'messages', 'notifications'] as const) {
-      expect(isAreaMocked(area)).toBe(false)
-    }
+    expect(areas.filter(isAreaMocked)).toEqual([])
+    expect(areas.filter((a) => AREAS[a].production === 'demo')).toEqual([])
   })
 
-  it('registers mock handlers for the demo areas only', () => {
+  it('registers no mock handlers and starts no mock worker', () => {
     setApiModeOverride('live')
 
-    expect(needsMockWorker()).toBe(true)
-    const served = new Set(mockHandlers().map(areaOf).filter(Boolean))
-    expect([...served]).toEqual(['saved'])
+    expect(needsMockWorker()).toBe(false)
+    expect(mockHandlers().map(areaOf).filter(Boolean)).toEqual([])
   })
 
-  it('hides every area that isn’t ready, and shows messages and notifications now they’re live', () => {
+  it('hides exactly the areas the server has no endpoints for', () => {
     setApiModeOverride('live')
 
     const hidden = areas.filter((a) => !isAreaVisible(a))
-    expect(hidden).toEqual(areas.filter((a) => AREAS[a].source === 'mock' && AREAS[a].production === 'hidden'))
-    expect(hidden).toEqual(expect.arrayContaining(['feed', 'meetings', 'blocks', 'promotion']))
-    expect(isAreaVisible('messages')).toBe(true)
-    expect(isAreaVisible('notifications')).toBe(true)
+    expect(hidden.sort()).toEqual(['appeals', 'meetings', 'myReports', 'myReviews', 'promotion', 'ratings'])
+    for (const area of ['saved', 'feed', 'blocks', 'avatar', 'messages', 'notifications'] as const) {
+      expect(isAreaVisible(area)).toBe(true)
+    }
   })
 })

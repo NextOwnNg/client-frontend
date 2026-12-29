@@ -1,12 +1,12 @@
 import type { InfiniteData, UseInfiniteQueryResult } from '@tanstack/react-query'
-import { SearchX } from 'lucide-react'
+import { ChevronDown, SearchX } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { PlainButton } from '@/components/ui/Button'
 import { ListingRowSkeleton, ListingTileSkeleton } from '@/components/ui/Skeletons'
 import { EmptyState, ErrorState } from '@/components/ui/States'
 import { useListings } from '@/features/listings/api'
 import { ListingRow, ListingTile } from '@/features/listings/components/ListingCards'
-import type { ListingFilters } from '@/features/listings/filters'
+import { sortLabels, sortOrder, type ListingFilters, type ListingSort } from '@/features/listings/filters'
 import type { ListingSummary, Paginated } from '@/types/api'
 import { useAutoLoad } from '@/hooks/useAutoLoad'
 import { breakpoints, useMediaQuery } from '@/hooks/useMediaQuery'
@@ -40,9 +40,48 @@ const exploreCopy: ResultsCopy = {
  * Explore results (UX-02): rows on phones, tiles from 768px.
  * Every state leaves a next step: clear filters, retry, or load more.
  */
-export function Results({ filters, onClearFilters }: { filters: ListingFilters; onClearFilters: () => void }) {
+export function Results({
+  filters,
+  onClearFilters,
+  onSortChange,
+}: {
+  filters: ListingFilters
+  onClearFilters: () => void
+  onSortChange: (sort: ListingSort) => void
+}) {
   const query = useListings(filters)
-  return <ResultsGrid query={query} filters={filters} onClearFilters={onClearFilters} copy={exploreCopy} />
+  return (
+    <ResultsGrid
+      query={query}
+      filters={filters}
+      onClearFilters={onClearFilters}
+      copy={{ ...exploreCopy, order: sortOrder[filters.sort] }}
+      sortControl={<SortSelect value={filters.sort} onChange={onSortChange} />}
+    />
+  )
+}
+
+/** A native select: the phone's own picker. Not a filter, so it never shows as a chip. */
+function SortSelect({ value, onChange }: { value: ListingSort; onChange: (sort: ListingSort) => void }) {
+  return (
+    <label className="flex items-center gap-2 text-compact text-muted">
+      Sort by
+      <span className="relative">
+        <select
+          value={value}
+          onChange={(e) => onChange(e.target.value as ListingSort)}
+          className="min-h-11 cursor-pointer appearance-none rounded-control border border-border bg-surface py-1 pr-9 pl-3 text-compact font-medium text-ink outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        >
+          {(Object.keys(sortLabels) as ListingSort[]).map((sort) => (
+            <option key={sort} value={sort}>
+              {sortLabels[sort]}
+            </option>
+          ))}
+        </select>
+        <ChevronDown aria-hidden className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2" />
+      </span>
+    </label>
+  )
 }
 
 /** A paged grid of listing cards for any listing search, with its loading, empty and error states. */
@@ -51,11 +90,14 @@ export function ResultsGrid({
   filters,
   onClearFilters,
   copy,
+  sortControl,
 }: {
   query: ResultsQuery
   filters: ListingFilters
   onClearFilters: () => void
   copy: ResultsCopy
+  /** Shown beside the count. */
+  sortControl?: ReactNode
 }) {
   const tiles = useMediaQuery(breakpoints.tablet)
   const {
@@ -118,9 +160,12 @@ export function ResultsGrid({
       <h2 id="results-heading" className="sr-only">
         Results
       </h2>
-      <p id="results-count" role="status" className="tabular text-compact text-muted">
-        {total} {total === 1 ? 'item' : 'items'} · {copy.order}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p id="results-count" role="status" className="tabular text-compact text-muted">
+          {total} {total === 1 ? 'item' : 'items'} · {copy.order}
+        </p>
+        {sortControl}
+      </div>
       <ul
         aria-label="Results"
         className={cx(grid, 'transition-opacity duration-200', isPlaceholderData && 'opacity-60')}

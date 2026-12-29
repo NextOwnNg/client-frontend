@@ -3,7 +3,7 @@ import { CAPTION_MAX, COMMENT_MAX } from '@/features/feed/feed-limits'
 import { MESSAGE_MAX } from '@/features/messages/message-limits'
 import { apiBaseUrl } from '@/lib/env'
 import { feedDb } from '@/mocks/db/feed'
-import { listingsDb } from '@/mocks/db/listings'
+import { listingsDb, toSummary } from '@/mocks/db/listings'
 import { messagesDb } from '@/mocks/db/messages'
 import { notificationsDb } from '@/mocks/db/notifications'
 import { offersDb } from '@/mocks/db/offers'
@@ -11,7 +11,7 @@ import { isAreaMocked } from '@/lib/features'
 import { savedDb } from '@/mocks/db/saved'
 import { trustDb } from '@/mocks/db/trust'
 import { network } from '@/mocks/handlers/network'
-import type { FeedComment, FeedPost, NotificationKind, NotificationType, Paginated, SavedKind } from '@/types/api'
+import type { NotificationKind, NotificationPreference, NotificationType, SavedKind } from '@/types/api'
 import { mockViewer } from '@/mocks/viewer'
 
 const API = apiBaseUrl
@@ -41,14 +41,15 @@ const feedHandlers: RequestHandler[] = [
     if (failure) return failure
     const cursor = Number(new URL(request.url).searchParams.get('cursor') ?? 0)
     const hidden = trustDb.hiddenFor(mockViewer()?.id)
-    return HttpResponse.json<Paginated<FeedPost>>(feedDb.page(Number.isFinite(cursor) ? cursor : 0, FEED_PAGE, hidden))
+    // A page as staging sends it (2026-12-29), not the bare list the document describes
+    return ok(feedDb.page(Number.isFinite(cursor) ? cursor : 0, FEED_PAGE, hidden))
   }),
 
   http.get(`${API}/feed/:id`, async ({ params }) => {
     const failure = await network()
     if (failure) return failure
     const post = feedDb.get(String(params.id))
-    return post ? HttpResponse.json(feedDb.view(post)) : notFound('Post not found')
+    return post ? ok(feedDb.view(post)) : notFound('Post not found')
   }),
 
   http.post(`${API}/feed`, async ({ request }) => {
@@ -69,7 +70,7 @@ const feedHandlers: RequestHandler[] = [
       return json(409, 'ALREADY_SHARED', 'You’ve already shared this listing', {
         field_errors: { listingId: 'You’ve already shared this listing. Choose another.' },
       })
-    return HttpResponse.json(feedDb.create(auth.me.id, record.detail.id, caption), { status: 201 })
+    return ok(feedDb.create(auth.me.id, record.detail.id, caption), 201)
   }),
 
   http.get(`${API}/feed/:id/comments`, async ({ params }) => {
@@ -80,7 +81,7 @@ const feedHandlers: RequestHandler[] = [
     const visible = feedDb.comments(String(params.id)).filter((c) => !hidden.has(c.author.id))
     // A hidden comment takes its replies with it, so no thread hangs off a missing comment
     const ids = new Set(visible.map((c) => c.id))
-    return HttpResponse.json<FeedComment[]>(visible.filter((c) => c.parentId === null || ids.has(c.parentId)))
+    return ok(visible.filter((c) => c.parentId === null || ids.has(c.parentId)))
   }),
 
   http.post(`${API}/feed/:id/comments`, async ({ params, request }) => {
@@ -101,7 +102,7 @@ const feedHandlers: RequestHandler[] = [
     if (parentId && (!replyTo || !feedDb.canReplyTo(post.id, parentId))) {
       return invalid({ parentId: 'That comment is no longer available to reply to.' })
     }
-    return HttpResponse.json(feedDb.addComment(post, auth.me.id, comment, replyTo), { status: 201 })
+    return ok(feedDb.addComment(post, auth.me.id, comment, replyTo), 201)
   }),
 ]
 
@@ -111,13 +112,25 @@ const savedHandlers: RequestHandler[] = [
   http.get(`${API}/saved/ids`, async () => {
     const auth = await readMe()
     if ('response' in auth) return auth.response
-    return HttpResponse.json(savedDb.ids(auth.me.id))
+    return ok(savedDb.ids(auth.me.id))
+  }),
+
+  /** Summaries in saved order; a listing that's gone (or unknown to the mock) is left out. */
+  http.get(`${API}/saved/listings`, async () => {
+    const auth = await readMe()
+    if ('response' in auth) return auth.response
+    return ok(
+      savedDb.ids(auth.me.id).listings.flatMap((id) => {
+        const detail = listingsDb.byIdOrSlug(id)?.detail
+        return detail && !['DRAFT', 'PENDING_REVIEW', 'REMOVED'].includes(detail.status) ? [toSummary(detail)] : []
+      }),
+    )
   }),
 
   http.get(`${API}/saved/posts`, async () => {
     const auth = await readMe()
     if ('response' in auth) return auth.response
-    return HttpResponse.json(feedDb.views(savedDb.ids(auth.me.id).posts))
+    return ok(feedDb.views(savedDb.ids(auth.me.id).posts))
   }),
 
   ...(['put', 'delete'] as const).map((method) =>
@@ -127,13 +140,14 @@ const savedHandlers: RequestHandler[] = [
       const kind = String(params.kind) as SavedKind
       const id = String(params.id)
       if (!kinds.includes(kind)) return notFound('Nothing to save')
-      // Once listings come from the real API, the mock can't check them: it keeps the id, and the Saved tab
-      // loads each one from GET /listings/:id (a listing that's gone shows as unavailable)
+      // Once listings come from the real API, the mock can't check them: it keeps the id (the Saved tab shows a
+      // listing it can't return as unavailable)
       const exists =
         kind === 'listing' ? !isAreaMocked('discovery') || Boolean(listingsDb.byIdOrSlug(id)) : Boolean(feedDb.get(id))
       if (method === 'put' && !exists) return notFound('Nothing to save')
       savedDb.set(auth.me.id, kind, id, method === 'put')
-      return HttpResponse.json(savedDb.ids(auth.me.id))
+      // "The item is saved." with no body (OpenAPI document, 2026-12-29)
+      return new HttpResponse(null, { status: 200 })
     }),
   ),
 ]
@@ -219,6 +233,34 @@ const notificationHandlers: RequestHandler[] = [
         createdAt: n.createdAt,
       })),
     )
+  }),
+
+  /** Undocumented on the server; the mock answers `{ notifications, messages }`. */
+  http.get(`${API}/notifications/counts`, async () => {
+    const auth = await readMe()
+    if ('response' in auth) return auth.response
+    return ok({ notifications: notificationsDb.unread(auth.me.id), messages: messagesDb.unread(auth.me.id) })
+  }),
+
+  http.get(`${API}/notifications/preferences`, async () => {
+    const auth = await readMe()
+    if ('response' in auth) return auth.response
+    return ok({ preferences: notificationsDb.preferences(auth.me.id) })
+  }),
+
+  http.patch(`${API}/notifications/preferences`, async ({ request }) => {
+    const auth = await readMe()
+    if ('response' in auth) return auth.response
+    const list = (await body(request)).preferences
+    if (!Array.isArray(list)) return invalid({ preferences: 'Send the list of preferences.' })
+    return ok({ preferences: notificationsDb.setPreferences(auth.me.id, list as NotificationPreference[]) })
+  }),
+
+  http.post(`${API}/notifications/read-all`, async () => {
+    const auth = await readMe()
+    if ('response' in auth) return auth.response
+    notificationsDb.readAll(auth.me.id)
+    return new HttpResponse(null, { status: 201 })
   }),
 
   http.post(`${API}/notifications/:id/read`, async ({ params }) => {

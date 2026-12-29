@@ -13,7 +13,7 @@ async function open(path: string) {
   return utils
 }
 
-const blockedIds = async () => (await apiClient.get<BlockedPerson[]>('/me/blocks')).data.map((p) => p.id)
+const blockedIds = async () => (await apiClient.get<{ data: BlockedPerson[] }>('/me/blocks')).data.data.map((p) => p.id)
 
 beforeEach(() => mockAuth.signInAs(SAMPLE_MEMBER_ID))
 

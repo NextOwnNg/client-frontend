@@ -44,7 +44,7 @@ describe('mockHandlers', () => {
     setAreaOverrides({ discovery: 'live' })
     const active = mockHandlers()
     expect(active.some((h) => areaOf(h) === 'discovery')).toBe(false)
-    expect(active.some((h) => areaOf(h) === 'saved')).toBe(true)
+    expect(active.some((h) => areaOf(h) === 'promotion')).toBe(true)
   })
 
   it('answers everything in mock mode', () => {
@@ -53,9 +53,12 @@ describe('mockHandlers', () => {
     expect(mockHandlers()).toHaveLength(handlers.length)
   })
 
-  it('in live mode mocks only the demo areas, never sign-in', () => {
+  it('in live mode mocks nothing, never sign-in', () => {
     setApiModeOverride('live')
-    const areas = new Set(mockHandlers().map((h) => areaOf(h)))
-    expect([...areas]).toEqual(['saved'])
+    expect(
+      mockHandlers()
+        .map((h) => areaOf(h))
+        .filter(Boolean),
+    ).toEqual([])
   })
 })

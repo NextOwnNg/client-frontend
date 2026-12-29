@@ -34,8 +34,11 @@ const sessionHeaders = () => ({
   'X-Refresh-CSRF-Token': `mock-refresh-${crypto.randomUUID()}`,
 })
 
-/** `/me` as the client sees it: with any appeal the member has made (ruling R7-5). */
-const withAppeal = (me: Me): Me => {
+/**
+ * `/me` as the client sees it: with any appeal the member has made (ruling R7-5), and, like the server, without
+ * a photo address (only public people carry `avatarUrl`).
+ */
+const withAppeal = ({ avatarUrl: _photo, ...me }: Me): Me => {
   const appeal = trustDb.appealOf(me.id)
   return appeal ? { ...me, appeal } : me
 }

@@ -7,10 +7,10 @@ import { ProfileSection } from '@/features/account/components/ProfileSection'
 import { EmailSection } from '@/features/account/components/EmailSection'
 import { PhotoSection } from '@/features/account/components/PhotoSection'
 import { MessagesSection } from '@/features/account/components/MessagesSection'
+import { NotificationsSection } from '@/features/account/components/NotificationsSection'
 import { AccountSection } from '@/features/account/components/AccountSection'
 import { BlockedSection } from '@/features/trust/components/BlockedSection'
 import { ProfileBackLink } from '@/features/account/components/ProfileBackLink'
-import { isAreaMocked } from '@/lib/features'
 
 /** UX-26 / FE-SET-01: grouped settings. Destructive actions confirm first; profile edits survive an expired session. */
 export function SettingsPage() {
@@ -27,10 +27,10 @@ export function SettingsPage() {
       ) : (
         <>
           <ProfileSection me={me} config={config} />
-          {/* Profile photos are mock-only, and the live PATCH /me rejects avatarId: only while sign-in is mocked */}
-          {isAreaMocked('auth') && <PhotoSection me={me} />}
+          <PhotoSection me={me} />
           <EmailSection me={me} />
           <MessagesSection me={me} />
+          <NotificationsSection />
           <BlockedSection />
           <SettingsSection title="Privacy and policies">
             <ul className="flex flex-col">

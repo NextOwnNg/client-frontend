@@ -1,5 +1,5 @@
 import { seedNotifications } from '@/mocks/fixtures/community'
-import type { AppNotification, NotificationKind } from '@/types/api'
+import type { AppNotification, NotificationKind, NotificationPreference, NotificationType } from '@/types/api'
 
 /**
  * The mock API's alerts (MSG-03). FICTIONAL. The other mocks call `notify` whenever one person acts on
@@ -39,6 +39,9 @@ load()
 
 const toView = ({ userId: _userId, ...n }: Stored): MockNotification => n
 
+const TYPES: NotificationType[] = ['OFFER', 'MESSAGE', 'TRANSACTION', 'LISTING', 'SYSTEM']
+let preferences = new Map<string, NotificationPreference[]>()
+
 export const notificationsDb = {
   notify(userId: string, kind: NotificationKind, title: string, link: string, body?: string) {
     rows.push({
@@ -70,6 +73,21 @@ export const notificationsDb = {
     return Boolean(row)
   },
 
+  /** Every type in the app and by email until the member changes it. */
+  preferences(userId: string): NotificationPreference[] {
+    return TYPES.map(
+      (type) => preferences.get(userId)?.find((p) => p.type === type) ?? { type, inApp: true, email: true },
+    )
+  },
+
+  setPreferences(userId: string, list: NotificationPreference[]) {
+    preferences.set(
+      userId,
+      this.preferences(userId).map((p) => list.find((n) => n.type === p.type) ?? p),
+    )
+    return this.preferences(userId)
+  },
+
   readAll(userId: string) {
     for (const n of rows) if (n.userId === userId) n.read = true
     save()
@@ -79,5 +97,6 @@ export const notificationsDb = {
 export const mockNotifications = {
   reset() {
     rows = seedNotifications()
+    preferences = new Map()
   },
 }

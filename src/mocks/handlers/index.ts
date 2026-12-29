@@ -29,6 +29,11 @@ function filterListings(params: URLSearchParams): ListingDetail[] {
   const q = params.get('q')?.trim().toLowerCase()
   const categoryIds = list(params.get('category'))
   const areaNames = list(params.get('area')).map((id) => mockCatalog().areas.find((a) => a.id === id)?.name)
+  const cityAreaNames = mockCatalog()
+    .areas.filter((a) => list(params.get('city')).includes(a.cityId))
+    .map((a) => a.name)
+  const cities = list(params.get('city')).length > 0
+  const sort = params.get('sort')
   const modes = list(params.get('mode'))
   const conditions = list(params.get('condition')) as ItemCondition[]
   const urgent = params.get('urgent') === 'true'
@@ -43,6 +48,7 @@ function filterListings(params: URLSearchParams): ListingDetail[] {
       .filter((l) => !q || l.title.toLowerCase().includes(q))
       .filter((l) => categoryIds.length === 0 || categoryIds.includes(l.categoryId))
       .filter((l) => areaNames.length === 0 || areaNames.includes(l.areaName))
+      .filter((l) => !cities || cityAreaNames.includes(l.areaName))
       // Modes widen each other: "For sale" or "Open to swap" or "Quick Sell"
       .filter(
         (l) =>
@@ -57,6 +63,13 @@ function filterListings(params: URLSearchParams): ListingDetail[] {
       .filter((l) => min === null || l.askingKobo! >= min)
       .filter((l) => max === null || l.askingKobo! <= max)
       .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
+      // Price sorts keep newest first among equal prices; swap-only listings (no price) go last
+      .sort((a, b) => {
+        if (sort !== 'price_low' && sort !== 'price_high') return 0
+        if (a.askingKobo === null || b.askingKobo === null)
+          return a.askingKobo === null ? (b.askingKobo === null ? 0 : 1) : -1
+        return sort === 'price_low' ? a.askingKobo - b.askingKobo : b.askingKobo - a.askingKobo
+      })
   )
 }
 
@@ -106,7 +119,18 @@ const invalid = (field: string, message: string) =>
     { status: 422 },
   )
 
-const LISTING_PARAMS = ['cursor', 'q', 'category', 'area', 'mode', 'condition', 'price_min', 'price_max', 'sort']
+const LISTING_PARAMS = [
+  'cursor',
+  'q',
+  'category',
+  'city',
+  'area',
+  'mode',
+  'condition',
+  'price_min',
+  'price_max',
+  'sort',
+]
 const MODES = ['CASH', 'SWAP', 'QUICK_SELL']
 const CONDITIONS = ['LIKE_NEW', 'GOOD', 'FAIR', 'FOR_PARTS']
 

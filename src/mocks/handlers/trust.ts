@@ -110,7 +110,8 @@ async function createReport(request: Request) {
   const auth = await readMe()
   if ('response' in auth) return auth.response
   const input = await body(request)
-  const type = String(input.targetType) as ReportTargetType
+  // The server's `feed` target is a post
+  const type = (input.targetType === 'feed' ? 'post' : String(input.targetType)) as ReportTargetType
   const target = reportable.includes(type) ? resolveTarget(type, text(input.targetId), auth.me.id) : null
   if (!target) return notFound('There’s nothing to report here')
   if (target.author?.id === auth.me.id) return invalid({ target: 'You can’t report your own content.' })
@@ -123,7 +124,6 @@ async function createReport(request: Request) {
   if (description.length > DESCRIPTION_MAX) errors.description = `Keep it under ${DESCRIPTION_MAX} characters.`
   if (Object.keys(errors).length) return invalid(errors)
 
-  if (input.alsoBlock === true && target.author) trustDb.setBlocked(auth.me.id, target.author.id, true)
   // A repeat is a 201 with `duplicated: true`, not a 409 (roadmap fact 13)
   const existing = trustDb.openReport(auth.me.id, type, target.id)
   if (existing) return ok(receipt(existing.id, toCase(existing).caseRef, true), 201)
@@ -147,7 +147,7 @@ const receipt = (reportId: string, caseId: string, duplicated: boolean): ReportR
 })
 
 /**
- * Once reports are live, reports on mock-only content (feed posts, comments, conversations) are still answered
+ * Once reports are live, reports on mock-only content (feed posts and old conversation links) are still answered
  * here; every other report goes through to the server. While reports are mocked it steps aside (returns
  * nothing) and the normal mock handler answers. Belongs to the feed area, so it runs whenever the feed is mocked.
  */
@@ -157,7 +157,9 @@ export const reportsSplitHandler = assignArea(
       .clone()
       .json()
       .catch(() => ({}))) as { targetType?: unknown }
-    if (MOCK_ONLY_TARGETS.includes(String(input.targetType) as ReportTargetType)) return createReport(request)
+    // A feed post belongs to the mock while the feed is mocked (this handler only runs then)
+    const type = String(input.targetType)
+    if (type === 'feed' || MOCK_ONLY_TARGETS.includes(type as ReportTargetType)) return createReport(request)
     if (isAreaLive('reports')) return passthrough()
     return undefined
   }),
@@ -203,7 +205,7 @@ export const trustHandlers: RequestHandler[] = [
       const { displayName, avatarUrl } = authDb.seller(b.blockedId)
       return { id: b.blockedId, displayName, ...(avatarUrl && { avatarUrl }), blockedAt: b.blockedAt }
     })
-    return HttpResponse.json(people)
+    return ok(people)
   }),
 
   ...(['put', 'delete'] as const).map((method) =>
@@ -214,7 +216,8 @@ export const trustHandlers: RequestHandler[] = [
       if (userId === auth.me.id) return invalid({ userId: 'You can’t block yourself.' })
       if (method === 'put' && !authDb.publicProfile(userId)) return notFound('Person not found')
       trustDb.setBlocked(auth.me.id, userId, method === 'put')
-      return new HttpResponse(null, { status: 204 })
+      // "Member blocked; no response body" (OpenAPI document, 2026-12-29)
+      return new HttpResponse(null, { status: 200 })
     }),
   ),
 
