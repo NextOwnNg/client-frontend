@@ -8,7 +8,8 @@ export async function network() {
   const { failNext, setFailNext } = useDevSettings.getState()
   if (failNext) {
     setFailNext(false)
-    return HttpResponse.json({ code: 'SERVER_ERROR', message: 'Simulated failure' }, { status: 503 })
+    // A 500, not a 503: the app tries a read answered 503 again (a waking server), which would hide the failure
+    return HttpResponse.json({ code: 'SERVER_ERROR', message: 'Simulated failure' }, { status: 500 })
   }
   return null
 }

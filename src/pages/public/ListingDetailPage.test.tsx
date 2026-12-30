@@ -227,7 +227,7 @@ describe('Listing detail', () => {
     server.use(
       http.get(
         `${API}/listings/iphone-12-pro-128gb`,
-        () => HttpResponse.json({ code: 'SERVER_ERROR' }, { status: 503 }),
+        () => HttpResponse.json({ code: 'SERVER_ERROR' }, { status: 500 }),
         { once: true },
       ),
     )

@@ -45,6 +45,30 @@ const WRITES = new Set(['post', 'patch', 'put', 'delete'])
 /** How long a read waits on its second try: a cold start on the API's host can take tens of seconds. */
 const WAKE_TIMEOUT_MS = 45_000
 
+/**
+ * Waits before each new try of a read answered 503: while the host wakes, the server can answer before what it
+ * depends on (the database, sessions) is ready. Three more tries over about 15 seconds.
+ */
+const UNAVAILABLE_RETRY_MS = [2_000, 4_000, 8_000]
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/**
+ * The "Connecting to NextOwn…" notice, counted: it stays up while any read is still waiting on a waking
+ * server, not just until the first one finishes.
+ */
+let wakingReads = 0
+async function whileWaking<T>(work: () => Promise<T>): Promise<T> {
+  wakingReads += 1
+  useApiStatus.getState().setWaking(true)
+  try {
+    return await work()
+  } finally {
+    wakingReads -= 1
+    if (wakingReads === 0) useApiStatus.getState().setWaking(false)
+  }
+}
+
 /** The request ID, CSRF, server-clock, error and session-expiry handling every API instance shares. */
 export function installInterceptors(instance: AxiosInstance) {
   instance.interceptors.request.use((config) => {
@@ -74,12 +98,17 @@ export function installInterceptors(instance: AxiosInstance) {
       if (config && apiError.kind === 'timeout' && !isWrite(config) && !config._wakeRetried) {
         config._wakeRetried = true
         config.timeout = WAKE_TIMEOUT_MS
-        useApiStatus.getState().setWaking(true)
-        try {
-          return await instance.request(config)
-        } finally {
-          useApiStatus.getState().setWaking(false)
-        }
+        return whileWaking(() => instance.request(config))
+      }
+
+      // A read answered 503 may have hit a server still waking up: try again a little later, a few times
+      const unavailableTries = config?._unavailableTries ?? 0
+      if (config && apiError.status === 503 && !isWrite(config) && unavailableTries < UNAVAILABLE_RETRY_MS.length) {
+        config._unavailableTries = unavailableTries + 1
+        return whileWaking(async () => {
+          await wait(UNAVAILABLE_RETRY_MS[unavailableTries]!)
+          return instance.request(config)
+        })
       }
 
       // Once per request, and only against the real API: the mock's 401 and 403 mean what they say
@@ -130,6 +159,8 @@ declare module 'axios' {
     _retried?: boolean
     /** Set on the one longer repeat of a read that timed out. */
     _wakeRetried?: boolean
+    /** How many times a read answered 503 has been tried again. */
+    _unavailableTries?: number
     /** Whether a session CSRF token was held when the request left. */
     _hadCsrf?: boolean
     /** The refresh and recovery calls themselves: never trigger another refresh. */

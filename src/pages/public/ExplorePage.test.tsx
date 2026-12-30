@@ -149,7 +149,7 @@ describe('Explore', () => {
   it('shows a retry when results fail to load', async () => {
     const user = userEvent.setup()
     server.use(
-      http.get(`${API}/listings`, () => HttpResponse.json({ code: 'SERVER_ERROR' }, { status: 503 }), { once: true }),
+      http.get(`${API}/listings`, () => HttpResponse.json({ code: 'SERVER_ERROR' }, { status: 500 }), { once: true }),
     )
     renderExplore()
 

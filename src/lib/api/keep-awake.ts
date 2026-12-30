@@ -1,8 +1,6 @@
 import { resolveApiMode } from '@/lib/api-mode'
 import { useApiStatus } from '@/stores/api-status'
 
-
-
 const INTERVAL_MS = 10 * 60_000
 const SLOW_MS = 3_000
 

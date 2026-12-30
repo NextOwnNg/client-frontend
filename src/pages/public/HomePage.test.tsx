@@ -112,7 +112,7 @@ describe('Home', () => {
 
   it('shows skeletons while recent listings load, then a retry if they fail', async () => {
     server.use(
-      http.get(`${API}/listings`, () => HttpResponse.json({ code: 'SERVER_ERROR' }, { status: 503 }), { once: true }),
+      http.get(`${API}/listings`, () => HttpResponse.json({ code: 'SERVER_ERROR' }, { status: 500 }), { once: true }),
     )
     renderWithProviders(routes)
 

@@ -13,11 +13,12 @@ describe('status codes without a body', () => {
   it('names a 413 FILE_TOO_LARGE and a 503 SERVICE_UNAVAILABLE', async () => {
     server.use(
       http.post(url('/media'), () => new HttpResponse(null, { status: 413 })),
-      http.get(url('/cities'), () => new HttpResponse(null, { status: 503 })),
+      // A write: a read answered 503 is tried again first (client.test.ts)
+      http.post(url('/reports'), () => new HttpResponse(null, { status: 503 })),
     )
 
     await expect(apiClient.post('/media', {})).rejects.toMatchObject({ status: 413, code: 'FILE_TOO_LARGE' })
-    await expect(apiClient.get('/cities')).rejects.toMatchObject({ status: 503, code: 'SERVICE_UNAVAILABLE' })
+    await expect(apiClient.post('/reports', {})).rejects.toMatchObject({ status: 503, code: 'SERVICE_UNAVAILABLE' })
   })
 
   it('explains a 503 and the 5 MB photo limit in plain words', () => {

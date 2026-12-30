@@ -56,7 +56,7 @@ describe('Promoted listings page', () => {
   it('shows a retry when it fails to load', async () => {
     const user = userEvent.setup()
     server.use(
-      http.get(`${API}/listings/promoted`, () => HttpResponse.json({ code: 'SERVER_ERROR' }, { status: 503 }), {
+      http.get(`${API}/listings/promoted`, () => HttpResponse.json({ code: 'SERVER_ERROR' }, { status: 500 }), {
         once: true,
       }),
     )
