@@ -43,11 +43,11 @@ afterEach(() => {
 })
 
 describe('keeping the API awake', () => {
-  it('wakes the server and its database when the app opens', () => {
+  it('wakes the server when the app opens', () => {
     const { fetch, paths } = fakeFetch()
     stop = startKeepAwake({ fetch, baseUrl: '/api/v1', doc: fakeTab().doc })
 
-    expect(paths).toEqual(['/api/v1/health/ready'])
+    expect(paths).toEqual(['/api/v1/health'])
   })
 
   it('says it’s connecting only when the first answer is slow, until it comes', async () => {
@@ -76,7 +76,7 @@ describe('keeping the API awake', () => {
     stop = startKeepAwake({ fetch, baseUrl: '/api/v1', doc: tab.doc })
 
     await vi.advanceTimersByTimeAsync(20 * MINUTE)
-    expect(paths).toEqual(['/api/v1/health/ready', '/api/v1/health', '/api/v1/health'])
+    expect(paths).toEqual(['/api/v1/health', '/api/v1/health', '/api/v1/health'])
 
     tab.hide()
     await vi.advanceTimersByTimeAsync(60 * MINUTE)
@@ -91,7 +91,7 @@ describe('keeping the API awake', () => {
     tab.hide()
     await vi.advanceTimersByTimeAsync(30 * MINUTE)
     tab.show()
-    expect(paths).toEqual(['/api/v1/health/ready', '/api/v1/health'])
+    expect(paths).toEqual(['/api/v1/health', '/api/v1/health'])
 
     await vi.advanceTimersByTimeAsync(10 * MINUTE)
     expect(paths).toHaveLength(3)
@@ -105,7 +105,7 @@ describe('keeping the API awake', () => {
     tab.hide()
     await vi.advanceTimersByTimeAsync(MINUTE)
     tab.show()
-    expect(paths).toEqual(['/api/v1/health/ready'])
+    expect(paths).toEqual(['/api/v1/health'])
   })
 
   it('shrugs off a failed ping and clears the notice', async () => {
@@ -123,7 +123,7 @@ describe('keeping the API awake', () => {
     startKeepAwake({ fetch, baseUrl: '/api/v1', doc: fakeTab().doc })()
 
     await vi.advanceTimersByTimeAsync(30 * MINUTE)
-    expect(paths).toEqual(['/api/v1/health/ready'])
+    expect(paths).toEqual(['/api/v1/health'])
   })
 })
 

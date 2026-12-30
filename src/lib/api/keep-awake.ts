@@ -33,7 +33,7 @@ export function startKeepAwake({
   }
 
   const slow = setTimeout(() => useApiStatus.getState().setStarting(true), slowMs)
-  void ping('/health/ready').finally(() => {
+  void ping('/health').finally(() => {
     clearTimeout(slow)
     useApiStatus.getState().setStarting(false)
   })

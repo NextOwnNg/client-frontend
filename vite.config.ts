@@ -22,7 +22,7 @@ function wakeApi(target: string): Plugin {
         const started = Date.now()
         const seconds = () => ((Date.now() - started) / 1000).toFixed(1)
         logger.info(`  Waking the API at ${target}…`)
-        fetch(`${target}/api/v1/health/ready`, { signal: AbortSignal.timeout(90_000) })
+        fetch(`${target}/api/v1/health`, { signal: AbortSignal.timeout(90_000) })
           .then((res) =>
             res.ok
               ? logger.info(`  API awake (${seconds()} s)`)
