@@ -49,18 +49,18 @@ describe('Profile photo on the live contract', () => {
 })
 
 describe('Avatar', () => {
-  it('shows initials when the photo fails to load', () => {
+  it('shows the fallback picture when the photo fails to load', () => {
     const { container } = render(<Avatar name="Tolu Adebayo" src="/broken.jpg" />)
 
     fireEvent.error(container.querySelector('img')!)
 
-    expect(container.querySelector('img')).toBeNull()
-    expect(container).toHaveTextContent('TA')
+    expect(container.querySelector('img')).toHaveAttribute('src', '/brand/fallback/avatar.webp')
+    expect(container).not.toHaveTextContent('TA')
   })
 
-  it('shows initials when there is no photo', () => {
+  it('shows the fallback picture when there is no photo', () => {
     const { container } = render(<Avatar name="Amaka N." />)
 
-    expect(container).toHaveTextContent('AN')
+    expect(container.querySelector('img')).toHaveAttribute('src', '/brand/fallback/avatar.webp')
   })
 })

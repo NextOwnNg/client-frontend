@@ -1,6 +1,6 @@
-import { ImageOff } from 'lucide-react'
 import { useState } from 'react'
 import { cx } from '@/lib/cx'
+import { LISTING_FALLBACK } from '@/lib/fallback-images'
 
 type ImageWithFadeProps = {
   src: string
@@ -13,6 +13,8 @@ type ImageWithFadeProps = {
   transitionName?: string
   /** "contain" shows the whole photo (listing evidence); "cover" fills the frame (cards). */
   fit?: 'cover' | 'contain'
+  /** "Photo unavailable" over the fallback picture; off where the frame is too small to read it (thumbnails). */
+  caption?: boolean
   className?: string
 }
 
@@ -28,6 +30,7 @@ export function ImageWithFade({
   priority,
   transitionName,
   fit = 'cover',
+  caption = true,
   className,
 }: ImageWithFadeProps) {
   const [state, setState] = useState<'loading' | 'loaded' | 'error'>('loading')
@@ -39,9 +42,11 @@ export function ImageWithFade({
     >
       {/* No photo at all (e.g. the server's stand-in) reads the same as one that failed */}
       {state === 'error' || !src ? (
-        <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 text-muted">
-          <ImageOff aria-hidden className="size-6" />
-          <span className="text-caption">Photo unavailable</span>
+        <span className="absolute inset-0">
+          <img src={LISTING_FALLBACK} alt="" decoding="async" className="size-full object-cover" />
+          {caption && (
+            <span className="absolute inset-x-0 bottom-2 text-center text-caption text-muted">Photo unavailable</span>
+          )}
         </span>
       ) : (
         <img
