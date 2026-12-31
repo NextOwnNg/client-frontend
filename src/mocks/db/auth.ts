@@ -60,6 +60,9 @@ let lastSent = new Map<string, number>()
 let signInFailures = new Map<string, number>()
 let sessionUserId: string | null = null
 let rateLimitNext = false
+/** The terms version `/me` and `/config` name, as staging does (2026-12-31). */
+const TERMS_VERSION = '2026-10-pilot'
+let termsVersion = TERMS_VERSION
 
 const sentKey = (purpose: Purpose, email: string) => `${purpose}:${email}`
 const byEmail = (email: string) => [...accounts.values()].find((a) => a.email === email)
@@ -161,6 +164,7 @@ function startSession(account: Account): Me {
 }
 
 export const authDb = {
+  termsVersion: () => termsVersion,
   /**
    * `POST /auth/session`, as the live server answers (Phase 1 plan "Live checks"): a verified account with the
    * right password gets a session; a new email (with `createAccount`) or an unverified one gets an emailed code.
@@ -328,6 +332,10 @@ export const mockAuth = {
   expireSession() {
     authDb.signOut()
   },
+  /** A new terms version, so a test can tell the version is read from the server. */
+  setTermsVersion(version: string) {
+    termsVersion = version
+  },
   setRestricted(restricted: boolean) {
     authDb.update({
       restricted,
@@ -351,6 +359,7 @@ export const mockAuth = {
     signInFailures = new Map()
     sessionUserId = null
     rateLimitNext = false
+    termsVersion = TERMS_VERSION
   },
 }
 

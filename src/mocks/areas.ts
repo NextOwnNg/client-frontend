@@ -29,7 +29,7 @@ const RULES: [Area, RegExp, Method[]?][] = [
   ['reviews', /^\/transactions\/[^/]+\/reviews?$/],
   ['transactions', /^\/transactions(\/|$)/],
   ['myReviews', /^\/me\/reviews$/],
-  ['myReports', /^\/me\/reports$/],
+  ['myReports', /^\/reports$/, ['GET']],
   ['reports', /^\/reports(\/|$)/],
   ['saved', /^\/saved(\/|$)/],
   ['feed', /^\/feed(\/|$)/],

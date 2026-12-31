@@ -24,5 +24,8 @@ export const copy = {
 } as const
 
 /** PRD §10.1 dispute copy, with the case reference filled in. */
-export const disputeRecorded = (caseRef: string) =>
-  `We have recorded your report. Your case reference is ${caseRef}. Support will review the information.`
+/** FE-TRX-08. The case reference sentence only once support has opened a case. */
+export const disputeRecorded = (caseRef?: string) =>
+  caseRef
+    ? `We have recorded your report. Your case reference is ${caseRef}. Support will review the information.`
+    : 'We have recorded your report. Support will review the information.'

@@ -530,7 +530,7 @@ export function DevToolbar() {
               Rate-limit next comment
             </button>
           )}
-          {isAreaMocked('reports') && (
+          {isAreaMocked('myReports') && (
             <button
               type="button"
               onClick={() => communityAct('Your newest report moved on.', () => mockTrust.advanceNewestReport(me.id))}

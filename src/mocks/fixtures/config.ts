@@ -1,4 +1,3 @@
-import { socialChannels, supportContacts } from '@/features/config/constants'
 import type { Area, Category, RuntimeConfig } from '@/types/api'
 
 /**
@@ -73,6 +72,4 @@ export const runtimeConfig: RuntimeConfig = {
   ],
   reservationDays: 7,
   photoLimits: { min: 1, max: 8 },
-  support: supportContacts,
-  social: socialChannels,
 }

@@ -6,8 +6,8 @@ import { mockTransactions } from '@/mocks/db/transactions'
 import { listingsDb } from '@/mocks/db/listings'
 import { ownToInput } from '@/features/selling/listing-input'
 import type { TransactionDetailDto, TransactionReviewDto } from '@/lib/api/generated/types.gen'
-import type { AgreementSnapshot, Meeting, Transaction } from '@/types/api'
-import type { ListingDetail, Offer, PublicProfile, ReviewWithContext } from '@/types/api'
+import type { AgreementSnapshot, Transaction } from '@/types/api'
+import type { ListingDetail, Offer, PublicProfile } from '@/types/api'
 import { publicGet } from '@/test/public-api'
 
 const fail = (promise: Promise<unknown>) =>
@@ -26,7 +26,8 @@ let keys = 0
 type Summary = TransactionDetailDto
 /** The untyped parts of the detail, in the shapes the mock sends. */
 const terms = (tx: Summary) => tx.agreementSnapshot as unknown as AgreementSnapshot
-const meetingOf = (tx: Summary) => tx.meeting as unknown as Meeting | null
+/** The server's meeting shape (`TransactionMeetingStateDto`). */
+const meetingOf = (tx: Summary) => tx.meeting as unknown as Record<string, unknown> | null
 const disputeOf = (tx: Summary) => tx.dispute as unknown as Transaction['dispute'] | null
 const post = async <T = Summary>(path: string, body: object = {}, key = `tx-key-${keys++}`) => {
   const res = await apiClient.post<{ success: true; data: T }>(path, body, { headers: idempotencyHeaders(key) })
@@ -136,19 +137,25 @@ describe('mock transactions API', () => {
     expect(again.data.confirmations.offererConfirmedAt).toBe(first.data.confirmations.offererConfirmedAt)
   })
 
-  it('agrees a meeting only when both people say yes to the same proposal', async () => {
+  it('agrees a meeting only when both people say yes to the same proposal, at the deal’s version', async () => {
     mockAuth.signInAs(SAMPLE_MEMBER_ID)
     const time = new Date(Date.now() + 86_400_000).toISOString()
-    const { data } = await apiClient.put<{ data: Summary }>(`/transactions/${XBOX}/meeting`, {
-      place: 'Central mall, main entrance',
-      time,
-      note: '',
-    })
-    expect(meetingOf(data.data)).toMatchObject({ proposedBy: SAMPLE_MEMBER_ID, agreedBy: [SAMPLE_MEMBER_ID] })
+    const proposed = (
+      await post(`/transactions/${XBOX}/meeting`, {
+        place: 'Central mall, main entrance',
+        time,
+        expectedVersion: (await get(XBOX)).version,
+      })
+    ).data
+    expect(meetingOf(proposed)).toMatchObject({ proposedById: SAMPLE_MEMBER_ID, agreedById: null, note: null })
 
     mockAuth.signInAs('u-chidi')
-    const agreed = (await post(`/transactions/${XBOX}/meeting/agree`)).data
-    expect(meetingOf(agreed)?.agreedBy).toEqual([SAMPLE_MEMBER_ID, 'u-chidi'])
+    const stale = await apiClient
+      .post(`/transactions/${XBOX}/meeting/agree`, { expectedVersion: 1 }, { headers: idempotencyHeaders('stale') })
+      .catch((e: unknown) => e as { status: number })
+    expect(stale).toMatchObject({ status: 409 })
+    const agreed = (await post(`/transactions/${XBOX}/meeting/agree`, { expectedVersion: proposed.version })).data
+    expect(meetingOf(agreed)).toMatchObject({ proposedById: SAMPLE_MEMBER_ID, agreedById: 'u-chidi' })
   })
 
   it('cancels at once, as the live API does, and releases the items', async () => {
@@ -212,12 +219,9 @@ describe('mock transactions API', () => {
     expect(again.status).toBe(409)
     expect((await publicGet<PublicProfile>('/users/u-ibrahim')).reviewCount).toBe(before + 1)
 
-    const reviews = (await apiClient.get<{ given: ReviewWithContext[] }>('/me/reviews')).data
-    expect(reviews.given[0]).toMatchObject({
-      rating: 5,
-      subjectName: 'Ibrahim S.',
-      itemTitle: 'iPad · 32GB (older model)',
-    })
+    // The server's shape: review DTOs; the client names them from the deals
+    const reviews = (await apiClient.get<{ data: { given: TransactionReviewDto[] } }>('/me/reviews')).data.data
+    expect(reviews.given[0]).toMatchObject({ rating: 5, reviewedUserId: 'u-ibrahim', transactionId: IPAD })
   })
 
   it('refuses a review before both people have confirmed, with a 409 (QA-20)', async () => {

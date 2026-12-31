@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it } from 'vitest'
 import { routes } from '@/app/router'
 import { apiClient } from '@/lib/api/client'
+import { mockAuth } from '@/mocks/db/auth'
 import { signInNewMember } from '@/test/auth'
 import { server } from '@/test/msw/server'
 import { renderWithProviders } from '@/test/utils'
@@ -84,7 +85,9 @@ describe('Onboarding', () => {
     expect(path(router)).toContain('/onboarding')
   })
 
-  it('records the choices and lands on next', async () => {
+  it('records the choices, with the terms version the server names, and lands on next', async () => {
+    // Not the version the app used to hard-code, so only reading it from the server passes
+    mockAuth.setTermsVersion('2027-01-test')
     const { router } = await renderOnboarding()
     let sent: Record<string, unknown> = {}
     server.events.on('request:start', ({ request }) => {
@@ -108,6 +111,7 @@ describe('Onboarding', () => {
     await waitFor(() => expect(path(router)).toBe('/settings'))
     const { data } = await apiClient.get<{ data: Me }>('/me')
     expect(sent).not.toHaveProperty('phone')
+    expect(sent.acceptTerms).toEqual({ version: '2027-01-test', adult: true })
     expect(data.data).toMatchObject({
       displayName: 'Ada O.',
       areaId: 'north',

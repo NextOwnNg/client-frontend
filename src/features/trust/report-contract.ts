@@ -3,7 +3,7 @@ import type { ReportResponseDto } from '@/lib/api/generated/types.gen'
 import type { NewReport, ReportReceipt, ReportTargetType } from '@/types/api'
 
 /**
- * Report targets the server can't resolve. Posts go as `feed` and comments as their post (`sendAs`);
+ * Report targets the server can't resolve. Posts go as `feed` and comments as their post with `commentId` (`sendAs`);
  * conversations are reported as their offer (Phase 6), so only an old conversation link reaches the mock.
  */
 export const MOCK_ONLY_TARGETS: ReportTargetType[] = ['conversation']
@@ -13,16 +13,15 @@ export const reportGoesToMock = (type: ReportTargetType) => MOCK_ONLY_TARGETS.in
 
 /**
  * The body for `POST /reports`: only the fields the server takes (it rejects others), with an empty description
- * left out. Blocking alongside is a separate request.
+ * left out. A comment goes as its post plus `commentId`. Blocking alongside is a separate request.
  */
 export function toReportBody(report: NewReport) {
-  const written = report.description.trim()
-  // The server has no comment target: the comment's words go first, so moderators can find it on the post
-  const quote = report.sendAs?.quote?.trim()
-  const description = quote ? `About this comment: “${quote}”${written ? `\n\n${written}` : ''}` : written
+  const description = report.description.trim()
+  const commentId = report.sendAs?.commentId
   return {
     targetType: report.sendAs?.targetType ?? report.targetType,
     targetId: report.sendAs?.targetId ?? report.targetId,
+    ...(commentId && { commentId }),
     reasonCode: report.reasonCode,
     ...(description && { description }),
   }

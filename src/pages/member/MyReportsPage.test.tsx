@@ -20,7 +20,9 @@ describe('My reports (FE-TRU-03)', () => {
     const list = await screen.findByRole('list', { name: 'Your reports' })
     const cases = within(list).getAllByRole('listitem')
     expect(cases).toHaveLength(3)
-    expect(cases[0]).toHaveTextContent('Vintage GE desk fan')
+    // The server names only the kind of thing reported, not which one
+    expect(cases[0]).toHaveTextContent('NX-000122 · listing')
+    expect(cases[0]).not.toHaveTextContent('Vintage GE desk fan')
     expect(cases[0]).toHaveTextContent('NX-000122')
     expect(cases[0]).toHaveTextContent('Prohibited item')
     expect(within(cases[0]!).getByText('In review')).toBeInTheDocument()
@@ -47,14 +49,14 @@ describe('Appeals (ruling R7-5)', () => {
   it('has nothing to appeal while the account is in good standing', async () => {
     await open('/appeal')
 
-    expect(screen.getByText('Your account isn’t restricted, so there’s nothing to review.')).toBeInTheDocument()
+    expect(await screen.findByText('Your account isn’t restricted, so there’s nothing to review.')).toBeInTheDocument()
   })
 
   it('asks for a few sentences, then shows the case reference and status', async () => {
     mockAuth.setRestricted(true)
     await open('/appeal')
 
-    await userEvent.type(screen.getByLabelText('What should we know?'), 'Too short')
+    await userEvent.type(await screen.findByLabelText('What should we know?'), 'Too short')
     await userEvent.click(screen.getByRole('button', { name: 'Ask for a review' }))
     expect(await screen.findByText('Tell us a little more, in a sentence or two.')).toBeInTheDocument()
 
@@ -72,7 +74,7 @@ describe('Appeals (ruling R7-5)', () => {
     mockAuth.setRestricted(true)
     const { router } = await open('/appeal')
     await userEvent.type(
-      screen.getByLabelText('What should we know?'),
+      await screen.findByLabelText('What should we know?'),
       'Please look again: the listing was my own phone.',
     )
     await userEvent.click(screen.getByRole('button', { name: 'Ask for a review' }))

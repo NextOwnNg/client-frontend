@@ -67,17 +67,52 @@ describe('runtime config from /cities and /categories', () => {
     ])
   })
 
-  it('adds the limits the server doesn’t send', async () => {
+  it('takes the limits, contacts and terms version from /config', async () => {
     stagingCatalog()
+    server.use(
+      http.get(`${API}/config`, () =>
+        ok({
+          termsVersion: '2027-01-test',
+          offerLifetimeHours: 48,
+          quickSellOptionsHours: [24, 72],
+          reservationLengthDays: 5,
+          photoLimits: { min: 1, max: 6 },
+          support: { email: 'help@nextown.ng', phone: null, whatsapp: null },
+          socialLinks: [],
+        }),
+      ),
+    )
 
     const config = await fetchRuntimeConfig()
 
+    expect(config).toMatchObject({
+      offerLifetimeHours: 48,
+      quickSellOptionsHours: [24, 72],
+      reservationDays: 5,
+      photoLimits: { min: 1, max: 6 },
+      support: { email: 'help@nextown.ng' },
+      social: [],
+      termsVersion: '2027-01-test',
+    })
+  })
+
+  it('still loads cities and categories when /config fails, with today’s limits and no contacts', async () => {
+    stagingCatalog()
+    server.use(http.get(`${API}/config`, () => HttpResponse.json({ code: 'SERVER_ERROR' }, { status: 500 })))
+
+    const config = await fetchRuntimeConfig()
+
+    expect(config.cities).toHaveLength(2)
+    expect(config.categories).toHaveLength(1)
     expect(config).toMatchObject({
       offerLifetimeHours: 72,
       quickSellOptionsHours: [24, 48, 72, 168],
       reservationDays: 7,
       photoLimits: { min: 1, max: 8 },
+      support: {},
+      social: [],
     })
+    expect(config).not.toHaveProperty('termsVersion')
   })
 
   it('offers no promotion packages unless promotion runs on the mock', async () => {

@@ -5,11 +5,11 @@ import type { Me } from '@/types/api'
 const text = (value: unknown): string | null => (typeof value === 'string' ? value : null)
 
 /** What mock areas add to `/me` while sign-in is mocked. `avatarUrl` is read if the server ever adds it to `/me`. */
-type MockExtras = Pick<Me, 'appeal' | 'avatarUrl' | 'rating'>
+type MockExtras = Pick<Me, 'avatarUrl' | 'rating'>
 
 /** The server's member (`GET /me`, `PATCH /me`, a new session) as the app's `Me`. */
 export function toMe(dto: MeResponseDto): Me {
-  const { appeal, avatarUrl, rating } = dto as MeResponseDto & MockExtras
+  const { avatarUrl, rating } = dto as MeResponseDto & MockExtras
   return {
     id: dto.id,
     email: text(dto.email),
@@ -24,7 +24,7 @@ export function toMe(dto: MeResponseDto): Me {
     reviewCount: dto.reviewCount,
     memberSince: dto.memberSince,
     deletionRequestedAt: text(dto.deletionRequestedAt),
-    ...(appeal && { appeal }),
+    ...(text(dto.termsVersion) && { termsVersion: text(dto.termsVersion)! }),
     ...(avatarUrl && { avatarUrl }),
     ...(rating !== undefined && { rating }),
   }

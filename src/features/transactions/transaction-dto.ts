@@ -12,10 +12,10 @@ import type {
 } from '@/types/api'
 
 /**
- * A deal from `GET /transactions/:id` (OpenAPI document, 2026-12-28): people, confirmations, offer and status come
- * typed. The agreement snapshot, dispute and meeting are typed only as objects, so each is read through a tolerant
- * schema: what doesn't fit is left out (and the terms come from the accepted offer instead) until a real response
- * shows their shape (roadmap Phase 6, Task 8).
+ * A deal from `GET /transactions/:id`: people, confirmations, offer and status come typed, and since 2026-12-31 the
+ * meeting and dispute too. Every untyped or nested part is still read through a tolerant schema: what doesn't fit is
+ * left out (and the terms come from the accepted offer instead). The agreement snapshot is still typed only as an
+ * object (roadmap Phase 6, Task 8).
  */
 
 const KNOWN: TransactionStatus[] = ['AWAITING_HANDOVER', 'COMPLETED', 'DISPUTED', 'CANCELLED', 'EXPIRED']
@@ -46,19 +46,39 @@ const agreementSchema = z.object({
   versionNumber: z.number(),
   acceptedAt: z.string(),
 })
-const disputeSchema = z.object({
-  caseRef: z.string(),
-  openedBy: z.string(),
-  openedAt: z.string(),
+/** `TransactionDisputeDto`. `caseRef` is null until support opens a case. */
+const disputeSchema = z.looseObject({
   category: z.enum(['CONDITION', 'NO_SHOW', 'PAYMENT', 'UNSAFE', 'OTHER']),
+  openedById: z.string(),
+  caseRef: z.string().nullish(),
 })
-const meetingSchema = z.object({
+/** `TransactionMeetingStateDto`: one person proposes; the other agreeing sets `agreedById`. */
+const meetingSchema = z.looseObject({
   place: z.string(),
   time: z.string(),
-  note: z.string(),
-  proposedBy: z.string(),
-  agreedBy: z.array(z.string()),
+  note: z.string().nullish(),
+  proposedById: z.string(),
+  agreedById: z.string().nullish(),
 })
+
+/** The proposer counts as agreeing to their own proposal, so both ids mean it's agreed. */
+function toMeeting(value: unknown): Transaction['meeting'] {
+  const m = read(meetingSchema, value, 'meeting')
+  if (!m) return null
+  return {
+    place: m.place,
+    time: m.time,
+    note: m.note ?? '',
+    proposedBy: m.proposedById,
+    agreedBy: m.agreedById ? [m.proposedById, m.agreedById] : [m.proposedById],
+  }
+}
+
+function toDispute(value: unknown): Transaction['dispute'] {
+  const d = read(disputeSchema, value, 'dispute')
+  if (!d) return undefined
+  return { ...(d.caseRef && { caseRef: d.caseRef }), openedBy: d.openedById, category: d.category }
+}
 
 const warned = new Set<string>()
 /** Reads an untyped field; in development, says once when it isn't the shape expected. */
@@ -151,7 +171,7 @@ export function toTransaction(
   const mine = all.find((r) => r.authorId === viewerId)
   const theirs = all.find((r) => r.subjectId === viewerId)
   const snapshot = read(agreementSchema, detail.agreementSnapshot, 'agreementSnapshot')
-  const dispute = read(disputeSchema, detail.dispute, 'dispute')
+  const dispute = toDispute(detail.dispute)
   const endedReason = text(detail.endedReason) ?? (status === 'UNKNOWN' ? undefined : endedReasons[status])
   const completedAt = text(detail.completedAt)
   const endedAt = text(detail.endedAt)
@@ -164,7 +184,7 @@ export function toTransaction(
     offerer: person(detail.offerer),
     owner: person(detail.owner),
     agreement: snapshot ?? (offer ? agreementFromOffer(offer, detail.createdAt) : agreementFromListing(detail)),
-    meeting: read(meetingSchema, detail.meeting, 'meeting') ?? null,
+    meeting: toMeeting(detail.meeting),
     confirmations: {
       offerer: text(detail.confirmations.offererConfirmedAt) ?? null,
       owner: text(detail.confirmations.ownerConfirmedAt) ?? null,

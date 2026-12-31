@@ -1,4 +1,5 @@
-import type { Appeal, CaseReport, ReportReason, ReportStatus, ReportTargetType } from '@/types/api'
+import type { AppealResponseDto, MemberReportResponseDto } from '@/lib/api/generated/types.gen'
+import type { CaseReport, ReportReason, ReportStatus, ReportTargetType } from '@/types/api'
 
 /**
  * The mock API's safety records: reports, blocks and appeals (TRU-03, DSC-08). FICTIONAL. Blocks are the one
@@ -19,7 +20,8 @@ export type StoredReport = CaseReport & {
 }
 
 type StoredBlock = { blockerId: string; blockedId: string; blockedAt: string }
-type StoredAppeal = Appeal & { userId: string; message: string }
+/** Stored as the server answers it (`AppealResponseDto`), plus whose it is. */
+type StoredAppeal = AppealResponseDto & { userId: string }
 
 let reports: StoredReport[] = []
 let blocks: StoredBlock[] = []
@@ -163,6 +165,34 @@ export const trustDb = {
       .map(toCase)
   },
 
+  /**
+   * `GET /reports` as the server answers it (`MemberReportResponseDto`): no name for what was reported. Like the
+   * server, a comment is filed against its post and a conversation against its offer.
+   */
+  memberReportsBy(userId: string): MemberReportResponseDto[] {
+    const serverTarget: Record<ReportTargetType, string> = {
+      listing: 'listing',
+      post: 'feed',
+      comment: 'feed',
+      conversation: 'offer',
+      offer: 'offer',
+      user: 'user',
+      transaction: 'transaction',
+    }
+    return trustDb.reportsBy(userId).map((c) => {
+      const stored = reports.find((r) => r.id === c.id)!
+      return {
+        id: c.id,
+        caseRef: c.caseRef as unknown as MemberReportResponseDto['caseRef'],
+        targetType: serverTarget[c.targetType],
+        targetId: stored.targetId,
+        reasonCode: c.reason,
+        status: c.status,
+        createdAt: c.createdAt,
+      }
+    })
+  },
+
   isBlocked: (blockerId: string, blockedId: string) =>
     blocks.some((b) => b.blockerId === blockerId && b.blockedId === blockedId),
 
@@ -182,20 +212,23 @@ export const trustDb = {
     save()
   },
 
-  appealOf(userId: string): Appeal | undefined {
+  appealOf(userId: string): AppealResponseDto | null {
     const appeal = appeals.findLast((a) => a.userId === userId)
-    return appeal && { caseRef: appeal.caseRef, status: appeal.status, createdAt: appeal.createdAt }
+    if (!appeal) return null
+    const { userId: _owner, ...dto } = appeal
+    return dto
   },
 
-  appeal(userId: string, message: string): Appeal {
-    const appeal: StoredAppeal = {
+  appeal(userId: string, statement: string): AppealResponseDto {
+    appeals.push({
       userId,
-      message,
+      id: `ap-${appeals.length + 1}`,
       caseRef: nextCaseRef(),
-      status: 'RECEIVED',
+      status: 'open',
+      statement,
       createdAt: new Date().toISOString(),
-    }
-    appeals.push(appeal)
+      liftedAt: null,
+    })
     save()
     return trustDb.appealOf(userId)!
   },

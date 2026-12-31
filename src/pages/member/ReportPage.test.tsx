@@ -6,7 +6,8 @@ import { apiClient } from '@/lib/api/client'
 import { copy } from '@/lib/copy/copy'
 import { mockAuth, SAMPLE_MEMBER_ID } from '@/mocks/db/auth'
 import { renderWithProviders } from '@/test/utils'
-import type { BlockedPerson, CaseReport } from '@/types/api'
+import type { MemberReportResponseDto } from '@/lib/api/generated/types.gen'
+import type { BlockedPerson } from '@/types/api'
 import { http, HttpResponse } from 'msw'
 import { setApiModeOverride, setAreaOverrides } from '@/lib/features'
 import { server } from '@/test/msw/server'
@@ -56,8 +57,8 @@ describe('Report (FE-TRU-01, UX-23)', () => {
     const done = await screen.findByText(/^We received report NX-\d{6}\.$/)
     const caseRef = /NX-\d{6}/.exec(done.textContent ?? '')?.[0]
     expect(screen.getByRole('link', { name: 'See my reports' })).toHaveAttribute('href', '/me/reports')
-    const cases = (await apiClient.get<CaseReport[]>('/me/reports')).data
-    expect(cases[0]).toMatchObject({ caseRef, reason: 'SCAM_OR_FRAUD', targetLabel: 'PS5 Disc Edition' })
+    const cases = (await apiClient.get<{ data: MemberReportResponseDto[] }>('/reports')).data.data
+    expect(cases[0]).toMatchObject({ caseRef, reasonCode: 'SCAM_OR_FRAUD', targetType: 'listing', targetId: 'l3' })
   })
 
   it('returns the open case for a second report of the same thing', async () => {
@@ -171,7 +172,7 @@ describe('Report (FE-TRU-01, UX-23)', () => {
       expect(sent).toEqual([{ targetType: 'feed', targetId: 'p-switch', reasonCode: 'SPAM' }])
     })
 
-    it('reports a comment with its post, quoting the comment, and says so first', async () => {
+    it('reports a comment with its post and the comment’s ID, and says so first', async () => {
       const sent = liveReports()
       await open('/report/comment/c-1?post=p-switch')
 
@@ -184,8 +185,8 @@ describe('Report (FE-TRU-01, UX-23)', () => {
         {
           targetType: 'feed',
           targetId: 'p-switch',
+          commentId: 'c-1',
           reasonCode: 'SPAM',
-          description: expect.stringMatching(/^About this comment: “.+”$/) as unknown,
         },
       ])
     })

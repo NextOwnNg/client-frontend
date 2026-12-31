@@ -10,9 +10,8 @@ import { Banner } from '@/components/ui/Banner'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { CheckList } from '@/components/ui/ChoiceList'
 import { TextField } from '@/components/ui/TextField'
-import { useUpdateMe } from '@/features/account/api'
+import { useMe, useUpdateMe } from '@/features/account/api'
 import { InterestPicker } from '@/features/account/components/InterestPicker'
-import { TERMS_VERSION } from '@/features/account/policy'
 import { displayNameSchema } from '@/features/account/profile-schema'
 import { RestrictedBanner } from '@/features/account/RestrictedBanner'
 import { areaOptions, cityOfArea, onlyCity, useRuntimeConfig } from '@/features/config/api'
@@ -66,6 +65,9 @@ export function OnboardingPage() {
   const update = useUpdateMe()
   const setAreaIds = useUiStore((s) => s.setAreaIds)
   const { data: config } = useRuntimeConfig()
+  const { data: me } = useMe()
+  // The version the server names (`/me`, else `/config`): sending any other is refused
+  const termsVersion = me?.termsVersion ?? config?.termsVersion
   const interestsLabel = useId()
   const areaId = watch('areaId')
 
@@ -91,6 +93,7 @@ export function OnboardingPage() {
 
   const submitStepTwo = handleSubmit(
     async (values) => {
+      if (!termsVersion) return
       const area = values.areaId === UNLISTED ? null : values.areaId
       try {
         await update.mutateAsync({
@@ -98,7 +101,7 @@ export function OnboardingPage() {
           areaId: area,
           interests: values.interests,
           marketingOptIn: values.marketing,
-          acceptTerms: { version: TERMS_VERSION, adult: values.adult },
+          acceptTerms: { version: termsVersion, adult: values.adult },
         })
         clearDraft()
         if (area) setAreaIds([area])
@@ -258,6 +261,7 @@ export function OnboardingPage() {
               type="submit"
               fullWidth
               isPending={update.isPending}
+              isDisabled={!termsVersion}
               pendingLabel="Saving…"
               className="tablet:flex-1"
             >

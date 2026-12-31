@@ -78,9 +78,7 @@ export function ReportSheet({
         }
       >
         <div className="flex flex-col gap-3">
-          <p className="text-body font-semibold text-ink">
-            {caseRef ? disputeRecorded(caseRef) : 'We have recorded your report. Support will review the information.'}
-          </p>
+          <p className="text-body font-semibold text-ink">{disputeRecorded(caseRef ?? undefined)}</p>
           <p className="text-compact text-muted">{copy.supportLimit}</p>
           <p className="text-compact text-muted">
             While support looks into it, confirming and reviews are paused for both of you.

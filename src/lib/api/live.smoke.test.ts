@@ -6,6 +6,11 @@ import { getCsrf } from '@/lib/api/csrf'
 import { parseGap, unwrap, unwrapUnknown } from '@/lib/api/envelope'
 import {
   authControllerCreateSession,
+  authControllerGetAppeal,
+  authControllerGetMe,
+  configApiControllerGet,
+  memberReviewsControllerListMemberReviews,
+  transactionsControllerList,
   authControllerRequestPasswordReset,
   citiesControllerListActive,
   client,
@@ -32,7 +37,10 @@ import {
   transactionsControllerGet,
   transactionsControllerListReviews,
 } from '@/lib/api/sdk'
+import { toServerSettings } from '@/features/config/config-dto'
+import { toMyReviews } from '@/features/transactions/my-reviews-dto'
 import { toTransaction } from '@/features/transactions/transaction-dto'
+import { toAppeal } from '@/features/trust/appeal-dto'
 import { reasonOptions } from '@/features/trust/copy'
 import { toReceipt } from '@/features/trust/report-contract'
 import { toOffer } from '@/features/offers/offer-dto'
@@ -93,6 +101,14 @@ describe.skipIf(!process.env.LIVE_API)('staging API', () => {
     const categories = unwrap(await publicCategoriesControllerList())
     expect(categories.length).toBeGreaterThan(0)
     expect(categories[0]).toHaveProperty('fields')
+  }, 120_000)
+
+  it('reads the pilot settings and terms version from /config', async () => {
+    const settings = toServerSettings(unwrapUnknown(await configApiControllerGet()))
+
+    expect(settings.termsVersion).toEqual(expect.any(String))
+    expect(settings.offerLifetimeHours).toBeGreaterThan(0)
+    expect(settings.photoLimits.min).toBeLessThanOrEqual(settings.photoLimits.max)
   }, 120_000)
 
   // Creates one unverified throwaway account per run (client-check-smoke-*@example.com); nothing is emailed to
@@ -182,6 +198,19 @@ describe.skipIf(!process.env.LIVE_API || !process.env.LIVE_API_EMAIL || !process
   () => {
     beforeAll(useCookieJar)
     beforeEach(() => server.use(http.all('*', () => passthrough())))
+
+    it('reads the member’s terms version, reviews and appeal through the app’s readers', async () => {
+      await signIn(process.env.LIVE_API_EMAIL!, process.env.LIVE_API_PASSWORD!)
+
+      expect(unwrap(await authControllerGetMe()).termsVersion).toEqual(expect.any(String))
+      const reviews = toMyReviews(
+        unwrapUnknown(await memberReviewsControllerListMemberReviews()),
+        unwrap(await transactionsControllerList()),
+      )
+      expect(reviews).toEqual({ given: expect.any(Array) as unknown, received: expect.any(Array) as unknown })
+      const appeal = toAppeal(unwrap(await authControllerGetAppeal()))
+      expect(appeal === null || typeof appeal.caseRef === 'string').toBe(true)
+    }, 180_000)
 
     it('makes a draft, adds a photo, saves, reads it back and deletes it, through the app’s mappers', async () => {
       await signIn(process.env.LIVE_API_EMAIL!, process.env.LIVE_API_PASSWORD!)

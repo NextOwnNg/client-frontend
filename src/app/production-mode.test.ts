@@ -32,7 +32,7 @@ describe('production mode', () => {
     setApiModeOverride('live')
 
     const hidden = areas.filter((a) => !isAreaVisible(a))
-    expect(hidden.sort()).toEqual(['appeals', 'meetings', 'myReports', 'myReviews', 'promotion', 'ratings'])
+    expect(hidden.sort()).toEqual(['myReports', 'promotion', 'ratings'])
     for (const area of ['saved', 'feed', 'blocks', 'avatar', 'messages', 'notifications'] as const) {
       expect(isAreaVisible(area)).toBe(true)
     }

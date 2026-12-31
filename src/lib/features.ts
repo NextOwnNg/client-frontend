@@ -62,13 +62,15 @@ export const AREAS: Record<Area, AreaRule> = {
   notifications: { source: 'live', production: 'on' },
   blocks: { source: 'live', production: 'on' },
   avatar: { source: 'live', production: 'on' },
+  // Live: appeals, meeting arrangements on a deal, and My reviews (Phase 8)
+  appeals: { source: 'live', production: 'on' },
+  meetings: { source: 'live', production: 'on' },
+  myReviews: { source: 'live', production: 'on' },
+  // Wired to GET /reports (Phase 8), which answered 500 on staging on 2026-12-31: hidden until it works
+  myReports: hidden,
   // Not on the server yet: hidden in production
-  appeals: hidden,
   promotion: hidden,
   ratings: hidden,
-  myReports: hidden,
-  myReviews: hidden,
-  meetings: hidden,
 }
 
 let overrides: Partial<Record<Area, Source>> = {}

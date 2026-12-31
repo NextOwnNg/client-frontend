@@ -113,7 +113,7 @@ export function DealNotices({
           <span>
             {mine
               ? disputeRecorded(tx.dispute.caseRef)
-              : `${other.displayName} reported a problem with this deal. Case reference ${tx.dispute.caseRef}. Support will review it and may contact you.`}
+              : `${other.displayName} reported a problem with this deal.${tx.dispute.caseRef ? ` Case reference ${tx.dispute.caseRef}.` : ''} Support will review it and may contact you.`}
           </span>
           <span>Confirming and reviews are paused until support finishes. {copy.supportLimit}</span>
         </span>

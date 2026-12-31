@@ -2,12 +2,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { listingKeys } from '@/features/listings/api'
 import { fetchOffers, offerKeys } from '@/features/offers/api'
 import { ownListingKeys } from '@/features/selling/api'
+import { toMyReviews } from '@/features/transactions/my-reviews-dto'
 import { needsOffer, toTransaction } from '@/features/transactions/transaction-dto'
 import { apiClient, idempotencyHeaders } from '@/lib/api/client'
-import { unwrap } from '@/lib/api/envelope'
+import { unwrap, unwrapUnknown } from '@/lib/api/envelope'
 import type { TransactionDetailDto, TransactionReviewDto } from '@/lib/api/generated/types.gen'
 import { useSessionStore } from '@/stores/session'
-import type { CancelReason, DisputeCategory, Offer, ReviewWithContext, Transaction } from '@/types/api'
+import type { CancelReason, DisputeCategory, Offer, Transaction } from '@/types/api'
 
 /** Member data: signing out removes these with everything else that isn't public. */
 export const transactionKeys = {
@@ -70,13 +71,17 @@ export function useTransaction(id: string) {
   })
 }
 
+/** Reviews given and received (`GET /me/reviews`), named from the member's deals (`GET /transactions`). */
 export function useMyReviews() {
   return useQuery({
     queryKey: transactionKeys.reviews,
-    queryFn: ({ signal }) =>
-      apiClient
-        .get<{ received: ReviewWithContext[]; given: ReviewWithContext[] }>('/me/reviews', { signal })
-        .then((r) => r.data),
+    queryFn: async ({ signal }) => {
+      const [reviews, deals] = await Promise.all([
+        apiClient.get<unknown>('/me/reviews', { signal }).then(unwrapUnknown),
+        apiClient.get<Wrapped<TransactionDetailDto[]>>('/transactions', { signal }).then(unwrap),
+      ])
+      return toMyReviews(reviews, deals)
+    },
   })
 }
 
@@ -93,19 +98,21 @@ const noteOf = (note: string) => (note.trim() ? { note: note.trim() } : {})
 
 /**
  * Sends one change. Everything with a version names it (`expectedVersion`), so a change made on a stale screen is
- * refused (409) instead of overwriting a newer state. Meetings exist only on the mock (a hidden area).
+ * refused (409) instead of overwriting a newer state.
  */
 function send(tx: Transaction, action: TransactionAction, idempotencyKey: string) {
   const base = `/transactions/${encodeURIComponent(tx.id)}`
   const config = { headers: idempotencyHeaders(idempotencyKey) }
   const expectedVersion = tx.version
   switch (action.kind) {
-    case 'meeting': {
-      const { kind: _kind, ...body } = action
-      return apiClient.put(`${base}/meeting`, body, config)
-    }
+    case 'meeting':
+      return apiClient.post(
+        `${base}/meeting`,
+        { place: action.place, time: action.time, ...noteOf(action.note), expectedVersion },
+        config,
+      )
     case 'agree-meeting':
-      return apiClient.post(`${base}/meeting/agree`, {}, config)
+      return apiClient.post(`${base}/meeting/agree`, { expectedVersion }, config)
     case 'confirm':
       // The confirm sheet only sends once every statement that applies is ticked
       return apiClient.post(`${base}/confirm`, { inspectedItems: true, cashHandled: true, expectedVersion }, config)

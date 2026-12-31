@@ -28,6 +28,10 @@ export type MeRestrictionResponseDto = {
 
 export type MeResponseDto = {
     /**
+     * Current published terms version required by PATCH /me.acceptTerms.
+     */
+    termsVersion: string;
+    /**
      * Stable member identifier (UUID).
      */
     id: string;
@@ -212,6 +216,21 @@ export type UpdateMemberRequestDto = {
         [key: string]: unknown;
     } | null;
     acceptTerms?: AcceptTermsUpdateDto;
+};
+
+export type AppealResponseDto = {
+    id: string;
+    caseRef: string;
+    status: 'open' | 'assigned' | 'awaiting_info' | 'escalated' | 'resolved' | 'closed';
+    statement: string;
+    createdAt: string;
+    liftedAt: {
+        [key: string]: unknown;
+    } | null;
+};
+
+export type CreateAppealDto = {
+    statement: string;
 };
 
 export type DeletionRequestResponseDto = {
@@ -2111,6 +2130,37 @@ export type TransactionPaymentDto = {
     } | null;
 };
 
+export type TransactionMeetingStateDto = {
+    place: string;
+    time: string;
+    note?: {
+        [key: string]: unknown;
+    } | null;
+    proposedById: string;
+    agreedById?: {
+        [key: string]: unknown;
+    } | null;
+    agreedAt?: {
+        [key: string]: unknown;
+    } | null;
+};
+
+export type TransactionCancellationDto = {
+    reason: string;
+    note?: {
+        [key: string]: unknown;
+    } | null;
+};
+
+export type TransactionDisputeDto = {
+    category?: 'CONDITION' | 'NO_SHOW' | 'PAYMENT' | 'UNSAFE' | 'OTHER';
+    statement?: string;
+    openedById?: string;
+    caseRef?: {
+        [key: string]: unknown;
+    } | null;
+};
+
 export type TransactionDetailDto = {
     id: string;
     status: string;
@@ -2127,15 +2177,9 @@ export type TransactionDetailDto = {
         [key: string]: unknown;
     } | null;
     statusValues: Array<'AWAITING_HANDOVER' | 'COMPLETED' | 'DISPUTED' | 'CANCELLED' | 'EXPIRED'>;
-    meeting: {
-        [key: string]: unknown;
-    } | null;
-    cancellation: {
-        [key: string]: unknown;
-    } | null;
-    dispute: {
-        [key: string]: unknown;
-    } | null;
+    meeting: TransactionMeetingStateDto | null;
+    cancellation: TransactionCancellationDto | null;
+    dispute: TransactionDisputeDto | null;
     completedAt: {
         [key: string]: unknown;
     } | null;
@@ -2146,6 +2190,17 @@ export type TransactionDetailDto = {
         [key: string]: unknown;
     } | null;
     updatedAt: string;
+};
+
+export type TransactionMeetingDto = {
+    place: string;
+    time: string;
+    note?: string;
+    expectedVersion: number;
+};
+
+export type AgreeTransactionMeetingDto = {
+    expectedVersion: number;
 };
 
 export type ConfirmTransactionDto = {
@@ -2209,11 +2264,27 @@ export type PublicUserProfileResponseDto = {
     memberSince: string;
 };
 
+export type MemberReportResponseDto = {
+    id: string;
+    caseRef: {
+        [key: string]: unknown;
+    } | null;
+    targetType: string;
+    targetId: string;
+    reasonCode: string;
+    status: 'RECEIVED' | 'IN_REVIEW' | 'ACTION_TAKEN' | 'CLOSED';
+    createdAt: string;
+};
+
 export type CreateReportDto = {
     targetType: 'user' | 'listing' | 'offer' | 'transaction' | 'feed';
     targetId: string;
     reasonCode: string;
     description?: string;
+    /**
+     * Optional comment ID when the report target is a feed post comment. The server stores the parent post as the moderation target.
+     */
+    commentId?: string;
 };
 
 export type ReportResponseDto = {
@@ -2269,6 +2340,11 @@ export type NotificationResponseDto = {
     createdAt: string;
 };
 
+export type NotificationCountsDto = {
+    notifications: number;
+    messages: number;
+};
+
 export type NotificationPreferenceDto = {
     type: 'OFFER' | 'MESSAGE' | 'TRANSACTION' | 'LISTING' | 'SYSTEM';
     inApp: boolean;
@@ -2302,6 +2378,14 @@ export type FeedPostDto = {
     commentCount: number;
     createdAt: string;
     removed?: boolean;
+};
+
+export type FeedPageDto = {
+    items: Array<FeedPostDto>;
+    nextCursor: {
+        [key: string]: unknown;
+    } | null;
+    total: number;
 };
 
 export type CreateFeedPostDto = {
@@ -2749,6 +2833,46 @@ export type AuthControllerBlockUserResponses = {
      */
     200: unknown;
 };
+
+export type AuthControllerGetAppealData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/me/appeal';
+};
+
+export type AuthControllerGetAppealResponses = {
+    200: {
+        success: boolean;
+        data: AppealResponseDto | null;
+        request_id: string;
+    };
+};
+
+export type AuthControllerGetAppealResponse = AuthControllerGetAppealResponses[keyof AuthControllerGetAppealResponses];
+
+export type AuthControllerCreateAppealData = {
+    body: CreateAppealDto;
+    headers: {
+        /**
+         * CSRF token bound to the current session.
+         */
+        'X-CSRF-Token': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/me/appeal';
+};
+
+export type AuthControllerCreateAppealResponses = {
+    200: {
+        success: boolean;
+        data: AppealResponseDto;
+        request_id: string;
+    };
+};
+
+export type AuthControllerCreateAppealResponse = AuthControllerCreateAppealResponses[keyof AuthControllerCreateAppealResponses];
 
 export type AuthControllerRequestDeletionData = {
     body?: never;
@@ -5118,6 +5242,56 @@ export type TransactionsControllerGetResponses = {
 
 export type TransactionsControllerGetResponse = TransactionsControllerGetResponses[keyof TransactionsControllerGetResponses];
 
+export type TransactionsControllerProposeMeetingData = {
+    body: TransactionMeetingDto;
+    headers: {
+        /**
+         * CSRF token bound to the current session.
+         */
+        'X-CSRF-Token': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/transactions/{id}/meeting';
+};
+
+export type TransactionsControllerProposeMeetingResponses = {
+    200: {
+        success: boolean;
+        data: TransactionDetailDto;
+        request_id: string;
+    };
+};
+
+export type TransactionsControllerProposeMeetingResponse = TransactionsControllerProposeMeetingResponses[keyof TransactionsControllerProposeMeetingResponses];
+
+export type TransactionsControllerAgreeMeetingData = {
+    body: AgreeTransactionMeetingDto;
+    headers: {
+        /**
+         * CSRF token bound to the current session.
+         */
+        'X-CSRF-Token': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/transactions/{id}/meeting/agree';
+};
+
+export type TransactionsControllerAgreeMeetingResponses = {
+    200: {
+        success: boolean;
+        data: TransactionDetailDto;
+        request_id: string;
+    };
+};
+
+export type TransactionsControllerAgreeMeetingResponse = TransactionsControllerAgreeMeetingResponses[keyof TransactionsControllerAgreeMeetingResponses];
+
 export type TransactionsControllerConfirmData = {
     body: ConfirmTransactionDto;
     headers: {
@@ -5229,6 +5403,20 @@ export type TransactionsControllerDisputeResponses = {
 
 export type TransactionsControllerDisputeResponse = TransactionsControllerDisputeResponses[keyof TransactionsControllerDisputeResponses];
 
+export type MemberReviewsControllerListMemberReviewsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/me/reviews';
+};
+
+export type MemberReviewsControllerListMemberReviewsResponses = {
+    /**
+     * Reviews given and received by the signed-in member.
+     */
+    200: unknown;
+};
+
 export type PublicUsersControllerGetProfileData = {
     body?: never;
     path: {
@@ -5305,6 +5493,23 @@ export type PublicUsersControllerGetListingsResponses = {
 };
 
 export type PublicUsersControllerGetListingsResponse = PublicUsersControllerGetListingsResponses[keyof PublicUsersControllerGetListingsResponses];
+
+export type ReportsControllerListForMemberData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/reports';
+};
+
+export type ReportsControllerListForMemberResponses = {
+    200: {
+        success: boolean;
+        data: Array<MemberReportResponseDto>;
+        request_id: string;
+    };
+};
+
+export type ReportsControllerListForMemberResponse = ReportsControllerListForMemberResponses[keyof ReportsControllerListForMemberResponses];
 
 export type ReportsControllerCreateData = {
     body: CreateReportDto;
@@ -5473,8 +5678,14 @@ export type MessagingControllerNotificationCountsResponses = {
     /**
      * Unread notification and message counts.
      */
-    200: unknown;
+    200: {
+        success: boolean;
+        data: NotificationCountsDto;
+        request_id: string;
+    };
 };
+
+export type MessagingControllerNotificationCountsResponse = MessagingControllerNotificationCountsResponses[keyof MessagingControllerNotificationCountsResponses];
 
 export type MessagingControllerMarkAllNotificationsReadData = {
     body?: never;
@@ -5594,7 +5805,7 @@ export type SocialControllerListFeedData = {
 export type SocialControllerListFeedResponses = {
     200: {
         success: boolean;
-        data: Array<FeedPostDto>;
+        data: FeedPageDto;
         request_id: string;
     };
 };
@@ -5798,6 +6009,20 @@ export type SocialControllerSaveData = {
 export type SocialControllerSaveResponses = {
     /**
      * The item is saved.
+     */
+    200: unknown;
+};
+
+export type ConfigApiControllerGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/config';
+};
+
+export type ConfigApiControllerGetResponses = {
+    /**
+     * Public runtime configuration.
      */
     200: unknown;
 };

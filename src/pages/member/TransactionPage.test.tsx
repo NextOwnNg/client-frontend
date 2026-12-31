@@ -78,6 +78,15 @@ describe('Transaction page: the agreement (FE-TRX-01..04)', () => {
   })
 
   it('suggests a meeting, which waits for the other person', async () => {
+    const sent: { method: string; body: unknown }[] = []
+    server.events.on('request:start', ({ request }) => {
+      if (request.url.endsWith(`/transactions/${XBOX}/meeting`)) {
+        void request
+          .clone()
+          .json()
+          .then((body: unknown) => sent.push({ method: request.method, body }))
+      }
+    })
     await openDeal()
 
     await userEvent.click(button('Suggest a time and place'))
@@ -88,6 +97,14 @@ describe('Transaction page: the agreement (FE-TRX-01..04)', () => {
     expect(await screen.findByText('Waiting for Chidi O. to agree.')).toBeInTheDocument()
     expect(screen.getByText('Central mall, main entrance')).toBeInTheDocument()
     expect(screen.getByText('Only the two of you can see this.')).toBeInTheDocument()
+    // The live endpoint: a POST naming the version the deal was at
+    expect(sent).toEqual([
+      {
+        method: 'POST',
+        body: { place: 'Central mall, main entrance', time: expect.any(String) as unknown, expectedVersion: 1 },
+      },
+    ])
+    server.events.removeAllListeners()
   })
 
   it('agrees to the other person’s suggestion and ticks the meeting step', async () => {
@@ -255,6 +272,45 @@ describe('Transaction page: ways out (FE-TRX-08, FE-TRX-09, UX-23)', () => {
     await userEvent.click(within(sheet).getByRole('button', { name: 'Send report' }))
 
     expect(await within(sheet).findByText(/We have recorded your report\./)).toBeInTheDocument()
+  })
+
+  it('shows the other person’s dispute without a case reference when support hasn’t opened one', async () => {
+    serve(`/transactions/${XBOX}`, 'get', () =>
+      HttpResponse.json({
+        success: true,
+        data: {
+          id: XBOX,
+          status: 'DISPUTED',
+          version: 2,
+          createdAt: '2026-12-26T10:00:00.000Z',
+          reservationExpiresAt: '2027-01-02T10:00:00.000Z',
+          offerId: 'o-xbox-accepted',
+          listing: { id: 'l10', title: 'Xbox Series X', slug: 'xbox-series-x' },
+          offerer: { id: SAMPLE_MEMBER_ID, displayName: 'Tolu A.' },
+          owner: { id: 'u-chidi', displayName: 'Chidi O.' },
+          confirmations: { offererConfirmedAt: null, ownerConfirmedAt: null },
+          payment: null,
+          agreementSnapshot: null,
+          statusValues: ['AWAITING_HANDOVER', 'COMPLETED', 'DISPUTED', 'CANCELLED', 'EXPIRED'],
+          meeting: null,
+          cancellation: null,
+          dispute: { category: 'NO_SHOW', statement: 'Never came.', openedById: 'u-chidi', caseRef: null },
+          completedAt: null,
+          endedAt: null,
+          endedReason: null,
+          updatedAt: '2026-12-27T10:00:00.000Z',
+        },
+        request_id: 'r',
+      }),
+    )
+    await openDeal()
+
+    expect(
+      await screen.findByText(
+        'Chidi O. reported a problem with this deal. Support will review it and may contact you.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/Case reference/)).not.toBeInTheDocument()
   })
 
   it('warns in the reservation’s last two days', async () => {

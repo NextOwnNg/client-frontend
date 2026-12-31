@@ -193,6 +193,20 @@ export const handlers: RequestHandler[] = [
       categories.map((c) => ({ ...c, slug: c.id, isActive: true, createdAt: '2026-10-01T00:00:00.000Z' })),
     )
   }),
+  // Staging's shape (2026-12-31): no support contacts or social links set yet
+  http.get(`${API}/config`, async () => {
+    const failure = await network()
+    if (failure) return failure
+    return enveloped({
+      termsVersion: authDb.termsVersion(),
+      offerLifetimeHours: runtimeConfig.offerLifetimeHours,
+      quickSellOptionsHours: runtimeConfig.quickSellOptionsHours,
+      reservationLengthDays: runtimeConfig.reservationDays,
+      photoLimits: runtimeConfig.photoLimits,
+      support: { email: null, phone: null, whatsapp: null },
+      socialLinks: [],
+    })
+  }),
 
   http.get(`${API}/listings/suggest`, async ({ request }) => {
     const failure = await network()

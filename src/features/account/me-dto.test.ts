@@ -57,13 +57,18 @@ describe('toMe', () => {
     })
   })
 
-  it('keeps what only mock areas add (appeal, photo, rating) when it’s there', () => {
-    const appeal = { caseRef: 'NX-APL-1', status: 'RECEIVED', createdAt: '2026-12-20T10:00:00.000Z' }
-    expect(toMe(dto({ appeal, avatarUrl: 'https://x/p.webp', rating: 4.5 }))).toMatchObject({
-      appeal,
+  it('keeps what only mock areas add (photo, rating) when it’s there', () => {
+    expect(toMe(dto({ avatarUrl: 'https://x/p.webp', rating: 4.5 }))).toMatchObject({
       avatarUrl: 'https://x/p.webp',
       rating: 4.5,
     })
-    expect(toMe(dto())).not.toHaveProperty('appeal')
+  })
+
+  it('keeps the terms version the server names, and reads no appeal from /me', () => {
+    const appeal = { caseRef: 'NX-APL-1', status: 'RECEIVED', createdAt: '2026-12-20T10:00:00.000Z' }
+    const me = toMe(dto({ termsVersion: '2026-10-pilot', appeal }))
+    expect(me.termsVersion).toBe('2026-10-pilot')
+    expect(me).not.toHaveProperty('appeal')
+    expect(toMe(dto({ termsVersion: '' }))).not.toHaveProperty('termsVersion')
   })
 })

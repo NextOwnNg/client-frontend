@@ -74,7 +74,7 @@ describe('the report request and receipt', () => {
     })
   })
 
-  it('sends a post as the server’s feed target, and a comment as its post with the comment quoted', () => {
+  it('sends a post as the server’s feed target, and a comment as its post with the comment’s ID', () => {
     const post = {
       ...report,
       targetType: 'post' as const,
@@ -88,13 +88,21 @@ describe('the report request and receipt', () => {
       targetType: 'comment' as const,
       targetId: 'c-1',
       description: 'Rude to everyone',
-      sendAs: { targetType: 'feed' as const, targetId: 'p-1', quote: 'You are all idiots' },
+      sendAs: { targetType: 'feed' as const, targetId: 'p-1', commentId: 'c-1' },
     }
     expect(toReportBody(comment)).toEqual({
       targetType: 'feed',
       targetId: 'p-1',
+      commentId: 'c-1',
       reasonCode: 'SPAM',
-      description: 'About this comment: “You are all idiots”\n\nRude to everyone',
+      description: 'Rude to everyone',
+    })
+    // Nothing written: no description at all
+    expect(toReportBody({ ...comment, description: '  ' })).toEqual({
+      targetType: 'feed',
+      targetId: 'p-1',
+      commentId: 'c-1',
+      reasonCode: 'SPAM',
     })
   })
 

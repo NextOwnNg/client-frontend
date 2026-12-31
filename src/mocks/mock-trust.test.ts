@@ -6,9 +6,7 @@ import { mockAuth, SAMPLE_MEMBER_ID } from '@/mocks/db/auth'
 import { mockMessages } from '@/mocks/db/messages'
 import { mockTrust } from '@/mocks/db/trust'
 import type {
-  Appeal,
   BlockedPerson,
-  CaseReport,
   FeedComment,
   FeedPost,
   ListingDetail,
@@ -19,7 +17,7 @@ import type {
   ReportTarget,
 } from '@/types/api'
 import { publicGet } from '@/test/public-api'
-import type { ReportResponseDto } from '@/lib/api/generated/types.gen'
+import type { AppealResponseDto, MemberReportResponseDto, ReportResponseDto } from '@/lib/api/generated/types.gen'
 
 const fail = (promise: Promise<unknown>) =>
   promise.then(
@@ -105,6 +103,14 @@ describe('mock reports API (TRU-03)', () => {
     expect((await fail(get('/reports/target/conversation/m-xbox'))).status).toBe(404)
   })
 
+  it('takes a comment on your own post with its post and comment ID, and refuses your own comment', async () => {
+    const sent = await report({ targetType: 'feed' as never, targetId: 'p-iphone', commentId: 'c-4' } as never)
+    expect(sent.status).toBe(201)
+
+    const own = await fail(report({ targetType: 'feed' as never, targetId: 'p-iphone', commentId: 'c-5' } as never))
+    expect(own.status).toBe(422)
+  })
+
   it('refuses a report of your own listing', async () => {
     const error = await fail(report({ targetId: 'l1' }))
 
@@ -118,14 +124,15 @@ describe('mock reports API (TRU-03)', () => {
       { category: 'NO_SHOW', statement: 'They did not come to the meeting point.', expectedVersion: 1 },
       { headers: idempotencyHeaders('dispute-1') },
     )
-    const cases = await get<CaseReport[]>('/me/reports')
+    const cases = await get<MemberReportResponseDto[]>('/reports')
 
-    expect(cases[0]).toMatchObject({ targetType: 'transaction', reason: 'NO_SHOW', status: 'RECEIVED' })
-    expect(cases[1]).toMatchObject({ targetType: 'listing', targetLabel: 'PS5 Disc Edition' })
+    expect(cases[0]).toMatchObject({ targetType: 'transaction', reasonCode: 'NO_SHOW', status: 'RECEIVED' })
+    expect(cases[1]).toMatchObject({ targetType: 'listing', targetId: 'l3' })
     expect(cases).toHaveLength(5)
     for (const c of cases) {
       expect(c).not.toHaveProperty('moderatorNote')
       expect(c).not.toHaveProperty('description')
+      expect(c).not.toHaveProperty('targetLabel')
     }
   })
 
@@ -133,7 +140,7 @@ describe('mock reports API (TRU-03)', () => {
     await report({ reasonCode: 'SCAM_OR_FRAUD' })
     mockTrust.advanceNewestReport(SAMPLE_MEMBER_ID)
 
-    expect((await get<CaseReport[]>('/me/reports'))[0]!.status).toBe('IN_REVIEW')
+    expect((await get<MemberReportResponseDto[]>('/reports'))[0]!.status).toBe('IN_REVIEW')
   })
 })
 
@@ -202,20 +209,22 @@ describe('mock blocks API (DSC-08, QA-18)', () => {
 })
 
 describe('mock appeals API (ruling R7-5)', () => {
-  const appeal = (message: string) => apiClient.post<Appeal>('/me/appeal', { message })
+  const appeal = (statement: string) => apiClient.post<{ data: AppealResponseDto }>('/me/appeal', { statement })
+  const mine = async () => (await apiClient.get<{ data: AppealResponseDto | null }>('/me/appeal')).data.data
 
   it('has nothing to appeal while the account is in good standing', async () => {
+    expect(await mine()).toBeNull()
     expect((await fail(appeal('Please look at my account again, thank you.'))).code).toBe('NOT_RESTRICTED')
   })
 
-  it('records one appeal with a case reference, shown on /me', async () => {
+  it('records one appeal with a case reference, read back from GET /me/appeal, not /me', async () => {
     mockAuth.setRestricted(true)
-    expect((await fail(appeal('Too short'))).status).toBe(422)
+    expect((await fail(appeal('Too short'))).fieldErrors?.statement).toBeDefined()
 
     const { data } = await appeal('I think the listing was flagged by mistake. It is my own phone.')
-    expect(data.caseRef).toMatch(/^NX-\d{6}$/)
-    expect(data.status).toBe('RECEIVED')
-    expect((await getMe()).appeal?.caseRef).toBe(data.caseRef)
+    expect(data.data).toMatchObject({ caseRef: expect.stringMatching(/^NX-\d{6}$/) as unknown, status: 'open' })
+    expect(await mine()).toEqual(data.data)
+    expect(await getMe()).not.toHaveProperty('appeal')
 
     const second = await fail(appeal('Following up on my earlier request, please review.'))
     expect(second.status).toBe(409)

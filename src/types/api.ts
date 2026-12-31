@@ -97,9 +97,9 @@ export type Me = {
   rating?: number
   memberSince: string
   deletionRequestedAt: string | null
+  /** The terms version `PATCH /me` `acceptTerms` must name. */
+  termsVersion?: string
   avatarUrl?: string
-  /** The member's open or decided request to lift a restriction (ruling R7-5). */
-  appeal?: Appeal
 }
 
 export type Appeal = { caseRef: string; status: 'RECEIVED' | 'IN_REVIEW' | 'DECIDED'; createdAt: string }
@@ -219,6 +219,8 @@ export type RuntimeConfig = {
   support?: SupportContacts
   /** Official social channels, in the order to show them. */
   social?: SocialChannel[]
+  /** The terms version onboarding accepts (`GET /config`); `Me.termsVersion` wins when both are known. */
+  termsVersion?: string
 }
 
 export type SupportContacts = {
@@ -373,7 +375,8 @@ export type Transaction = {
   /** When each person confirmed their side, or null. */
   confirmations: { offerer: string | null; owner: string | null }
   reservationExpiresAt: string
-  dispute?: { caseRef: string; openedBy: string; openedAt: string; category: DisputeCategory }
+  /** `caseRef` once support opens a case. */
+  dispute?: { caseRef?: string; openedBy: string; category: DisputeCategory }
   /** Why it ended, in words, for cancelled and expired deals. */
   endedReason?: string
   completedAt?: string
@@ -384,10 +387,11 @@ export type Transaction = {
   updatedAt: string
 }
 
+/** A review in My reviews. The names and item come from the deal, so they're missing when the deal isn't listed. */
 export type ReviewWithContext = Review & {
-  authorName: string
-  subjectName: string
-  itemTitle: string
+  authorName?: string
+  subjectName?: string
+  itemTitle?: string
   transactionId: string
 }
 
@@ -531,7 +535,8 @@ export type ReportStatus = 'RECEIVED' | 'IN_REVIEW' | 'ACTION_TAKEN' | 'CLOSED'
 export type ServerReportTargetType = 'user' | 'listing' | 'offer' | 'transaction' | 'feed'
 
 /** How a report reaches the server when the app's target isn't one of its own: a comment goes as its post. */
-export type ReportSendAs = { targetType: ServerReportTargetType; targetId: string; quote?: string }
+/** How the server takes the report: posts as `feed`, and a comment as its post plus the comment's ID. */
+export type ReportSendAs = { targetType: ServerReportTargetType; targetId: string; commentId?: string }
 
 export type ReportTarget = {
   type: ReportTargetType
@@ -556,12 +561,13 @@ export type CaseReport = {
   id: string
   caseRef: string
   targetType: ReportTargetType
-  targetLabel: string
+  /** What was reported, by name. The server sends only its kind, so this is the mock's extra. */
+  targetLabel?: string
   /** A report reason code, or a deal problem's category (`DisputeCategory`). */
   reason: string
   status: ReportStatus
   createdAt: string
-  updatedAt: string
+  updatedAt?: string
 }
 
 /**

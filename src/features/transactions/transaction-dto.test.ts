@@ -149,20 +149,15 @@ describe('deals from the full transaction detail', () => {
       detail({
         status: 'DISPUTED',
         dispute: {
-          caseRef: 'NX-000301',
-          openedBy: 'u-buyer',
-          openedAt: '2026-12-27T10:00:00.000Z',
           category: 'NO_SHOW',
+          statement: 'They didn’t come to the meeting point.',
+          openedById: 'u-buyer',
+          caseRef: 'NX-000301',
         },
       }),
       { viewerId: 'u-owner' },
     )
-    expect(tx.dispute).toEqual({
-      caseRef: 'NX-000301',
-      openedBy: 'u-buyer',
-      openedAt: '2026-12-27T10:00:00.000Z',
-      category: 'NO_SHOW',
-    })
+    expect(tx.dispute).toEqual({ caseRef: 'NX-000301', openedBy: 'u-buyer', category: 'NO_SHOW' })
 
     const ended = toTransaction(
       detail({ status: 'CANCELLED', endedAt: '2026-12-27T11:00:00.000Z', endedReason: 'Tolu cancelled the deal.' }),
@@ -176,6 +171,48 @@ describe('deals from the full transaction detail', () => {
       toTransaction(detail({ status: 'DISPUTED', dispute: { odd: 1 } }), { viewerId: 'u-owner' }).dispute,
     ).toBeUndefined()
     expect(toTransaction(detail({ status: 'EXPIRED' }), { viewerId: 'u-owner' }).endedReason).toBeTruthy()
+  })
+
+  it('reads a dispute with no case reference yet without one', () => {
+    const tx = toTransaction(
+      detail({
+        status: 'DISPUTED',
+        dispute: { category: 'PAYMENT', statement: 'Short by ₦5,000.', openedById: 'u-owner', caseRef: null },
+      }),
+      { viewerId: 'u-owner' },
+    )
+    expect(tx.dispute).toEqual({ openedBy: 'u-owner', category: 'PAYMENT' })
+  })
+
+  it('reads a proposed meeting as agreed only by the person who proposed it', () => {
+    const proposed = {
+      place: 'Ikeja City Mall',
+      time: '2027-01-03T14:00:00.000Z',
+      note: null,
+      proposedById: 'u-owner',
+      agreedById: null,
+      agreedAt: null,
+    }
+    expect(toTransaction(detail({ meeting: proposed }), { viewerId: 'u-buyer' }).meeting).toEqual({
+      place: 'Ikeja City Mall',
+      time: '2027-01-03T14:00:00.000Z',
+      note: '',
+      proposedBy: 'u-owner',
+      agreedBy: ['u-owner'],
+    })
+
+    const agreed = { ...proposed, note: 'By the fountain', agreedById: 'u-buyer', agreedAt: '2027-01-02T09:00:00.000Z' }
+    expect(toTransaction(detail({ meeting: agreed }), { viewerId: 'u-buyer' }).meeting).toEqual({
+      place: 'Ikeja City Mall',
+      time: '2027-01-03T14:00:00.000Z',
+      note: 'By the fountain',
+      proposedBy: 'u-owner',
+      agreedBy: ['u-owner', 'u-buyer'],
+    })
+  })
+
+  it('leaves out a meeting it can’t read', () => {
+    expect(toTransaction(detail({ meeting: { place: 'Somewhere' } }), { viewerId: 'u-buyer' }).meeting).toBeNull()
   })
 
   it('shows a status it doesn’t know as unknown', () => {

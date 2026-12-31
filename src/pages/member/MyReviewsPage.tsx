@@ -34,7 +34,7 @@ export function MyReviewsPage() {
             title="By you"
             reviews={data.given}
             empty="You haven’t reviewed anyone yet. You can review a person after an exchange you both confirmed."
-            who={(r) => `About ${r.subjectName}`}
+            who={(r) => r.subjectName && `About ${r.subjectName}`}
           />
         </>
       )}
@@ -51,7 +51,7 @@ function ReviewList({
   title: string
   reviews: ReviewWithContext[]
   empty: string
-  who: (review: ReviewWithContext) => string
+  who: (review: ReviewWithContext) => string | undefined
 }) {
   const headingId = useId()
   return (
@@ -77,14 +77,16 @@ function ReviewList({
                   {formatWAT(review.createdAt, { withTime: false })}
                 </span>
               </div>
-              <p className="text-compact font-semibold text-ink">{who(review)}</p>
+              {who(review) && <p className="text-compact font-semibold text-ink">{who(review)}</p>}
               {review.note && <p className="text-body text-ink">“{review.note}”</p>}
-              <Link
-                to={`/transactions/${review.transactionId}`}
-                className="text-compact text-muted underline-offset-4 hover:text-ink hover:underline"
-              >
-                {review.itemTitle}
-              </Link>
+              {review.itemTitle && (
+                <Link
+                  to={`/transactions/${review.transactionId}`}
+                  className="text-compact text-muted underline-offset-4 hover:text-ink hover:underline"
+                >
+                  {review.itemTitle}
+                </Link>
+              )}
             </li>
           ))}
         </ul>

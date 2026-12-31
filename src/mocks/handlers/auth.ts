@@ -2,7 +2,6 @@ import { http, HttpResponse, type RequestHandler } from 'msw'
 import { apiBaseUrl } from '@/lib/env'
 import { authDb, authLimits } from '@/mocks/db/auth'
 import { mediaDb } from '@/mocks/db/media'
-import { trustDb } from '@/mocks/db/trust'
 import { mockCatalog } from '@/mocks/catalog'
 import { network } from '@/mocks/handlers/network'
 import type { Me, MeUpdate } from '@/types/api'
@@ -35,13 +34,10 @@ const sessionHeaders = () => ({
 })
 
 /**
- * `/me` as the client sees it: with any appeal the member has made (ruling R7-5), and, like the server, without
- * a photo address (only public people carry `avatarUrl`).
+ * `/me` as the server sends it: with the terms version to accept, and without a photo address (only public people
+ * carry `avatarUrl`). Appeals have their own endpoint.
  */
-const withAppeal = ({ avatarUrl: _photo, ...me }: Me): Me => {
-  const appeal = trustDb.appealOf(me.id)
-  return appeal ? { ...me, appeal } : me
-}
+const asServer = ({ avatarUrl: _photo, ...me }: Me): Me => ({ ...me, termsVersion: authDb.termsVersion() })
 
 const normaliseEmail = (email: unknown) => (typeof email === 'string' ? email.trim().toLowerCase() : '')
 const isEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
@@ -71,7 +67,7 @@ const tooManyTries = (retryAfter: number) => error(429, 'RATE_LIMITED', 'Too man
 
 /** A new session: the member, whether they still need onboarding, and the CSRF headers. */
 const sessionStarted = (user: Me, isNew: boolean) =>
-  ok({ user: withAppeal(user), isNew, next_step: user.onboarded ? 'ready' : 'complete_profile' }, 200, sessionHeaders())
+  ok({ user: asServer(user), isNew, next_step: user.onboarded ? 'ready' : 'complete_profile' }, 200, sessionHeaders())
 
 /** A failed code check: 401 `OTP_INVALID` (documented 2026-12-28), or too many tries. */
 const codeProblem = (result: { reason: string; retryAfterSeconds?: number }) => {
@@ -210,7 +206,7 @@ export const authHandlers: RequestHandler[] = [
     if (failure) return failure
     const me = authDb.current()
     // The server re-issues the session's CSRF token here, which is how a reload gets it back (roadmap fact 3)
-    return me ? ok(withAppeal(me), 200, { 'X-CSRF-Token': `mock-csrf-${crypto.randomUUID()}` }) : authRequired()
+    return me ? ok(asServer(me), 200, { 'X-CSRF-Token': `mock-csrf-${crypto.randomUUID()}` }) : authRequired()
   }),
 
   http.patch(`${API}/me`, async ({ request }) => {
@@ -231,7 +227,7 @@ export const authHandlers: RequestHandler[] = [
       ...(changes.displayName && { displayName: changes.displayName.trim() }),
       ...(acceptTerms && { onboarded: true }),
     })
-    return ok(withAppeal(me!))
+    return ok(asServer(me!))
   }),
 
   http.post(`${API}/me/delete-request`, async () => {

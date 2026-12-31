@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
-import { socialChannels, supportContacts, LOCAL_LIMITS } from '@/features/config/constants'
+import { toServerSettings } from '@/features/config/config-dto'
 import { apiClient } from '@/lib/api/client'
-import { unwrap } from '@/lib/api/envelope'
+import { unwrap, unwrapUnknown } from '@/lib/api/envelope'
 import type {
   CitiesControllerListActiveResponse,
   PublicCategoriesControllerListResponse,
@@ -19,23 +19,26 @@ async function promotionPackages(): Promise<PromotionPackage[]> {
 }
 
 /**
- * Cities, areas and categories from the server (`GET /cities`, `GET /categories`), plus the limits it doesn't
- * send yet. Uses `apiClient` and the generated types, not the SDK: the footer needs this on every page.
+ * Cities, areas and categories (`GET /cities`, `GET /categories`) and the pilot settings (`GET /config`). Uses
+ * `apiClient` and the generated types, not the SDK: the footer needs this on every page. A failed `/config` keeps
+ * today's limits and hides the contacts, so the catalog still loads.
  */
 export async function fetchRuntimeConfig(signal?: AbortSignal): Promise<RuntimeConfig> {
-  const [cities, categories, packages] = await Promise.all([
+  const [cities, categories, settings, packages] = await Promise.all([
     apiClient.get<CitiesControllerListActiveResponse>('/cities', { signal }).then(unwrap),
     apiClient.get<PublicCategoriesControllerListResponse>('/categories', { signal }).then(unwrap),
+    apiClient
+      .get<unknown>('/config', { signal })
+      .then((r) => toServerSettings(unwrapUnknown(r)))
+      .catch(() => toServerSettings(null)),
     promotionPackages(),
   ])
   return {
     cities: cities.map((c) => ({ id: c.id, name: c.name })),
     areas: cities.flatMap((c) => c.areas.map((a) => ({ id: a.id, name: a.name, cityId: c.id }))),
     categories: categories.map((c) => ({ id: c.id, name: c.name, fields: c.fields })),
-    ...LOCAL_LIMITS,
+    ...settings,
     promotionPackages: packages,
-    support: supportContacts,
-    social: socialChannels,
   }
 }
 

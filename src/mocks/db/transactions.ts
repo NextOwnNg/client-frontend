@@ -15,8 +15,6 @@ import type {
   Meeting,
   NotificationKind,
   Review,
-  ReviewWithContext,
-  Transaction,
   TransactionStatus,
 } from '@/types/api'
 import { mockViewer } from '@/mocks/viewer'
@@ -41,7 +39,7 @@ export type StoredTransaction = {
   meeting: Meeting | null
   confirmations: { offerer: string | null; owner: string | null }
   reservationExpiresAt: string
-  dispute?: Transaction['dispute']
+  dispute?: { caseRef: string; openedBy: string; category: DisputeCategory; statement: string }
   endedReason?: string
   completedAt?: string
   endedAt?: string
@@ -157,8 +155,8 @@ const maybe = (value: string | undefined) => (value ?? null) as unknown as { [ke
 
 /**
  * What `GET /transactions` and `GET /transactions/:id` answer, shaped like the server's detail (OpenAPI document,
- * 2026-12-28). The agreement snapshot, meeting and dispute are untyped there; the mock sends them in the shapes the
- * client reads, and meetings exist only here (a hidden area).
+ * 2026-12-31): the meeting and dispute in their typed shapes. The agreement snapshot is still untyped there; the
+ * mock sends it in the shape the client reads.
  */
 function view(tx: StoredTransaction): TransactionDetailDto {
   const listing = listingsDb.byIdOrSlug(tx.listingId)?.detail
@@ -179,9 +177,23 @@ function view(tx: StoredTransaction): TransactionDetailDto {
     payment: null,
     agreementSnapshot: tx.agreement,
     statusValues: ['AWAITING_HANDOVER', 'COMPLETED', 'DISPUTED', 'CANCELLED', 'EXPIRED'],
-    meeting: tx.meeting,
+    meeting: tx.meeting && {
+      place: tx.meeting.place,
+      time: tx.meeting.time,
+      note: (tx.meeting.note || null) as never,
+      proposedById: tx.meeting.proposedBy,
+      agreedById: (tx.meeting.agreedBy.find((id) => id !== tx.meeting?.proposedBy) ?? null) as never,
+      agreedAt: null,
+    },
     cancellation: null,
-    dispute: tx.dispute ?? null,
+    dispute: tx.dispute
+      ? {
+          category: tx.dispute.category,
+          statement: tx.dispute.statement,
+          openedById: tx.dispute.openedBy,
+          caseRef: tx.dispute.caseRef as never,
+        }
+      : null,
     completedAt: maybe(tx.completedAt),
     endedAt: maybe(tx.endedAt),
     endedReason: maybe(tx.endedReason),
@@ -274,14 +286,10 @@ export const transactionsDb = {
     save()
   },
 
-  dispute(tx: StoredTransaction, userId: string, category: DisputeCategory) {
+  dispute(tx: StoredTransaction, userId: string, category: DisputeCategory, statement = '') {
     tx.status = 'DISPUTED'
-    tx.dispute = {
-      caseRef: `NX-${String(++caseNumber).padStart(6, '0')}`,
-      openedBy: userId,
-      openedAt: new Date().toISOString(),
-      category,
-    }
+    const dispute = { caseRef: `NX-${String(++caseNumber).padStart(6, '0')}`, openedBy: userId, category, statement }
+    tx.dispute = dispute
     // Disputes are cases too, so they appear in the reporter's My reports (ruling R7-1)
     trustDb.report({
       reporterId: userId,
@@ -291,7 +299,7 @@ export const transactionsDb = {
       reason: category,
       description: '',
       evidenceIds: [],
-      caseRef: tx.dispute.caseRef,
+      caseRef: dispute.caseRef,
     })
     notifyOther(tx, userId, 'DISPUTE_OPENED', 'reported a problem with the deal')
     touch(tx)
@@ -326,20 +334,14 @@ export const transactionsDb = {
     }))
   },
 
-  reviewsOf(userId: string): { received: ReviewWithContext[]; given: ReviewWithContext[] } {
-    const all = [...transactions.values()].flatMap((tx) =>
-      tx.reviews.map((r) => ({
-        ...r,
-        authorName: authDb.seller(r.authorId).displayName,
-        subjectName: authDb.seller(r.subjectId).displayName,
-        itemTitle: tx.agreement.listingItem.title,
-        transactionId: tx.id,
-      })),
-    )
-    const newest = (a: Review, b: Review) => Date.parse(b.createdAt) - Date.parse(a.createdAt)
+  /** `GET /me/reviews`: `{ given, received }`, each item a `TransactionReviewDto`, newest first. */
+  reviewsOf(userId: string): { received: TransactionReviewDto[]; given: TransactionReviewDto[] } {
+    const all = [...transactions.values()].flatMap((tx) => transactionsDb.reviewsFor(tx))
+    const newest = (a: TransactionReviewDto, b: TransactionReviewDto) =>
+      Date.parse(b.createdAt) - Date.parse(a.createdAt)
     return {
-      received: all.filter((r) => r.subjectId === userId).sort(newest),
-      given: all.filter((r) => r.authorId === userId).sort(newest),
+      received: all.filter((r) => r.reviewedUserId === userId).sort(newest),
+      given: all.filter((r) => r.reviewerId === userId).sort(newest),
     }
   },
 

@@ -51,7 +51,7 @@ const stale = (tx: StoredTransaction, body: Record<string, unknown>) =>
 
 /** A write on a deal, by one of its two people. */
 function action(
-  method: 'post' | 'put',
+  method: 'post',
   path: string,
   write: (tx: StoredTransaction, me: Me, body: Record<string, unknown>) => Response | void,
 ) {
@@ -80,12 +80,12 @@ export const transactionsHandlers: RequestHandler[] = [
   http.get(`${API}/me/reviews`, async () => {
     const auth = await readMe()
     if ('response' in auth) return auth.response
-    return HttpResponse.json(transactionsDb.reviewsOf(auth.me.id))
+    return ok(transactionsDb.reviewsOf(auth.me.id))
   }),
 
-  // Meetings exist only on the mock (a hidden area); they keep their own rules and no version check
-  action('put', '/meeting', (tx, me, body) => {
-    const problem = awaiting(tx)
+  /** The live body: place, time, an optional note, and the version. */
+  action('post', '/meeting', (tx, me, body) => {
+    const problem = awaiting(tx) ?? stale(tx, body)
     if (problem) return problem
     const place = typeof body.place === 'string' ? body.place.trim() : ''
     const time = typeof body.time === 'string' ? body.time : ''
@@ -101,8 +101,8 @@ export const transactionsHandlers: RequestHandler[] = [
     })
   }),
 
-  action('post', '/meeting/agree', (tx, me) => {
-    const problem = awaiting(tx)
+  action('post', '/meeting/agree', (tx, me, body) => {
+    const problem = awaiting(tx) ?? stale(tx, body)
     if (problem) return problem
     if (!tx.meeting) return invalidState('There’s no meeting to agree to')
     transactionsDb.agreeMeeting(tx, me.id)
@@ -147,7 +147,7 @@ export const transactionsHandlers: RequestHandler[] = [
       errors.statement = 'Describe what happened in a sentence or two.'
     }
     if (Object.keys(errors).length) return invalid(errors)
-    transactionsDb.dispute(tx, me.id, body.category as DisputeCategory)
+    transactionsDb.dispute(tx, me.id, body.category as DisputeCategory, String(body.statement).trim())
   }),
 
   http.get(`${API}/transactions/:id/reviews`, async ({ params }) => {

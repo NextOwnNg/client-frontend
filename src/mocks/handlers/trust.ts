@@ -12,7 +12,7 @@ import { MOCK_ONLY_TARGETS } from '@/features/trust/report-contract'
 import { toCase, trustDb } from '@/mocks/db/trust'
 import { network } from '@/mocks/handlers/network'
 import type { ReportResponseDto } from '@/lib/api/generated/types.gen'
-import type { BlockedPerson, CaseReport, Me, ReportReasonCode, ReportTarget, ReportTargetType } from '@/types/api'
+import type { BlockedPerson, Me, ReportReasonCode, ReportTarget, ReportTargetType } from '@/types/api'
 import { mockViewer } from '@/mocks/viewer'
 
 const API = apiBaseUrl
@@ -114,7 +114,11 @@ async function createReport(request: Request) {
   const type = (input.targetType === 'feed' ? 'post' : String(input.targetType)) as ReportTargetType
   const target = reportable.includes(type) ? resolveTarget(type, text(input.targetId), auth.me.id) : null
   if (!target) return notFound('There’s nothing to report here')
-  if (target.author?.id === auth.me.id) return invalid({ target: 'You can’t report your own content.' })
+  // A comment is reported with its post as the target (like the server); whose words they are is the comment's
+  const commentId = text(input.commentId)
+  const comment = commentId ? resolveTarget('comment', commentId, auth.me.id) : null
+  if (commentId && !comment) return notFound('There’s nothing to report here')
+  if ((comment ?? target).author?.id === auth.me.id) return invalid({ target: 'You can’t report your own content.' })
 
   const reason = String(input.reasonCode)
   const description = text(input.description)
@@ -192,10 +196,10 @@ export const trustHandlers: RequestHandler[] = [
   /** TRU-03: one case per reporter and target while it's open; a repeat returns the same case. */
   http.post(`${API}/reports`, ({ request }) => createReport(request)),
 
-  http.get(`${API}/me/reports`, async () => {
+  http.get(`${API}/reports`, async () => {
     const auth = await readMe()
     if ('response' in auth) return auth.response
-    return HttpResponse.json<CaseReport[]>(trustDb.reportsBy(auth.me.id))
+    return ok(trustDb.memberReportsBy(auth.me.id))
   }),
 
   http.get(`${API}/me/blocks`, async () => {
@@ -222,17 +226,25 @@ export const trustHandlers: RequestHandler[] = [
   ),
 
   /** Ruling R7-5: one open appeal at a time, only while restricted. */
+  http.get(`${API}/me/appeal`, async () => {
+    const auth = await readMe()
+    if ('response' in auth) return auth.response
+    return ok(trustDb.appealOf(auth.me.id))
+  }),
+
+  /** The live body: `{ statement }`, answered in `AppealResponseDto` shape. */
   http.post(`${API}/me/appeal`, async ({ request }) => {
     const auth = await readMe()
     if ('response' in auth) return auth.response
     if (!auth.me.restricted) return json(409, 'NOT_RESTRICTED', 'Your account isn’t restricted')
     const existing = trustDb.appealOf(auth.me.id)
-    if (existing && existing.status !== 'DECIDED') {
-      return json(409, 'APPEAL_EXISTS', 'You already asked for a review', { details: { appeal: existing } })
+    if (existing && existing.status !== 'resolved' && existing.status !== 'closed') {
+      return json(409, 'APPEAL_EXISTS', 'You already asked for a review')
     }
-    const message = text((await body(request)).message)
-    if (message.length < APPEAL_MIN) return invalid({ message: 'Tell us a little more, in a sentence or two.' })
-    if (message.length > DESCRIPTION_MAX) return invalid({ message: `Keep it under ${DESCRIPTION_MAX} characters.` })
-    return HttpResponse.json(trustDb.appeal(auth.me.id, message), { status: 201 })
+    const statement = text((await body(request)).statement)
+    if (statement.length < APPEAL_MIN) return invalid({ statement: 'Tell us a little more, in a sentence or two.' })
+    if (statement.length > DESCRIPTION_MAX)
+      return invalid({ statement: `Keep it under ${DESCRIPTION_MAX} characters.` })
+    return ok(trustDb.appeal(auth.me.id, statement))
   }),
 ]

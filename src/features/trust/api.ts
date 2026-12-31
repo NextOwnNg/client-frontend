@@ -1,26 +1,18 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { fetchPublicProfile, meKey } from '@/features/account/api'
+import { fetchPublicProfile } from '@/features/account/api'
 import { fetchComments, fetchPost } from '@/features/feed/api'
 import { fetchListing } from '@/features/listings/api'
 import { fetchOffer } from '@/features/offers/api'
 import { fetchTransaction } from '@/features/transactions/api'
 import { toBlockedPeople } from '@/features/trust/block-dto'
+import { toCaseReports } from '@/features/trust/case-report-dto'
 import { toReceipt, toReportBody } from '@/features/trust/report-contract'
 import { ApiError } from '@/lib/api/api-error'
 import { apiClient } from '@/lib/api/client'
 import { unwrap, unwrapUnknown } from '@/lib/api/envelope'
-import type { ReportResponseDto } from '@/lib/api/generated/types.gen'
+import type { ReportResponseDto, ReportsControllerListForMemberResponse } from '@/lib/api/generated/types.gen'
 import { useSessionStore } from '@/stores/session'
-import type {
-  Appeal,
-  Me,
-  CaseReport,
-  NewReport,
-  ReportReceipt,
-  ReportReasonCode,
-  ReportTarget,
-  ReportTargetType,
-} from '@/types/api'
+import type { NewReport, ReportReceipt, ReportReasonCode, ReportTarget, ReportTargetType } from '@/types/api'
 
 /** Member data: signing out removes these with everything else that isn't public. */
 export const trustKeys = {
@@ -82,7 +74,7 @@ async function fetchReportTarget(
         id: comment.id,
         label: `A comment on “${post.listing.title}”`,
         author: { id: authorId, displayName },
-        sendAs: { targetType: 'feed', targetId: post.id, quote: comment.body },
+        sendAs: { targetType: 'feed', targetId: post.id, commentId: comment.id },
       }
     }
     case 'listing': {
@@ -162,11 +154,14 @@ export function useSendReport() {
   })
 }
 
-/** FE-TRU-03: the member's own cases, status only. */
+/** FE-TRU-03: the member's own cases, status only (`GET /reports`). */
 export function useMyReports() {
   return useQuery({
     queryKey: trustKeys.reports,
-    queryFn: ({ signal }) => apiClient.get<CaseReport[]>('/me/reports', { signal }).then((r) => r.data),
+    queryFn: ({ signal }) =>
+      apiClient
+        .get<ReportsControllerListForMemberResponse>('/reports', { signal })
+        .then((r) => toCaseReports(unwrap(r))),
   })
 }
 
@@ -200,16 +195,5 @@ export function useSetBlocked() {
       return blocked ? apiClient.put(path) : apiClient.delete(path)
     },
     onSuccess: () => invalidateBlocked(queryClient),
-  })
-}
-
-/** Ruling R7-5: a restricted member asks for a review; `/me` then carries the appeal. */
-export function useSendAppeal() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (message: string) => apiClient.post<Appeal>('/me/appeal', { message }).then((r) => r.data),
-    // Shown at once; the refetch confirms it (and picks up an appeal made elsewhere after a 409)
-    onSuccess: (appeal) => queryClient.setQueryData<Me | null>(meKey, (me) => me && { ...me, appeal }),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: meKey }),
   })
 }
