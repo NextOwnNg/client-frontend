@@ -14,11 +14,9 @@ import { network } from '@/mocks/handlers/network'
 import { offersHandlers } from '@/mocks/handlers/offers'
 import { transactionsHandlers } from '@/mocks/handlers/transactions'
 import { trustHandlers } from '@/mocks/handlers/trust'
-import { trustDb } from '@/mocks/db/trust'
 import { promotionsHandlers } from '@/mocks/handlers/promotions'
 import { sellingHandlers } from '@/mocks/handlers/selling'
 import type { ItemCondition, ListingDetail, ListingSuggestion, ListingSummary, Paginated } from '@/types/api'
-import { mockViewer } from '@/mocks/viewer'
 
 const API = apiBaseUrl
 const PAGE_SIZE = 12
@@ -265,14 +263,12 @@ function listingResponse(listing: ListingDetail | undefined) {
   // Drafts and listings under review aren't public yet
   if (!listing || listing.status === 'DRAFT' || listing.status === 'PENDING_REVIEW') return listingNotFound()
   if (listing.status === 'REMOVED') return enveloped(toPublicDetail(listing))
-  const viewer = mockViewer()
   const { avatarUrl } = authDb.seller(listing.seller.id)
   return enveloped({
     ...listing,
     promoted: isPromoted(listing),
+    // Like the server, nothing says whether the viewer blocked the seller: the app reads its own blocks
     seller: { ...listing.seller, ...(avatarUrl && { avatarUrl }) },
-    // Only the viewer's own block is told; whether the seller blocked them stays private (ruling R7-4)
-    ...(viewer && { viewer: { blockedSeller: trustDb.isBlocked(viewer.id, listing.seller.id) } }),
   })
 }
 

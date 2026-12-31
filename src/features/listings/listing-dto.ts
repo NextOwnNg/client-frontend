@@ -50,11 +50,9 @@ export function toListingSummary(dto: PublicListingSummaryDto & ListingExtras): 
   return { ...rest, cover: photo(rest.cover), ...(sample && { sample }), promoted: promoted ?? false }
 }
 
-/** The public listing page. `viewer` (did I block this seller) only comes from the mock's blocks area. */
-export function toListingDetail(
-  dto: PublicListingDetailDto & ListingExtras & { viewer?: ListingDetail['viewer'] },
-): ListingDetail {
-  const { seller, viewer, ...rest } = dto
+/** The public listing page. */
+export function toListingDetail(dto: PublicListingDetailDto & ListingExtras): ListingDetail {
+  const { seller, ...rest } = dto
   return {
     ...toListingSummary(rest),
     images: rest.images.map(photo),
@@ -65,7 +63,6 @@ export function toListingDetail(
     ...(rest.accessories && { accessories: rest.accessories }),
     ...(rest.desiredSwap && { desiredSwap: rest.desiredSwap }),
     seller: person(seller),
-    ...(viewer && { viewer }),
   }
 }
 

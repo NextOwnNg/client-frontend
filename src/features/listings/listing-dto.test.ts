@@ -57,7 +57,7 @@ function ratingsLive() {
 }
 
 describe('listing DTOs', () => {
-  it('maps the staging seed listing, not promoted and with no viewer facts', () => {
+  it('maps the staging seed listing, not promoted', () => {
     const detail = toListingDetail(seed)
 
     expect(detail).toMatchObject({ slug: 'seed-iphone-12-lekki', askingKobo: 32000000, promoted: false })
@@ -82,12 +82,11 @@ describe('listing DTOs', () => {
     expect(toListingDetail({ ...seed, seller: { ...seed.seller, rating: 4 } }).seller).not.toHaveProperty('rating')
   })
 
-  it('keeps the mock’s rating, photo, sample, promoted and viewer facts while those areas are mocked', () => {
+  it('keeps the mock’s rating, photo, sample and promoted facts while those areas are mocked', () => {
     const mock = {
       ...seed,
       sample: true,
       promoted: true,
-      viewer: { blockedSeller: true },
       // The avatar URL is a string on the wire; the generator types it as an object
       seller: {
         ...seed.seller,
@@ -99,7 +98,6 @@ describe('listing DTOs', () => {
     expect(toListingDetail(mock)).toMatchObject({
       sample: true,
       promoted: true,
-      viewer: { blockedSeller: true },
       seller: { rating: 4.5, avatarUrl: '/a.webp' },
     })
     expect(toPublicProfile(profile)).toMatchObject({ rating: 4.7 })

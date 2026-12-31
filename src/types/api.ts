@@ -73,8 +73,6 @@ export type ListingDetail = ListingSummary & {
   desiredSwap?: string
   categoryFields: { label: string; value: string }[]
   seller: PublicSeller
-  /** For a signed-in viewer: whether they blocked the seller (ruling R7-4). Never says if the seller blocked them. */
-  viewer?: { blockedSeller: boolean }
 }
 
 /** A person's public profile (PRD FE-PRF-01): never a phone number or an exact location. */

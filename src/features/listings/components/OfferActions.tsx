@@ -9,6 +9,7 @@ import { useSessionStore } from '@/stores/session'
 import { unavailableMessage } from '@/features/listings/copy'
 import { fromListingTrail } from '@/features/offers/use-composer-trail'
 import { useIsSaved, useToggleSave } from '@/features/saved/api'
+import { useIsBlocked } from '@/features/trust/api'
 import type { Intent } from '@/features/listings/components/SignInPrompt'
 import type { ListingDetail } from '@/types/api'
 
@@ -40,6 +41,8 @@ export function OfferActions({ listing, recheck, layout }: OfferActionsProps) {
   const bar = layout === 'bar'
   const saved = useIsSaved('listing', listing.id)
   const toggleSave = useToggleSave()
+  // The listing doesn't say; the member's own blocks do (and a guest has none)
+  const blockedSeller = useIsBlocked(listing.seller.id)
 
   async function act(next: Intent) {
     // Saving works in any state, so only an offer needs the fresh check (FE-LDT-03)
@@ -105,7 +108,7 @@ export function OfferActions({ listing, recheck, layout }: OfferActionsProps) {
         </ButtonLink>
       </>
     )
-  } else if ((restricted || listing.viewer?.blockedSeller) && available) {
+  } else if ((restricted || blockedSeller) && available) {
     // Restricted, or the viewer blocked the seller (ruling R7-4): say why and where to change it
     actions = (
       <>

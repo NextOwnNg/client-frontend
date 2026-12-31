@@ -184,13 +184,7 @@ describe('mock blocks API (DSC-08, QA-18)', () => {
     expect(error.status).toBe(403)
     expect(error.code).toBe('BLOCKED')
     // The listing doesn't say the seller blocked you
-    expect((await publicGet<ListingDetail>('/listings/l3')).viewer).toEqual({ blockedSeller: false })
-  })
-
-  it('tells the listing page when you blocked the seller', async () => {
-    await apiClient.put('/me/blocks/u-amaka')
-
-    expect((await publicGet<ListingDetail>('/listings/l3')).viewer).toEqual({ blockedSeller: true })
+    expect(await publicGet<ListingDetail>('/listings/l3')).not.toHaveProperty('viewer')
   })
 
   it('hides their posts and comments from you', async () => {
