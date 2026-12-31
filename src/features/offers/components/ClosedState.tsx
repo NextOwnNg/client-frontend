@@ -1,4 +1,5 @@
 import { ButtonLink } from '@/components/ui/Button'
+import { canOpenDeals } from '@/features/offers/offer-links'
 import { counterpartOf } from '@/features/offers/offer-terms'
 import { copy } from '@/lib/copy/copy'
 import { isAvailable } from '@/lib/copy/status'
@@ -46,7 +47,7 @@ export function ClosedState({ offer, expiredOnScreen }: { offer: Offer; expiredO
               <p className="text-compact text-muted">{copy.handoverCaution}</p>
             </>
           )}
-          {offer.transactionId && (
+          {offer.transactionId && canOpenDeals() && (
             <ButtonLink
               to={`/transactions/${offer.transactionId}`}
               variant={ended ? 'secondary' : 'primary'}

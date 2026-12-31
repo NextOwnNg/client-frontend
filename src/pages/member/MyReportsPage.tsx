@@ -46,7 +46,9 @@ export function MyReportsPage() {
                   <p className="text-caption font-semibold text-muted">
                     <span className="tabular">{report.caseRef}</span> · {targetNoun[report.targetType]}
                   </p>
-                  <p className="text-body font-semibold break-words text-ink">{report.targetLabel}</p>
+                  {report.targetLabel && (
+                    <p className="text-body font-semibold break-words text-ink">{report.targetLabel}</p>
+                  )}
                   <p className="text-compact text-muted">
                     {reasonLabel(report.reason)} · Reported {formatWAT(report.createdAt, { withTime: false })}
                   </p>

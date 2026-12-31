@@ -9,7 +9,6 @@ const comment = (id: string, minute: number, parentId: string | null = null): Fe
     id: 'u-amaka',
     displayName: 'Amaka N.',
     emailConfirmed: true,
-    reviewCount: 0,
     areaName: '[Pilot Area] East',
   },
   body: id,

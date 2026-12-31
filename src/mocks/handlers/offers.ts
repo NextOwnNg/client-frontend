@@ -1,20 +1,23 @@
 import { http, HttpResponse, type RequestHandler } from 'msw'
 import { toPayload, validateTerms } from '@/features/offers/offer-terms'
 import { apiBaseUrl } from '@/lib/env'
-import { authDb } from '@/mocks/db/auth'
 import { listingsDb } from '@/mocks/db/listings'
+import { photoRefs } from '@/mocks/db/media'
 import { currentVersion, offersDb, turnOf, type StoredOffer } from '@/mocks/db/offers'
 import { trustDb } from '@/mocks/db/trust'
 import { runtimeConfig } from '@/mocks/fixtures/config'
 import { network } from '@/mocks/handlers/network'
 import type { Me, NewOffer, OfferItemInput, OfferTerms } from '@/types/api'
+import { mockViewer } from '@/mocks/viewer'
 
 const API = apiBaseUrl
 
 const json = (status: number, code: string, message: string, extra: object = {}) =>
   HttpResponse.json({ code, message, ...extra }, { status })
+/** Success is wrapped like the server's (roadmap fact 2). */
+const ok = (data: unknown, status = 200) => HttpResponse.json({ success: true, data, request_id: 'mock' }, { status })
 const authRequired = () => json(401, 'AUTH_REQUIRED', 'Sign in to continue')
-const notFound = () => json(404, 'NOT_FOUND', 'Offer not found')
+const notFound = () => json(404, 'OFFER_NOT_FOUND', 'Offer not found')
 const forbidden = (message = 'This action isn’t available.') => json(403, 'FORBIDDEN', message)
 /** Either person blocked the other: offers between them stop, whoever blocked (QA-18, OFF-05). */
 const blocked = () => json(403, 'BLOCKED', 'You can’t make or answer offers with this person.')
@@ -40,21 +43,22 @@ function once(request: Request, me: Me, write: () => Response | { offer: StoredO
   const replay = offersDb.replay(key, me.id)
   if (replay) {
     const offer = offersDb.get(replay.offerId, me.id)!
-    return HttpResponse.json(offersDb.view(offer, me.id), { status: replay.status })
+    return ok(offersDb.view(offer, me.id), replay.status)
   }
   const result = write()
   if (result instanceof Response) return result
   const status = result.status ?? 200
   offersDb.remember(key, { userId: me.id, offerId: result.offer.id, status })
   if (offersDb.takeFailAfterSave()) return json(503, 'SERVER_ERROR', 'Simulated failure after saving')
-  return HttpResponse.json(offersDb.view(result.offer, me.id), { status })
+  return ok(offersDb.view(result.offer, me.id), status)
 }
 
 /** The participant's offer, still open, or the response to send instead (PRD §7.5 order of checks). */
 function openOffer(id: string, me: Me): { offer: StoredOffer } | { response: Response } {
   const offer = offersDb.get(id, me.id)
   if (!offer) return { response: notFound() }
-  if (offer.status === 'EXPIRED') return { response: json(410, 'OFFER_EXPIRED', 'This offer has expired') }
+  // The document lists an expired offer among the 409s
+  if (offer.status === 'EXPIRED') return { response: json(409, 'OFFER_EXPIRED', 'This offer has expired') }
   if (offer.status === 'CLOSED_UNAVAILABLE') {
     return { response: json(409, 'ITEM_UNAVAILABLE', offer.closedReason ?? 'This item is no longer available') }
   }
@@ -75,7 +79,7 @@ function itemProblem(terms: OfferTerms, offererId: string): string | null {
 async function readMe() {
   const failure = await network()
   if (failure) return { response: failure }
-  const me = authDb.current()
+  const me = mockViewer()
   return me ? { me } : { response: authRequired() }
 }
 
@@ -83,7 +87,7 @@ export const offersHandlers: RequestHandler[] = [
   http.get(`${API}/offers`, async () => {
     const auth = await readMe()
     if ('response' in auth) return auth.response
-    return HttpResponse.json(offersDb.forUser(auth.me.id))
+    return ok(offersDb.forUser(auth.me.id))
   }),
 
   http.get(`${API}/offers/:id`, async ({ params }) => {
@@ -94,7 +98,7 @@ export const offersHandlers: RequestHandler[] = [
     if (!offer) return notFound()
     const body = offersDb.view(offer, auth.me.id)
     offersDb.markRead(offer, auth.me.id)
-    return HttpResponse.json(body)
+    return ok(body)
   }),
 
   http.post(`${API}/offers`, async ({ request }) => {
@@ -208,13 +212,23 @@ export const offersHandlers: RequestHandler[] = [
   http.get(`${API}/me/items`, async () => {
     const auth = await readMe()
     if ('response' in auth) return auth.response
-    return HttpResponse.json(offersDb.itemsOf(auth.me.id))
+    return ok(offersDb.itemsOf(auth.me.id))
   }),
 
   http.post(`${API}/me/items`, async ({ request }) => {
     const auth = await readMe()
     if ('response' in auth) return auth.response
-    const input = (await request.json()) as OfferItemInput
+    const body = (await request.json()) as Partial<OfferItemInput>
+    // The server reads photos by id and treats repairs as optional
+    const input: OfferItemInput = {
+      title: body.title ?? '',
+      condition: body.condition ?? null,
+      defects: body.defects ?? [],
+      noDefects: Boolean(body.noDefects),
+      repairs: body.repairs ?? '',
+      photos: photoRefs(body.photos ?? []),
+      ownershipConfirmed: Boolean(body.ownershipConfirmed),
+    }
 
     const errors: Record<string, string> = {}
     if (!input.title?.trim()) errors.title = 'Add a title.'
@@ -226,6 +240,6 @@ export const offersHandlers: RequestHandler[] = [
     if (!input.ownershipConfirmed) errors.ownershipConfirmed = 'Confirm the item is yours to trade.'
     if (Object.keys(errors).length) return invalid(errors)
 
-    return HttpResponse.json(offersDb.createItem(auth.me.id, input), { status: 201 })
+    return ok(offersDb.createItem(auth.me.id, input), 201)
   }),
 ]

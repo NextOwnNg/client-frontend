@@ -52,7 +52,7 @@ export async function handleListingOg(
   }
 }
 
-/** Reads the public listing summary from the API; 404 means "unknown slug", other failures throw. */
+/** Reads the public listing from the API (`apiBase` ends in /api/v1); 404 means "unknown slug", other failures throw. */
 export function createApiFetcher(apiBase: string, fetchImpl: typeof fetch = fetch): FetchListing {
   return async (slug, signal) => {
     const res = await fetchImpl(`${apiBase}/listings/${encodeURIComponent(slug)}`, {
@@ -61,7 +61,8 @@ export function createApiFetcher(apiBase: string, fetchImpl: typeof fetch = fetc
     })
     if (res.status === 404) return null
     if (!res.ok) throw new Error(`Listing API responded ${res.status}`)
-    const data = (await res.json()) as ListingMetaInput
+    // The live API wraps every success as { success, data, request_id }
+    const { data } = (await res.json()) as { data: ListingMetaInput }
     // Keep only public-safe fields, whatever else the API sends
     const { slug: s, title, areaName, condition, acceptedModes, askingKobo, status, cover } = data
     return { slug: s, title, areaName, condition, acceptedModes, askingKobo, status, cover }

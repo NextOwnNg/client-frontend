@@ -137,7 +137,7 @@ export function Gallery({ images, slug }: { images: ListingImage[]; slug: string
                 i === index ? 'ring-2 ring-action ring-offset-2' : 'opacity-70 hover:opacity-100',
               )}
             >
-              <ImageWithFade src={image.url} alt="" aspect="1/1" sizes="56px" className="size-full" />
+              <ImageWithFade src={image.url} alt="" aspect="1/1" sizes="56px" caption={false} className="size-full" />
             </button>
           ))}
         </div>

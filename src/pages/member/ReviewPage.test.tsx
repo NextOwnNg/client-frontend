@@ -2,11 +2,11 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { routes } from '@/app/router'
+import { fetchTransaction } from '@/features/transactions/api'
 import { apiClient, idempotencyHeaders } from '@/lib/api/client'
 import { copy } from '@/lib/copy/copy'
 import { mockAuth, SAMPLE_MEMBER_ID } from '@/mocks/db/auth'
 import { renderWithProviders } from '@/test/utils'
-import type { Transaction } from '@/types/api'
 
 const IPAD = 't-o-ipad-completed'
 const XBOX = 't-o-xbox-accepted'
@@ -36,18 +36,15 @@ describe('Reviews (FE-TRU-04, UX-24)', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe(`/transactions/${IPAD}`))
     const record = await screen.findByRole('region', { name: 'Exchange record' })
     expect(within(record).getByRole('img', { name: '4 out of 5 stars' })).toBeInTheDocument()
-    expect((await apiClient.get<Transaction>(`/transactions/${IPAD}`)).data.review.mine?.rating).toBe(4)
+    expect((await fetchTransaction(IPAD)).review.mine?.rating).toBe(4)
   })
 
   it('shows the review gate on a deal that isn’t completed, even from an old link (QA-20)', async () => {
     await apiClient.post(
-      `/transactions/${XBOX}/cancellation`,
-      { reason: 'CHANGED_MIND' },
+      `/transactions/${XBOX}/cancel`,
+      { reason: 'CHANGED_MIND', expectedVersion: 1 },
       { headers: idempotencyHeaders('c') },
     )
-    mockAuth.signInAs('u-chidi')
-    await apiClient.post(`/transactions/${XBOX}/cancellation/accept`, {}, { headers: idempotencyHeaders('a') })
-    mockAuth.signInAs(SAMPLE_MEMBER_ID)
 
     await open(`/transactions/${XBOX}/review`)
 
@@ -56,7 +53,11 @@ describe('Reviews (FE-TRU-04, UX-24)', () => {
   })
 
   it('shows the review already left instead of a second form', async () => {
-    await apiClient.post(`/transactions/${IPAD}/review`, { rating: 5 }, { headers: idempotencyHeaders('r') })
+    await apiClient.post(
+      `/transactions/${IPAD}/reviews`,
+      { rating: 5, expectedVersion: 1 },
+      { headers: idempotencyHeaders('r') },
+    )
 
     await open(`/transactions/${IPAD}/review`)
 
@@ -67,8 +68,8 @@ describe('Reviews (FE-TRU-04, UX-24)', () => {
 
   it('lists reviews about the member and by the member', async () => {
     await apiClient.post(
-      `/transactions/${IPAD}/review`,
-      { rating: 4, note: 'Good.' },
+      `/transactions/${IPAD}/reviews`,
+      { rating: 4, note: 'Good.', expectedVersion: 1 },
       { headers: idempotencyHeaders('r2') },
     )
 

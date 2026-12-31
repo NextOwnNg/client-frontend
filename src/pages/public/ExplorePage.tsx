@@ -78,7 +78,7 @@ export function ExplorePage() {
 
           <ActiveChips filters={filters} config={config} onChange={setFilters} />
           <PromotedRow filters={filters} />
-          <Results filters={filters} onClearFilters={clear} />
+          <Results filters={filters} onClearFilters={clear} onSortChange={(sort) => setFilters({ ...filters, sort })} />
         </div>
       </div>
       <BackToTop />

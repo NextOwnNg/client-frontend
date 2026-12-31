@@ -14,10 +14,14 @@
     "lint:fix": "oxlint --fix && eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "npm run typecheck && npm run lint && npm run format:check && npm run test:run"
+    "api:pull": "curl -sSf https://nextown-server-60br.onrender.com/api/v1/docs-json -o openapi/nextown.json",
+    "api:generate": "openapi-ts",
+    "check": "npm run typecheck && npm run lint && npm run format:check && npm run test:run",
+    "check:prod": "node scripts/check-production-build.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
+    "@hey-api/openapi-ts": "0.99.0",
     "@tailwindcss/vite": "^4.3.3",
     "@tanstack/react-query-devtools": "^5.104.5",
     "@testing-library/jest-dom": "^7.0.1",

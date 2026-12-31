@@ -1,6 +1,6 @@
 import { detailToInput, emptyListingInput, inputToDetail } from '@/features/selling/listing-input'
 import { authDb, SAMPLE_MEMBER_ID } from '@/mocks/db/auth'
-import { runtimeConfig } from '@/mocks/fixtures/config'
+import { mockCatalog } from '@/mocks/catalog'
 import { listings as fixtures } from '@/mocks/fixtures/listings'
 import type {
   ListingDetail,
@@ -50,7 +50,7 @@ function seed(): Map<string, MockListing> {
   const switchLite = fixtures.find((l) => l.slug === 'nintendo-switch-docked')!
   const sentBack = build(
     { id: CHANGES_SAMPLE_ID, slug: CHANGES_SAMPLE_ID, status: 'DRAFT' },
-    { ...detailToInput(switchLite, runtimeConfig), title: 'Nintendo Switch Lite · Coral' },
+    { ...detailToInput(switchLite, mockCatalog()), title: 'Nintendo Switch Lite · Coral' },
     SAMPLE_MEMBER_ID,
   )
   sentBack.review = {
@@ -76,7 +76,7 @@ function sellerFor(ownerId: string): PublicSeller {
       displayName: 'Member',
       emailConfirmed: true,
       reviewCount: 0,
-      areaName: runtimeConfig.cityName,
+      areaName: mockCatalog().cities[0]?.name ?? '',
     }
   const { memberSince: _memberSince, ...seller } = profile
   return seller
@@ -99,7 +99,7 @@ function build(
     ...meta,
     publishedAt: meta.publishedAt ?? updatedAt,
     seller: sellerFor(ownerId),
-    config: runtimeConfig,
+    config: mockCatalog(),
   })
   return { detail, input, ownerId, updatedAt }
 }
@@ -151,7 +151,7 @@ const withReview = (record: MockListing, review: ListingReviewOutcome | null): M
 const toOwn = (record: MockListing): OwnListing => {
   const { detail } = record
   return {
-    ...(record.input ?? detailToInput(detail, runtimeConfig)),
+    ...(record.input ?? detailToInput(detail, mockCatalog())),
     id: detail.id,
     slug: detail.slug,
     status: detail.status,
@@ -312,5 +312,5 @@ export const mockListings = {
 }
 
 function toOwnInput(record: MockListing): ListingInput {
-  return record.input ?? detailToInput(record.detail, runtimeConfig)
+  return record.input ?? detailToInput(record.detail, mockCatalog())
 }

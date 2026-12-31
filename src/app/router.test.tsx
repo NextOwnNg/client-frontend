@@ -37,7 +37,9 @@ describe('signing in from where you were (QA-01)', () => {
 
     await waitFor(() => expect(path(router)).toBe('/listings/ps5-disc-edition'))
     expect(await screen.findByRole('heading', { level: 1, name: 'PS5 Disc Edition' })).toBeInTheDocument()
-    await waitFor(async () => expect((await apiClient.get<SavedIds>('/saved/ids')).data.listings).toContain('l3'))
+    await waitFor(async () =>
+      expect((await apiClient.get<{ data: SavedIds }>('/saved/ids')).data.data.listings).toContain('l3'),
+    )
     expect((await screen.findAllByRole('button', { name: 'Saved' }))[0]).toHaveAttribute('aria-pressed', 'true')
     expect(router.state.location.search).toBe('')
   })

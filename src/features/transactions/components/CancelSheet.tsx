@@ -2,6 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { Button } from '@heroui/react'
 import { Controller, useForm } from 'react-hook-form'
 import { z } from 'zod'
+import { ActionButton } from '@/components/ui/ActionButton'
 import { RadioCards } from '@/components/ui/RadioCards'
 import { Sheet } from '@/components/ui/Sheet'
 import { TextAreaField } from '@/components/ui/TextAreaField'
@@ -28,7 +29,10 @@ const cancelSchema = z.object({
 type CancelInput = z.input<typeof cancelSchema>
 type CancelForm = z.output<typeof cancelSchema>
 
-/** Ask to cancel (FE-TRX-08, ruling R5-3): the other person has to agree, and the deal stays on until then. */
+/**
+ * Cancel the deal (FE-TRX-08, ruling R5-3), before anyone confirms. The live API cancels at once, so this asks
+ * first and says it can't be undone.
+ */
 export function CancelSheet({
   otherName,
   open,
@@ -55,21 +59,27 @@ export function CancelSheet({
     <Sheet
       open={open}
       onOpenChange={(next) => !pending && onOpenChange(next)}
-      title="Ask to cancel?"
+      title="Cancel this deal?"
       footer={
         <div className={footer}>
           <Button variant="tertiary" isDisabled={pending} onPress={() => onOpenChange(false)} className={wide}>
             Keep the deal
           </Button>
-          <Button isPending={pending} onPress={() => void submit()} className={wide}>
-            Send request
-          </Button>
+          <ActionButton
+            isPending={pending}
+            pendingLabel="Cancelling…"
+            variant="danger"
+            onPress={() => void submit()}
+            className={wide}
+          >
+            Cancel deal
+          </ActionButton>
         </div>
       }
     >
       <div className="flex flex-col gap-4">
         <p className="text-body text-ink">
-          {otherName} has to agree. Until then the deal stays on and both items stay reserved.
+          Both items are released and can take offers again. {otherName} is told. This can’t be undone.
         </p>
         <Controller
           control={control}

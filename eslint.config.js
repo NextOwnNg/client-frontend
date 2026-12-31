@@ -12,7 +12,14 @@ import globals from 'globals'
 import tseslint from 'typescript-eslint'
 
 export default defineConfig([
-  globalIgnores(['dist', 'coverage', 'public/mockServiceWorker.js', '.impeccable', '.superpowers']),
+  globalIgnores([
+    'dist',
+    'coverage',
+    'public/mockServiceWorker.js',
+    '.impeccable',
+    '.superpowers',
+    'src/lib/api/generated',
+  ]),
 
   {
     files: ['**/*.{ts,tsx}'],
@@ -38,6 +45,15 @@ export default defineConfig([
       '@typescript-eslint/no-misused-promises': ['error', { checksVoidReturn: { attributes: false } }],
       '@typescript-eslint/consistent-type-imports': ['error', { fixStyle: 'inline-type-imports' }],
       'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
+      // HeroUI's isPending only blocks presses; ActionButton adds the spinner and the "Saving…" label
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "JSXOpeningElement[name.name='Button'] > JSXAttribute[name.name='isPending']",
+          message:
+            'Use ActionButton with a pendingLabel, so a pending button shows a spinner and says what is happening.',
+        },
+      ],
     },
   },
 

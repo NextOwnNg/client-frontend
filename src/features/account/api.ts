@@ -1,20 +1,37 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router'
 import { isNotFound, isSignedOut } from '@/lib/api/error-checks'
 import { apiClient } from '@/lib/api/client'
+import { clearCsrf } from '@/lib/api/csrf'
+import { unwrap } from '@/lib/api/envelope'
+import type {
+  AuthControllerGetMeResponse,
+  AuthControllerRequestDeletionResponse,
+  AuthControllerUpdateMeResponse,
+  PublicUsersControllerGetListingsResponse,
+  PublicUsersControllerGetProfileResponse,
+} from '@/lib/api/generated/types.gen'
+import { useRestartOnStaleCursor } from '@/features/listings/api'
+import { toListingPage, toPublicProfile } from '@/features/listings/listing-dto'
+import { toMe } from '@/features/account/me-dto'
+import { useChallengeStore } from '@/features/account/challenge'
 import { applyMe } from '@/stores/session'
-import type { ListingSummary, Me, MeUpdate, Paginated, PublicProfile } from '@/types/api'
+import type { Me, MeUpdate } from '@/types/api'
 
 export const meKey = ['me'] as const
 
-/** Who is signed in. The session is an HttpOnly cookie (FE-D-03), so the API is the only source; a guest is `null`. */
+/**
+ * Who is signed in. The session is an HttpOnly cookie (FE-D-03), so the API is the only source; a guest is
+ * `null`. It also brings back the CSRF token after a reload (the interceptor reads its response header).
+ * These account hooks load on every page, so they use `apiClient` and the generated types, not the SDK.
+ */
 export function useMe() {
   return useQuery({
     queryKey: meKey,
     queryFn: ({ signal }) =>
       apiClient
-        .get<Me>('/me', { signal })
-        .then((r) => r.data)
+        .get<AuthControllerGetMeResponse>('/me', { signal })
+        .then((r) => toMe(unwrap(r)))
         .catch((error: unknown) => {
           if (isSignedOut(error)) return null
           throw error
@@ -29,72 +46,11 @@ export const accountKeys = {
   listings: (id: string) => ['users', id, 'listings'] as const,
 }
 
-/** A code was emailed; another can be asked for after this many seconds. */
-export type CodeSent = { resendAfterSeconds: number }
-
-/** Signed in: the cookie is set, so the member goes into the cache and the session store straight away. */
-function useSignedIn() {
-  const queryClient = useQueryClient()
-  return (user: Me) => {
-    queryClient.setQueryData(meKey, user)
-    // Synchronously, so the very next route (onboarding or `next`) already sees a member
-    applyMe(user)
-  }
-}
-
-export function useSignIn() {
-  const signedIn = useSignedIn()
-  return useMutation({
-    mutationFn: (body: { email: string; password: string }) =>
-      apiClient.post<{ user: Me }>('/auth/login', body).then((r) => r.data),
-    onSuccess: ({ user }) => signedIn(user),
-  })
-}
-
-/** Starts an account: the server emails a code, and the account exists once the code is confirmed. */
-export function useSignUp() {
-  return useMutation({
-    mutationFn: (body: { email: string; password: string }) =>
-      apiClient.post<CodeSent>('/auth/signup', body).then((r) => r.data),
-  })
-}
-
-/** Emails a new sign-up code, for "Send a new code" and for an unconfirmed email trying to sign in. */
-export function useResendEmailCode() {
-  return useMutation({
-    mutationFn: (email: string) => apiClient.post<CodeSent>('/auth/email/resend', { email }).then((r) => r.data),
-  })
-}
-
-export function useVerifyEmail() {
-  const signedIn = useSignedIn()
-  return useMutation({
-    mutationFn: (body: { email: string; code: string }) =>
-      apiClient.post<{ user: Me; isNew: boolean }>('/auth/email/verify', body).then((r) => r.data),
-    onSuccess: ({ user }) => signedIn(user),
-  })
-}
-
-export function useForgotPassword() {
-  return useMutation({
-    mutationFn: (email: string) => apiClient.post<CodeSent>('/auth/password/forgot', { email }).then((r) => r.data),
-  })
-}
-
-/** Sets a new password with the emailed code, and signs the person in. */
-export function useResetPassword() {
-  const signedIn = useSignedIn()
-  return useMutation({
-    mutationFn: (body: { email: string; code: string; password: string }) =>
-      apiClient.post<{ user: Me }>('/auth/password/reset', body).then((r) => r.data),
-    onSuccess: ({ user }) => signedIn(user),
-  })
-}
-
 export function useUpdateMe() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (changes: MeUpdate) => apiClient.patch<Me>('/me', changes).then((r) => r.data),
+    mutationFn: (changes: MeUpdate) =>
+      apiClient.patch<AuthControllerUpdateMeResponse>('/me', changes).then((r) => toMe(unwrap(r))),
     onSuccess: (me) => {
       queryClient.setQueryData(meKey, me)
       applyMe(me)
@@ -109,6 +65,7 @@ export function useLogout() {
   return useMutation({
     mutationFn: () => apiClient.post('/auth/logout'),
     onSuccess: () => {
+      clearCsrf()
       void navigate('/', { replace: true })
       forgetMember(queryClient)
     },
@@ -119,26 +76,42 @@ export function useDeleteRequest() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: () =>
-      apiClient.post<{ reference: string; requestedAt: string }>('/me/delete-request').then((r) => r.data),
+      apiClient.post<AuthControllerRequestDeletionResponse>('/me/delete-request').then((r) => unwrap(r)),
     onSuccess: ({ requestedAt }) =>
       queryClient.setQueryData<Me | null>(meKey, (me) => (me ? { ...me, deletionRequestedAt: requestedAt } : me)),
   })
 }
 
+export const fetchPublicProfile = (id: string, signal?: AbortSignal) =>
+  apiClient
+    .get<PublicUsersControllerGetProfileResponse>(`/users/${encodeURIComponent(id)}`, { signal })
+    .then((r) => toPublicProfile(unwrap(r)))
+
 export function usePublicProfile(id: string) {
   return useQuery({
     queryKey: accountKeys.profile(id),
-    queryFn: ({ signal }) => apiClient.get<PublicProfile>(`/users/${id}`, { signal }).then((r) => r.data),
+    queryFn: ({ signal }) => fetchPublicProfile(id, signal),
     retry: (count, error) => !isNotFound(error) && count < 2,
   })
 }
 
+/** A person's active listings, a page at a time (cursor paging, like Explore). */
 export function useUserListings(id: string) {
-  return useQuery({
-    queryKey: accountKeys.listings(id),
-    queryFn: ({ signal }) =>
-      apiClient.get<Paginated<ListingSummary>>(`/users/${id}/listings`, { signal }).then((r) => r.data),
+  const queryKey = accountKeys.listings(id)
+  const query = useInfiniteQuery({
+    queryKey,
+    queryFn: ({ pageParam, signal }) =>
+      apiClient
+        .get<PublicUsersControllerGetListingsResponse>(`/users/${encodeURIComponent(id)}/listings`, {
+          params: { cursor: pageParam ?? undefined },
+          signal,
+        })
+        .then((r) => toListingPage(unwrap(r))),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
   })
+  useRestartOnStaleCursor(query, queryKey)
+  return query
 }
 
 /** Signs the client out: the session store, and every cached query that belonged to the member. */
@@ -149,4 +122,5 @@ export function forgetMember(queryClient: QueryClient) {
   })
   queryClient.setQueryData(meKey, null)
   applyMe(null)
+  useChallengeStore.getState().clear()
 }

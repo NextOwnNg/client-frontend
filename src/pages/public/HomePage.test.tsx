@@ -97,7 +97,11 @@ describe('Home', () => {
   it('offers next steps when the area has nothing listed yet', async () => {
     const user = userEvent.setup()
     useUiStore.getState().setAreaIds(['east'])
-    server.use(http.get(`${API}/listings`, () => HttpResponse.json({ items: [], nextCursor: null, total: 0 })))
+    server.use(
+      http.get(`${API}/listings`, () =>
+        HttpResponse.json({ success: true, data: { items: [], nextCursor: null, total: 0 }, request_id: 'r' }),
+      ),
+    )
     renderWithProviders(routes)
 
     expect(await screen.findByRole('heading', { name: 'Nothing listed in [Pilot Area] East yet' })).toBeInTheDocument()
@@ -108,7 +112,7 @@ describe('Home', () => {
 
   it('shows skeletons while recent listings load, then a retry if they fail', async () => {
     server.use(
-      http.get(`${API}/listings`, () => HttpResponse.json({ code: 'SERVER_ERROR' }, { status: 503 }), { once: true }),
+      http.get(`${API}/listings`, () => HttpResponse.json({ code: 'SERVER_ERROR' }, { status: 500 }), { once: true }),
     )
     renderWithProviders(routes)
 

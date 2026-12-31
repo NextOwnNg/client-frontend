@@ -93,6 +93,7 @@ export function CommentsSheet({ post, onClose }: { post: FeedPost | null; onClos
             <CommentItem
               key={comment.id}
               comment={comment}
+              postId={post?.id ?? ''}
               now={now}
               viewerId={viewerId}
               // A removed comment's thread stays readable but takes no new replies
@@ -104,6 +105,7 @@ export function CommentsSheet({ post, onClose }: { post: FeedPost | null; onClos
                       <CommentItem
                         key={r.id}
                         comment={r}
+                        postId={post?.id ?? ''}
                         now={now}
                         viewerId={viewerId}
                         onReply={r.removed || comment.removed ? undefined : onReply}

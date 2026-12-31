@@ -1,5 +1,6 @@
 import { Button, Modal } from '@heroui/react'
 import { useRef, useState, type ReactNode } from 'react'
+import { ActionButton } from '@/components/ui/ActionButton'
 
 type ConfirmModalProps = {
   open: boolean
@@ -7,6 +8,8 @@ type ConfirmModalProps = {
   title: string
   body: ReactNode
   confirmLabel: string
+  /** What the confirm button says while the action runs, e.g. "Closing…". */
+  pendingLabel: string
   cancelLabel?: string
   tone?: 'primary' | 'danger'
   /** Resolve to close; throw to keep the modal open (the caller shows the error). */
@@ -20,6 +23,7 @@ export function ConfirmModal({
   title,
   body,
   confirmLabel,
+  pendingLabel,
   cancelLabel = 'Cancel',
   tone = 'primary',
   onConfirm,
@@ -55,14 +59,15 @@ export function ConfirmModal({
               <Button variant="tertiary" slot="close" isDisabled={pending} className="w-full tablet:w-auto">
                 {cancelLabel}
               </Button>
-              <Button
+              <ActionButton
                 variant={tone === 'danger' ? 'danger' : 'primary'}
                 isPending={pending}
+                pendingLabel={pendingLabel}
                 onPress={confirm}
                 className="w-full tablet:w-auto"
               >
                 {confirmLabel}
-              </Button>
+              </ActionButton>
             </Modal.Footer>
           </Modal.Dialog>
         </Modal.Container>

@@ -1,5 +1,6 @@
 import { Button, toast } from '@heroui/react'
 import { useState } from 'react'
+import { ActionButton } from '@/components/ui/ActionButton'
 import { Banner } from '@/components/ui/Banner'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
 import { useDeleteRequest, useLogout } from '@/features/account/api'
@@ -16,14 +17,15 @@ export function AccountSection({ me }: { me: Me }) {
   return (
     <SettingsSection title="Account">
       <div className="flex flex-col gap-2">
-        <Button
+        <ActionButton
           variant="secondary"
           className="self-start"
           isPending={logout.isPending}
+          pendingLabel="Signing out…"
           onPress={() => logout.mutate(undefined, { onSuccess: () => toast('You’ve signed out.') })}
         >
           Sign out
-        </Button>
+        </ActionButton>
         {logout.isError && (
           <p role="alert" className="text-compact text-danger">
             {errorMessage(logout.error, 'We couldn’t sign you out.')}
@@ -61,6 +63,7 @@ export function AccountSection({ me }: { me: Me }) {
         title="Request account deletion?"
         body="We’ll review your request and contact you about your data and anything still open, like offers or deals. Once your account is deleted, it can’t be restored."
         confirmLabel="Send request"
+        pendingLabel="Sending…"
         tone="danger"
         onConfirm={async () => {
           await deletion.mutateAsync()

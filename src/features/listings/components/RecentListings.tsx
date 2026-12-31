@@ -1,3 +1,4 @@
+import { onlyCity } from '@/features/config/api'
 import { ArrowRight, MapPin, PackageOpen } from 'lucide-react'
 import { Link } from 'react-router'
 import { ButtonLink, PlainButton } from '@/components/ui/Button'
@@ -24,7 +25,7 @@ export function RecentListings({ areaIds, config, onChooseArea, onPreloadArea, o
   const tiles = useMediaQuery(breakpoints.tablet)
   const filters = { ...defaultFilters, areas: areaIds }
   const { data, isPending, isError, refetch } = useListings(filters)
-  const city = config?.cityName ?? 'the pilot city'
+  const city = onlyCity(config) ?? 'every area'
   const place = areaSummary(areaIds, config, city)
   const items = data?.pages[0]?.items.slice(0, SHOWN) ?? []
   const query = serializeFilters(filters).toString()

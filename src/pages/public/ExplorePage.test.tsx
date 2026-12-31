@@ -29,6 +29,21 @@ describe('Explore', () => {
     expect(resultTitles()).not.toContain('Xbox Series X · 1TB')
   })
 
+  it('sorts by price, keeps the choice in the URL, and says so in the count', async () => {
+    const user = userEvent.setup()
+    const { router } = renderExplore()
+    await screen.findByText('14 items · newest first')
+
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Sort by' }), 'Price: low to high')
+
+    expect(await screen.findByText('14 items · lowest price first')).toBeInTheDocument()
+    expect(router.state.location.search).toBe('?sort=price-low')
+    const prices = within(results())
+      .getAllByText(/^₦/)
+      .map((p) => Number(p.textContent.replace(/[^\d]/g, '')))
+    expect(prices).toEqual([...prices].sort((a, b) => a - b))
+  })
+
   it('loads more results on request', async () => {
     const user = userEvent.setup()
     renderExplore()
@@ -134,7 +149,7 @@ describe('Explore', () => {
   it('shows a retry when results fail to load', async () => {
     const user = userEvent.setup()
     server.use(
-      http.get(`${API}/listings`, () => HttpResponse.json({ code: 'SERVER_ERROR' }, { status: 503 }), { once: true }),
+      http.get(`${API}/listings`, () => HttpResponse.json({ code: 'SERVER_ERROR' }, { status: 500 }), { once: true }),
     )
     renderExplore()
 

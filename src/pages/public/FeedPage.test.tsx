@@ -73,9 +73,8 @@ describe('Feed (FE-FED-01..07, UX-05)', () => {
         calls += 1
         const second = new URL(request.url).searchParams.get('cursor')
         // The second page starts one post early, overlapping the first
-        return HttpResponse.json<Paginated<FeedPost>>(
-          second ? { ...feedDb.page(4, 5), nextCursor: null } : feedDb.page(0, 5),
-        )
+        const page: Paginated<FeedPost> = second ? { ...feedDb.page(4, 5), nextCursor: null } : feedDb.page(0, 5)
+        return HttpResponse.json({ success: true, data: page, request_id: 'r' })
       }),
     )
     await openFeed()

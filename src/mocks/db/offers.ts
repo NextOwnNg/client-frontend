@@ -14,6 +14,7 @@ import type {
   SnapshotItem,
   SwapItem,
 } from '@/types/api'
+import { mockViewer } from '@/mocks/viewer'
 
 /**
  * The mock API's negotiations and offer-only items. FICTIONAL. Offers keep their versions as they were sent;
@@ -402,7 +403,7 @@ export const offersDb = {
 
 /** Picks the dev toolbar's target: the given offer, or the first open one where the member is waiting. */
 function target(offerId: string | undefined, test: (offer: StoredOffer, me: string) => boolean) {
-  const me = authDb.current()?.id
+  const me = mockViewer()?.id
   if (!me) return undefined
   if (offerId) return offersDb.get(offerId, me)
   return [...offers.values()]
@@ -454,7 +455,7 @@ export const mockOffers = {
   },
   /** The owner accepts someone else's offer on the item the member offered for (FE-OFF-11). */
   closeByOtherAcceptance(offerId?: string) {
-    const me = authDb.current()?.id
+    const me = mockViewer()?.id
     const offer = target(offerId, (o) => o.offererId === me)
     if (!offer) return false
     listingsDb.setStatus(offer.listingId, 'RESERVED')

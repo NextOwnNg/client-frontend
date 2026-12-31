@@ -1,7 +1,7 @@
-import { Button } from '@heroui/react'
 import { Link } from 'react-router'
+import { ActionButton } from '@/components/ui/ActionButton'
 import { formatCountdown } from '@/features/account/use-countdown'
-import { useMockApi } from '@/lib/env'
+import { isAreaMocked } from '@/lib/features'
 import { SAMPLE_CODE } from '@/mocks/sample-code'
 
 type ResendCodeProps = {
@@ -16,15 +16,16 @@ type ResendCodeProps = {
 export function ResendCode({ secondsLeft, isPending, onSend, notice }: ResendCodeProps) {
   return (
     <div className="mt-5 flex flex-col items-start gap-1">
-      <Button
+      <ActionButton
         variant="tertiary"
         isDisabled={secondsLeft > 0}
         isPending={isPending}
+        pendingLabel="Sending…"
         onPress={onSend}
         className="tabular -ml-3"
       >
         {secondsLeft > 0 ? `Send a new code in ${formatCountdown(secondsLeft)}` : 'Send a new code'}
-      </Button>
+      </ActionButton>
       <p role="status" className="text-compact text-success empty:hidden">
         {notice}
       </p>
@@ -35,7 +36,8 @@ export function ResendCode({ secondsLeft, isPending, onSend, notice }: ResendCod
         </Link>
         .
       </p>
-      {(import.meta.env.DEV || useMockApi) && (
+      {/* Only the mock sends this code; a live sign-in sends a real email */}
+      {isAreaMocked('auth') && (
         <p className="mt-3 rounded-control border border-dashed border-border px-3 py-2 text-caption text-muted">
           Sample data: the code is <span className="tabular font-semibold text-ink">{SAMPLE_CODE}</span>
         </p>

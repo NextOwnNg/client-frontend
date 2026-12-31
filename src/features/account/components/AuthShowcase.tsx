@@ -39,7 +39,6 @@ function PhotoCard({
   )
 }
 
-
 export function AuthShowcase() {
   const photosOn = !savesData()
 
@@ -65,7 +64,7 @@ export function AuthShowcase() {
           <PhotoCard photo={photos.get} label="You get" tilt="rotate-2" delay={120} />
         </div>
       )}
-      <figure className="hidden tablet:flex max-w-md flex-col gap-2">
+      <figure className="hidden max-w-md flex-col gap-2 tablet:flex">
         <OfferSum
           heading="Example: a swap with cash added"
           give={[

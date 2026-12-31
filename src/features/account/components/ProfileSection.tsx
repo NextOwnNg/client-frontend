@@ -3,6 +3,7 @@ import { Button } from '@heroui/react'
 import { useEffect, useId, useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { z } from 'zod'
+import { ActionButton } from '@/components/ui/ActionButton'
 import { Banner } from '@/components/ui/Banner'
 import { CheckList } from '@/components/ui/ChoiceList'
 import { TextField } from '@/components/ui/TextField'
@@ -13,6 +14,7 @@ import { displayNameSchema } from '@/features/account/profile-schema'
 import { errorMessage, fieldError, isSignedOut } from '@/lib/api/error-message'
 import { useFormDraft } from '@/stores/drafts'
 import type { Me, RuntimeConfig } from '@/types/api'
+import { areaOptions } from '@/features/config/api'
 
 const profileSchema = z.object({
   displayName: displayNameSchema,
@@ -94,7 +96,7 @@ export function ProfileSection({ me, config }: { me: Me; config?: RuntimeConfig 
           render={({ field }) => (
             <CheckList
               label="Your area"
-              options={(config?.areas ?? []).map((a) => ({ value: a.id, label: a.name }))}
+              options={areaOptions(config)}
               value={field.value ? [field.value] : []}
               onChange={([areaId]) => field.onChange(areaId ?? null)}
               single
@@ -119,9 +121,9 @@ export function ProfileSection({ me, config }: { me: Me; config?: RuntimeConfig 
           />
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" isPending={update.isPending} isDisabled={!dirty}>
+          <ActionButton type="submit" isPending={update.isPending} pendingLabel="Saving…" isDisabled={!dirty}>
             Save changes
-          </Button>
+          </ActionButton>
           {dirty && (
             <Button variant="tertiary" onPress={discard} isDisabled={update.isPending}>
               Discard changes

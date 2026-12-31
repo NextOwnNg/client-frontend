@@ -2,6 +2,7 @@ import { Button } from '@heroui/react'
 import { CalendarClock, Lock, MapPin, MessageCircle } from 'lucide-react'
 import { useId, useState } from 'react'
 import { Link } from 'react-router'
+import { ActionButton } from '@/components/ui/ActionButton'
 import type { FieldErrors } from '@/features/selling/listing-input'
 import { MeetingForm } from '@/features/transactions/components/MeetingForm'
 import { formatWAT } from '@/lib/time/time'
@@ -90,9 +91,9 @@ export function MeetingSection({
       {open && !editing && (
         <div className="flex flex-wrap gap-2">
           {meeting && !agreedByBoth && meeting.proposedBy !== viewerId && (
-            <Button isPending={pending} onPress={onAgree}>
+            <ActionButton isPending={pending} pendingLabel="Agreeing…" onPress={onAgree}>
               Agree to this
-            </Button>
+            </ActionButton>
           )}
           <Button variant={meeting ? 'tertiary' : 'secondary'} isDisabled={pending} onPress={() => setEditing(true)}>
             {meeting

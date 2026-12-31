@@ -11,12 +11,15 @@ import type { FeedComment } from '@/types/api'
  */
 export function CommentItem({
   comment,
+  postId,
   now,
   viewerId,
   onReply,
   replies,
 }: {
   comment: FeedComment
+  /** A comment is reported with its post (the server has no comment target). */
+  postId: string
   now: number
   viewerId: string | null
   /** Absent for guests, who sign in to take part. */
@@ -65,7 +68,7 @@ export function CommentItem({
         </div>
         {comment.author.id !== viewerId && (
           <Link
-            to={`/report/comment/${comment.id}`}
+            to={`/report/comment/${comment.id}?post=${encodeURIComponent(postId)}`}
             aria-label={`Report ${name}’s comment`}
             className="-mt-2 -mr-2 flex size-11 shrink-0 items-center justify-center rounded-full text-muted pointer-fine:hover:bg-mint pointer-fine:hover:text-ink"
           >

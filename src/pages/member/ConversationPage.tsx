@@ -147,7 +147,7 @@ export function ConversationPage() {
           </Link>
         </div>
         <Link
-          to={`/report/conversation/${conv.id}`}
+          to={`/report/offer/${conv.offerId}`}
           aria-label={`Report this conversation with ${conv.other.displayName}`}
           className="flex size-11 shrink-0 items-center justify-center rounded-full text-muted pointer-fine:hover:bg-mint pointer-fine:hover:text-ink"
         >

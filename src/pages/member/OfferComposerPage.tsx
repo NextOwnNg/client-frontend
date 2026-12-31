@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { Seo } from '@/components/seo/Seo'
+import { ActionButton } from '@/components/ui/ActionButton'
 import { Banner } from '@/components/ui/Banner'
 import { ButtonLink } from '@/components/ui/Button'
 import { ErrorSummary } from '@/components/ui/ErrorSummary'
@@ -13,14 +14,15 @@ import { focusField } from '@/components/ui/focus-field'
 import { ErrorState } from '@/components/ui/States'
 import { StepFooter, StepMeter } from '@/components/ui/StepFlow'
 import { useRuntimeConfig } from '@/features/config/api'
-import { useListing } from '@/features/listings/api'
+import { fetchListing, useListing } from '@/features/listings/api'
 import { unavailableMessage } from '@/features/listings/copy'
-import { offerKeys, useMyItems, useOffers, useSendOffer } from '@/features/offers/api'
+import { fetchOffers, offerKeys, useMyItems, useOffers, useSendOffer } from '@/features/offers/api'
 import { ItemStep } from '@/features/offers/components/ItemStep'
 import { ReviewStep } from '@/features/offers/components/ReviewStep'
 import { TermsStep } from '@/features/offers/components/TermsStep'
 import { TypeStep } from '@/features/offers/components/TypeStep'
 import { ListingPin, OfferBlocked } from '@/features/offers/components/OfferParts'
+import { sendRefusal } from '@/features/offers/offer-refusal'
 import {
   composerSteps,
   draftTerms,
@@ -33,8 +35,7 @@ import {
 } from '@/features/offers/use-offer-draft'
 import { useComposerTrail } from '@/features/offers/use-composer-trail'
 import { toApiError } from '@/lib/api/api-error'
-import { errorReason, fieldErrorsOf, isNotFound, isRefused, isSignedOut } from '@/lib/api/error-message'
-import { apiClient } from '@/lib/api/client'
+import { errorReason, fieldErrorsOf, isConflict, isNotFound, isRefused, isSignedOut } from '@/lib/api/error-message'
 import { flattenErrors } from '@/lib/forms/form-errors'
 import { copy } from '@/lib/copy/copy'
 import { isAvailable } from '@/lib/copy/status'
@@ -87,7 +88,7 @@ export function OfferComposerPage() {
         icon={Handshake}
         title="This is your listing"
         pin={pin}
-        actions={<ButtonLink to={`/listings/${item.id}/edit`}>Manage listing</ButtonLink>}
+        actions={<ButtonLink to="/me/listings">Manage listing</ButtonLink>}
       >
         Offers on your listing arrive in your offers inbox.
       </Blocked>
@@ -231,10 +232,7 @@ function Composer({
     setOutcome({ kind: 'checking' })
     try {
       // Read directly: writing the inbox cache here would swap this page for "you already have an offer"
-      const [offers] = await Promise.all([
-        apiClient.get<Offer[]>('/offers').then((r) => r.data),
-        new Promise((resolve) => setTimeout(resolve, MIN_CHECK_MS)),
-      ])
+      const [offers] = await Promise.all([fetchOffers(), new Promise((resolve) => setTimeout(resolve, MIN_CHECK_MS))])
       const sent = offers.find(
         (o) => o.listing.id === listing.id && o.viewerRole === 'offerer' && o.status === 'PENDING',
       )
@@ -243,6 +241,26 @@ function Composer({
     } catch {
       setOutcome({ kind: 'unknown' })
     }
+  }
+
+  /**
+   * The server refused the offer (a 409) without saying why: read the inbox, the listing and the chosen item as
+   * they are now, and explain from what's found.
+   */
+  async function explainRefusal(error: unknown) {
+    setOutcome({ kind: 'checking' })
+    const [offers, fresh, items] = await Promise.all([
+      fetchOffers().catch(() => []),
+      fetchListing(queryClient, listing.slug).catch((e: unknown) => (isNotFound(e) ? null : undefined)),
+      myItems.refetch().then((r) => r.data),
+    ])
+    const chosen = items?.find((i) => i.id === getValues().offeredItemId)
+    const why = sendRefusal({ offers, listingId: listing.id, listing: fresh, item: chosen })
+    if (why.kind === 'item-unavailable') {
+      setOutcome(null)
+      return setError('offeredItemId', { message: why.message })
+    }
+    setOutcome(why.kind === 'refused' ? { kind: 'refused', reason: errorReason(error) } : why)
   }
 
   async function submit() {
@@ -257,11 +275,6 @@ function Composer({
     } catch (error) {
       const e = toApiError(error)
       if (e.isOutcomeUnknown) return void check()
-      // These two open their own panels: the item is gone, or there's already an offer to go to
-      if (e.code === 'ITEM_UNAVAILABLE') return setOutcome({ kind: 'unavailable' })
-      if (e.code === 'OFFER_EXISTS' && typeof e.details?.offerId === 'string') {
-        return setOutcome({ kind: 'exists', offerId: e.details.offerId })
-      }
       const fields = fieldErrorsOf(e)
       if (fields) {
         void myItems.refetch()
@@ -270,6 +283,7 @@ function Composer({
       }
       // Signing in again is handled by the session prompt; the draft stays put
       if (isSignedOut(e)) return
+      if (isConflict(e)) return void explainRefusal(e)
       if (isRefused(e)) return setOutcome({ kind: 'refused', reason: errorReason(e) })
       setOutcome({ kind: 'not-sent', reason: errorReason(e) })
     }
@@ -354,14 +368,15 @@ function Composer({
               Back
             </Button>
           )}
-          <Button
+          <ActionButton
             type="submit"
             isPending={sending}
+            pendingLabel="Sending offer…"
             isDisabled={step === 'review' && outcome?.kind === 'unavailable'}
             className="flex-1 tablet:ml-auto tablet:flex-none tablet:px-8"
           >
             {step === 'review' ? 'Send offer' : 'Continue'}
-          </Button>
+          </ActionButton>
         </StepFooter>
       </form>
     </div>

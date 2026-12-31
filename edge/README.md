@@ -12,6 +12,9 @@ puts the listing's `<title>`, description, canonical, `og:*` and `twitter:*` tag
 - Success: `public, max-age=60, stale-while-revalidate=300`.
 - Removed (and draft or under-review) listings: generic tags plus `noindex`.
 - Only public-safe fields are read: title, area, condition, modes, price, status, cover.
+- `API_BASE_URL` is the API origin plus `/api/v1` (e.g. `https://nextown-server-60br.onrender.com/api/v1`). Successes
+  come wrapped as `{ success, data, request_id }`; the fetcher reads `data`.
+- The cover URL is a signed storage URL that lasts 7 days, so a preview shared longer ago may lose its image.
 
 The function uses standard `Request`/`Response`, so it runs on any edge runtime. Hosting isn't chosen yet
 (FE-D-02). A Netlify-style adapter looks like:

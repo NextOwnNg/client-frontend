@@ -11,9 +11,3 @@ export const PASSWORD_MAX = 128
 export const newPasswordSchema = z.string().min(PASSWORD_MIN, authCopy.passwordRule).max(PASSWORD_MAX)
 
 export const codeSchema = z.string().length(6, authCopy.incompleteCode)
-
-/** `PhoneField` reports a normalised number, or null while what's typed isn't a Nigerian mobile. */
-export const phoneSchema = z
-  .string()
-  .nullable()
-  .refine((phone) => phone !== null, authCopy.invalidPhone)

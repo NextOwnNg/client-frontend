@@ -139,11 +139,6 @@ export function OwnListingRow({ listing, quickSellOptions }: { listing: OwnListi
               View
             </ButtonLink>
           )}
-          {!closed && listing.status !== 'DRAFT' && (
-            <ButtonLink to={`/listings/${id}/edit`} variant="secondary" size="sm">
-              Edit
-            </ButtonLink>
-          )}
           {(live || listing.status === 'PENDING_REVIEW' || listing.status === 'EXPIRED') && (
             <PlainButton variant="tertiary" size="sm" onClick={() => setConfirm('close')}>
               Close
@@ -158,6 +153,7 @@ export function OwnListingRow({ listing, quickSellOptions }: { listing: OwnListi
         title="Close this listing?"
         body="It stops showing on Explore and can’t take new offers. You can still see it under Closed."
         confirmLabel="Close listing"
+        pendingLabel="Closing…"
         tone="danger"
         onConfirm={async () => {
           await action.mutateAsync({ id, action: 'close' })
@@ -169,6 +165,7 @@ export function OwnListingRow({ listing, quickSellOptions }: { listing: OwnListi
         title="Discard this draft?"
         body="The draft and its photos are deleted. This can’t be undone."
         confirmLabel="Discard draft"
+        pendingLabel="Discarding…"
         tone="danger"
         onConfirm={async () => {
           await discard.mutateAsync(id)

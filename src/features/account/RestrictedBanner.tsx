@@ -1,14 +1,16 @@
 import { Link, useMatch } from 'react-router'
 import { Banner } from '@/components/ui/Banner'
 import { useMe } from '@/features/account/api'
+import { openAppeal, useMyAppeal } from '@/features/trust/appeal'
 
 /** A restricted member keeps their account and records, and always sees why and how to appeal (PRD §3). */
 export function RestrictedBanner({ className }: { className?: string }) {
   const { data: me } = useMe()
   // The appeal page explains the restriction itself
   const onAppeal = useMatch('/appeal')
+  const { data: appeal } = useMyAppeal(Boolean(me?.restricted))
   if (!me?.restricted || onAppeal) return null
-  const pending = me.appeal && me.appeal.status !== 'DECIDED' ? me.appeal : null
+  const pending = openAppeal(appeal)
 
   return (
     <Banner

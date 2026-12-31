@@ -3,20 +3,23 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
 import { routes } from '@/app/router'
+import { useChallengeStore } from '@/features/account/challenge'
 import { mockAuth, SAMPLE_CODE } from '@/mocks/db/auth'
-import { apiClient } from '@/lib/api/client'
 import { server } from '@/test/msw/server'
+import { startEmailChallenge } from '@/test/auth'
 import { renderWithProviders } from '@/test/utils'
 import type { VerifyState } from '@/pages/auth/LoginPage'
 
 const API = import.meta.env.VITE_API_BASE_URL
 const NEW_EMAIL = 'ada@example.com'
 
-type Options = { next?: string; resendInMs?: number; from?: VerifyState['from'] }
+type Options = { next?: string; resendInMs?: number; from?: VerifyState['from']; token?: boolean }
 
-async function renderVerify({ next = '/settings', resendInMs = 60_000, from = 'signup' }: Options = {}) {
-  await apiClient.post('/auth/signup', { email: NEW_EMAIL, password: 'correct horse' })
-  const state: VerifyState = { email: NEW_EMAIL, resendAt: Date.now() + resendInMs, from }
+async function renderVerify({ next = '/settings', resendInMs = 60_000, from = 'signup', token = true }: Options = {}) {
+  await startEmailChallenge(NEW_EMAIL, { resendInMs })
+  // A reload keeps router state but loses the in-memory token
+  if (!token) useChallengeStore.getState().clear()
+  const state: VerifyState = { email: NEW_EMAIL, from }
   return renderWithProviders(routes, {
     initialPath: { pathname: '/verify', search: `?next=${encodeURIComponent(next)}`, state },
   })
@@ -65,16 +68,18 @@ describe('Confirm email code', () => {
     expect(input).toHaveValue('123456')
   })
 
-  it('says when the code is wrong', async () => {
+  it('says when the code doesn’t work', async () => {
     await renderVerify()
 
     await userEvent.type(await codeInput(), '000000')
     await confirm()
 
-    expect(await screen.findByText("That code doesn't match. Check the email and try again.")).toBeInTheDocument()
+    expect(
+      await screen.findByText('That code doesn’t work. Check the latest email, or send a new code.'),
+    ).toBeInTheDocument()
   })
 
-  it('says when the code has expired and lets a new one be sent straight away', async () => {
+  it('says when a code has expired, now that the server says so (OTP_EXPIRED)', async () => {
     await renderVerify()
     mockAuth.expireCodes()
 
@@ -82,14 +87,13 @@ describe('Confirm email code', () => {
     await confirm()
 
     expect(
-      await screen.findByText('That code has expired. Send a new code and use the latest one.'),
+      await screen.findByText('Codes only last a short while. Send a new code, then use the one in the latest email.'),
     ).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Send a new code' })).toBeEnabled()
   })
 
   it('asks for a wait after too many tries', async () => {
     server.use(
-      http.post(`${API}/auth/email/verify`, () =>
+      http.post(`${API}/auth/email-verification/verify`, () =>
         HttpResponse.json({ code: 'RATE_LIMITED' }, { status: 429, headers: { 'Retry-After': '600' } }),
       ),
     )
@@ -110,8 +114,9 @@ describe('Confirm email code', () => {
     expect(screen.getByText('Enter all 6 digits.')).toBeInTheDocument()
   })
 
-  it('counts down before a new code can be sent, then sends one', async () => {
+  it('counts down before a new code can be sent, then sends one under the same token', async () => {
     await renderVerify({ resendInMs: 1500 })
+    const token = useChallengeStore.getState().challenge?.token
 
     const resend = await screen.findByRole('button', { name: /Send a new code/ })
     expect(resend).toBeDisabled()
@@ -120,10 +125,12 @@ describe('Confirm email code', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Send a new code' })).toBeEnabled(), {
       timeout: 3000,
     })
+    mockAuth.clearCooldowns()
     await userEvent.click(screen.getByRole('button', { name: 'Send a new code' }))
 
     expect(await screen.findByText('We sent a new code.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Send a new code/ })).toBeDisabled()
+    expect(useChallengeStore.getState().challenge?.token).toBe(token)
   })
 
   it('takes the new account to profile setup, carrying next', async () => {
@@ -134,6 +141,32 @@ describe('Confirm email code', () => {
 
     await waitFor(() => expect(path(router)).toBe('/onboarding?next=%2Fsettings'))
     expect(await screen.findByText('Email confirmed. This does not verify identity or ownership.')).toBeInTheDocument()
+    expect(useChallengeStore.getState().challenge).toBeNull()
+  })
+
+  it('after a reload, offers a new code instead of a code box that can’t work', async () => {
+    await renderVerify({ token: false })
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Confirm your email' })).toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: '6-digit code' })).not.toBeInTheDocument()
+
+    mockAuth.clearCooldowns()
+    await userEvent.click(screen.getByRole('button', { name: 'Send a new code' }))
+
+    expect(await codeInput()).toBeInTheDocument()
+    await userEvent.type(await codeInput(), SAMPLE_CODE)
+    await confirm()
+    await waitFor(() => expect(useChallengeStore.getState().challenge).toBeNull())
+  })
+
+  it('after a reload within the wait, says a code was sent recently', async () => {
+    await renderVerify({ token: false })
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Send a new code' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'We sent a code recently. Check your email, then try again in a minute.',
+    )
   })
 
   it('sends someone without an email in progress back to create an account', async () => {

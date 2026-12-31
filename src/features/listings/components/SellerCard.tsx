@@ -1,4 +1,4 @@
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, UserRound } from 'lucide-react'
 import { Link } from 'react-router'
 import { Avatar } from '@/components/domain/Avatar'
 import { AreaLabel, TrustModule } from '@/components/domain/TrustModule'
@@ -29,6 +29,12 @@ export function SellerCard({ listing }: { listing: ListingDetail }) {
           <ChevronRight aria-hidden className="size-4" />
         </Link>
       </div>
+      {listing.listedOnBehalfOfOwner && (
+        <p className="flex items-start gap-1.5 text-compact text-ink">
+          <UserRound aria-hidden className="mt-0.5 size-4 shrink-0 text-muted" />
+          Listed on behalf of the owner
+        </p>
+      )}
       <TrustModule emailConfirmed={seller.emailConfirmed} reviewCount={seller.reviewCount} rating={seller.rating} />
     </section>
   )

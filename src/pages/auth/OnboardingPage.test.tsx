@@ -1,11 +1,15 @@
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { routes } from '@/app/router'
 import { apiClient } from '@/lib/api/client'
+import { mockAuth } from '@/mocks/db/auth'
 import { signInNewMember } from '@/test/auth'
+import { server } from '@/test/msw/server'
 import { renderWithProviders } from '@/test/utils'
 import type { Me } from '@/types/api'
+
+afterEach(() => server.events.removeAllListeners())
 
 async function renderOnboarding(path = '/onboarding?next=%2Fsettings') {
   await signInNewMember()
@@ -15,14 +19,12 @@ async function renderOnboarding(path = '/onboarding?next=%2Fsettings') {
 }
 
 const nameInput = () => screen.getByRole('textbox', { name: 'Display name' })
-const phoneInput = () => screen.getByRole('textbox', { name: 'Phone number' })
 const continueButton = () => screen.getByRole('button', { name: 'Continue' })
 const path = (router: { state: { location: { pathname: string; search: string } } }) =>
   router.state.location.pathname + router.state.location.search
 
 async function completeStepOne() {
   await userEvent.type(nameInput(), 'Ada O.')
-  await userEvent.type(phoneInput(), '0803 123 4567')
   await userEvent.click(continueButton())
   await screen.findByText('Step 2 of 2')
 }
@@ -37,17 +39,11 @@ describe('Onboarding', () => {
     expect(screen.getByText('Step 1 of 2')).toBeInTheDocument()
   })
 
-  it('needs a Nigerian mobile number before moving on', async () => {
+  it('asks for no phone number', async () => {
     await renderOnboarding()
-    await userEvent.type(nameInput(), 'Ada O.')
 
-    await userEvent.click(continueButton())
-    expect(screen.getByText('Enter a Nigerian mobile number, like 0803 123 4567.')).toBeInTheDocument()
-
-    await userEvent.type(phoneInput(), '12345')
-    await userEvent.click(continueButton())
-    expect(screen.getByText('Step 1 of 2')).toBeInTheDocument()
-    expect(phoneInput()).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.queryByRole('textbox', { name: /phone/i })).not.toBeInTheDocument()
+    expect(screen.queryByText(/phone/i)).not.toBeInTheDocument()
   })
 
   it('keeps the step in the URL so Back returns to step 1 with the name kept', async () => {
@@ -89,10 +85,20 @@ describe('Onboarding', () => {
     expect(path(router)).toContain('/onboarding')
   })
 
-  it('records the choices and lands on next', async () => {
+  it('records the choices, with the terms version the server names, and lands on next', async () => {
+    // Not the version the app used to hard-code, so only reading it from the server passes
+    mockAuth.setTermsVersion('2027-01-test')
     const { router } = await renderOnboarding()
+    let sent: Record<string, unknown> = {}
+    server.events.on('request:start', ({ request }) => {
+      if (request.method === 'PATCH' && request.url.endsWith('/me')) {
+        void request
+          .clone()
+          .json()
+          .then((body: Record<string, unknown>) => (sent = body))
+      }
+    })
     await userEvent.type(nameInput(), 'Ada O.')
-    await userEvent.type(phoneInput(), '0803 123 4567')
     await userEvent.click(screen.getByRole('checkbox', { name: '[Pilot Area] North' }))
     await userEvent.click(continueButton())
     await screen.findByText('Step 2 of 2')
@@ -103,10 +109,11 @@ describe('Onboarding', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Continue to marketplace' }))
 
     await waitFor(() => expect(path(router)).toBe('/settings'))
-    const { data } = await apiClient.get<Me>('/me')
-    expect(data).toMatchObject({
+    const { data } = await apiClient.get<{ data: Me }>('/me')
+    expect(sent).not.toHaveProperty('phone')
+    expect(sent.acceptTerms).toEqual({ version: '2027-01-test', adult: true })
+    expect(data.data).toMatchObject({
       displayName: 'Ada O.',
-      phoneLast4: '4567',
       areaId: 'north',
       interests: ['phones'],
       marketingOptIn: false,
@@ -117,21 +124,18 @@ describe('Onboarding', () => {
   it('keeps what was typed if the page reloads', async () => {
     const first = await renderOnboarding()
     await userEvent.type(nameInput(), 'Ada O.')
-    await userEvent.type(phoneInput(), '0803 123 4567')
     first.unmount()
 
     renderWithProviders(routes, { initialPath: '/onboarding' })
     await screen.findByRole('heading', { level: 1, name: 'Set up your profile' })
 
     expect(nameInput()).toHaveValue('Ada O.')
-    expect(phoneInput()).toHaveValue('803 123 4567')
   })
 
   it('sends an onboarded member on to next', async () => {
     await signInNewMember()
     await apiClient.patch('/me', {
       displayName: 'Ada',
-      phone: '+2348031234567',
       acceptTerms: { version: '2026-10', adult: true },
     })
     const { router } = renderWithProviders(routes, { initialPath: '/onboarding?next=%2Fme' })

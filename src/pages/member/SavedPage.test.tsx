@@ -1,10 +1,12 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { routes } from '@/app/router'
 import { apiClient } from '@/lib/api/client'
 import { mockAuth, SAMPLE_MEMBER_ID } from '@/mocks/db/auth'
 import { listingsDb } from '@/mocks/db/listings'
+import { savedDb } from '@/mocks/db/saved'
+import { server } from '@/test/msw/server'
 import { renderWithProviders } from '@/test/utils'
 import type { SavedIds } from '@/types/api'
 
@@ -15,6 +17,7 @@ async function open(tab?: string) {
 }
 
 beforeEach(() => mockAuth.signInAs(SAMPLE_MEMBER_ID))
+afterEach(() => server.events.removeAllListeners())
 
 describe('Saved (FE-SAV-01, UX-26)', () => {
   it('lists saved listings with their true state', async () => {
@@ -28,6 +31,32 @@ describe('Saved (FE-SAV-01, UX-26)', () => {
     expect(within(items[2]!).getByText('Expired')).toBeInTheDocument()
   })
 
+  it('reads the saved listings in one request, not one per listing', async () => {
+    const read: string[] = []
+    server.events.on('request:start', ({ request }) => {
+      const { pathname } = new URL(request.url)
+      if (request.method === 'GET' && /\/(listings|saved)\//.test(pathname)) read.push(pathname.replace(/^.*\/v1/, ''))
+    })
+    await open()
+    await screen.findByRole('list', { name: 'Saved listings' })
+
+    expect(read).toContain('/saved/listings')
+    expect(read.filter((path) => path.startsWith('/listings/'))).toEqual([])
+  })
+
+  it('shows a saved listing that no longer exists as unavailable, with Remove', async () => {
+    const user = userEvent.setup()
+    savedDb.set(SAMPLE_MEMBER_ID, 'listing', 'l-gone', true)
+    await open()
+
+    const list = await screen.findByRole('list', { name: 'Saved listings' })
+    expect(within(list).getAllByRole('listitem')).toHaveLength(4)
+    expect(within(list).getByText('This listing is no longer available')).toBeInTheDocument()
+
+    await user.click(within(list).getByRole('button', { name: 'Remove unavailable listing from saved' }))
+    await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(3))
+  })
+
   it('removes a listing from saved at once', async () => {
     const user = userEvent.setup()
     await open()
@@ -37,7 +66,7 @@ describe('Saved (FE-SAV-01, UX-26)', () => {
     await waitFor(() =>
       expect(within(screen.getByRole('list', { name: 'Saved listings' })).getAllByRole('listitem')).toHaveLength(2),
     )
-    expect((await apiClient.get<SavedIds>('/saved/ids')).data.listings).not.toContain('l15')
+    expect((await apiClient.get<{ data: SavedIds }>('/saved/ids')).data.data.listings).not.toContain('l15')
   })
 
   it('shows saved posts with the listing as it is now', async () => {

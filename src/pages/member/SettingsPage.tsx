@@ -4,9 +4,10 @@ import { useMe } from '@/features/account/api'
 import { useRuntimeConfig } from '@/features/config/api'
 import { SettingsSection } from '@/features/account/components/SettingsSection'
 import { ProfileSection } from '@/features/account/components/ProfileSection'
-import { PhoneSection } from '@/features/account/components/PhoneSection'
+import { EmailSection } from '@/features/account/components/EmailSection'
 import { PhotoSection } from '@/features/account/components/PhotoSection'
 import { MessagesSection } from '@/features/account/components/MessagesSection'
+import { NotificationsSection } from '@/features/account/components/NotificationsSection'
 import { AccountSection } from '@/features/account/components/AccountSection'
 import { BlockedSection } from '@/features/trust/components/BlockedSection'
 import { ProfileBackLink } from '@/features/account/components/ProfileBackLink'
@@ -27,8 +28,9 @@ export function SettingsPage() {
         <>
           <ProfileSection me={me} config={config} />
           <PhotoSection me={me} />
-          <PhoneSection me={me} />
+          <EmailSection me={me} />
           <MessagesSection me={me} />
+          <NotificationsSection />
           <BlockedSection />
           <SettingsSection title="Privacy and policies">
             <ul className="flex flex-col">

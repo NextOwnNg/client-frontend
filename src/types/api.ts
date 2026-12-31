@@ -9,6 +9,8 @@ export type ItemCondition = 'LIKE_NEW' | 'GOOD' | 'FAIR' | 'FOR_PARTS'
 
 export type CashDirection = 'OFFERER_PAYS_OWNER' | 'OWNER_PAYS_OFFERER' | 'NONE'
 
+export type City = { id: string; name: string }
+
 export type Area = { id: string; name: string; cityId: string }
 
 export type CategoryField = {
@@ -33,6 +35,8 @@ export type PublicSeller = {
   areaName: string
 }
 
+export type OwnershipDeclaration = 'OWNS_ITEM' | 'AUTHORISED_TO_SELL'
+
 export type ListingSummary = {
   id: string
   slug: string
@@ -53,6 +57,8 @@ export type ListingSummary = {
   sample?: boolean
   /** A paid promotion is running on it (it's live and labelled Promoted). */
   promoted: boolean
+  /** The seller lists it for its owner (OpenAPI document, 2026-12-28). */
+  listedOnBehalfOfOwner?: boolean
 }
 
 /** Full public listing (PRD FE-LDT-01). Removed listings come back stripped: no photos, text or seller. */
@@ -67,8 +73,6 @@ export type ListingDetail = ListingSummary & {
   desiredSwap?: string
   categoryFields: { label: string; value: string }[]
   seller: PublicSeller
-  /** For a signed-in viewer: whether they blocked the seller (ruling R7-4). Never says if the seller blocked them. */
-  viewer?: { blockedSeller: boolean }
 }
 
 /** A person's public profile (PRD FE-PRF-01): never a phone number or an exact location. */
@@ -81,9 +85,9 @@ export type Me = {
   displayName: string | null
   areaId: string | null
   interests: string[]
-  /** The sign-in email, confirmed with a code at sign-up. Never shown to other people. */
-  email: string
-  /** Null until onboarding collects the phone. It's a contact detail only: never verified, never shown to others. */
+  /** The sign-in email, confirmed with a code at sign-up. Never shown to other people. Null for legacy accounts. */
+  email: string | null
+  /** The server still sends it for older accounts; the app no longer collects or shows a phone. */
   phoneLast4: string | null
   onboarded: boolean
   restricted: boolean
@@ -93,17 +97,15 @@ export type Me = {
   rating?: number
   memberSince: string
   deletionRequestedAt: string | null
+  /** The terms version `PATCH /me` `acceptTerms` must name. */
+  termsVersion?: string
   avatarUrl?: string
-  /** The member's open or decided request to lift a restriction (ruling R7-5). */
-  appeal?: Appeal
 }
 
 export type Appeal = { caseRef: string; status: 'RECEIVED' | 'IN_REVIEW' | 'DECIDED'; createdAt: string }
 
 /** `PATCH /me`. `acceptTerms` records the terms and 18+ acknowledgment that completes onboarding (ACC-04). */
 export type MeUpdate = Partial<Pick<Me, 'displayName' | 'areaId' | 'interests' | 'marketingOptIn'>> & {
-  /** A Nigerian mobile in international form (+234…). Required before onboarding can complete. */
-  phone?: string
   acceptTerms?: { version: string; adult: boolean }
   /** An uploaded photo's media id, or null to remove the profile photo. */
   avatarId?: string | null
@@ -130,6 +132,8 @@ export type ListingInput = {
   repairs: string
   accessories: string
   ownershipConfirmed: boolean
+  /** Owns it, or sells it for the owner (shown to buyers as "Listed on behalf of the owner"). Null until answered. */
+  ownershipDeclaration: OwnershipDeclaration | null
   modes: TradeMode[]
   askingKobo: number | null
   desiredSwap: string
@@ -201,7 +205,8 @@ export type ListingSuggestion =
 export type Paginated<T> = { items: T[]; nextCursor: string | null; total?: number }
 
 export type RuntimeConfig = {
-  cityName: string
+  /** The cities with active areas, in the server's display order (`GET /cities`). */
+  cities: City[]
   areas: Area[]
   categories: Category[]
   offerLifetimeHours: number
@@ -214,6 +219,8 @@ export type RuntimeConfig = {
   support?: SupportContacts
   /** Official social channels, in the order to show them. */
   social?: SocialChannel[]
+  /** The terms version onboarding accepts (`GET /config`); `Me.termsVersion` wins when both are known. */
+  termsVersion?: string
 }
 
 export type SupportContacts = {
@@ -350,20 +357,26 @@ export type Review = {
   createdAt: string
 }
 
+export type DealPerson = Pick<PublicSeller, 'id' | 'displayName'>
+
 export type Transaction = {
   id: string
   offerId: string
-  status: TransactionStatus
+  /** `UNKNOWN` when the server sends a status the app doesn't know yet: shown as "updating", with no actions. */
+  status: TransactionStatus | 'UNKNOWN'
+  /** Sent back as `expectedVersion` on every change, so a stale screen can't overwrite a newer state. */
+  version: number
   viewerRole: 'offerer' | 'owner'
-  offerer: PublicSeller
-  owner: PublicSeller
+  /** The server sends only these two facts about each person on a deal. */
+  offerer: DealPerson
+  owner: DealPerson
   agreement: AgreementSnapshot
   meeting: Meeting | null
   /** When each person confirmed their side, or null. */
   confirmations: { offerer: string | null; owner: string | null }
   reservationExpiresAt: string
-  cancellation?: { requestedBy: string; reason: CancelReason; note?: string; requestedAt: string }
-  dispute?: { caseRef: string; openedBy: string; openedAt: string; category: DisputeCategory }
+  /** `caseRef` once support opens a case. */
+  dispute?: { caseRef?: string; openedBy: string; category: DisputeCategory }
   /** Why it ended, in words, for cancelled and expired deals. */
   endedReason?: string
   completedAt?: string
@@ -374,17 +387,27 @@ export type Transaction = {
   updatedAt: string
 }
 
+/** A review in My reviews. The names and item come from the deal, so they're missing when the deal isn't listed. */
 export type ReviewWithContext = Review & {
-  authorName: string
-  subjectName: string
-  itemTitle: string
+  authorName?: string
+  subjectName?: string
+  itemTitle?: string
   transactionId: string
 }
 
 /** A feed highlight (FE-FED-01): a caption on one of the author's listings. Price and status are the listing's own. */
+/** Who wrote a post or comment (`FeedAuthorDto`): no review count, and a photo only if the server adds one. */
+export type FeedAuthor = {
+  id: string
+  displayName: string
+  emailConfirmed: boolean
+  areaName: string | null
+  avatarUrl?: string
+}
+
 export type FeedPost = {
   id: string
-  author: PublicSeller
+  author: FeedAuthor
   caption: string
   /** The listing as it is now; null once the listing or the post was removed. */
   listing: ListingSummary | null
@@ -396,7 +419,7 @@ export type FeedPost = {
 
 export type FeedComment = {
   id: string
-  author: PublicSeller
+  author: FeedAuthor
   /** Empty when moderators removed it. */
   body: string
   removed: boolean
@@ -478,9 +501,15 @@ export type NotificationKind =
   | 'PROMOTION_ENDED'
 
 /** An in-app alert (FE-NTF-01). The text says what happened then; `link` opens where things stand now. */
+/** What a notification is about, as the server groups them. */
+export type NotificationType = 'OFFER' | 'MESSAGE' | 'TRANSACTION' | 'LISTING' | 'SYSTEM'
+
+/** Whether one kind of update shows in the app and is emailed (`/notifications/preferences`). */
+export type NotificationPreference = { type: NotificationType; inApp: boolean; email: boolean }
+
 export type AppNotification = {
   id: string
-  kind: NotificationKind
+  kind: NotificationType
   title: string
   body?: string
   link: string
@@ -493,25 +522,38 @@ export type NotificationCounts = { notifications: number; messages: number }
 /** What can be reported from `/report/:type/:id` (FE-TRU-01). Deals are reported from the deal (ruling R7-1). */
 export type ReportTargetType = 'listing' | 'post' | 'comment' | 'conversation' | 'offer' | 'user' | 'transaction'
 
-export type ReportReason = 'PROHIBITED' | 'SCAM' | 'MISLEADING' | 'HARASSMENT' | 'UNSAFE' | 'SPAM' | 'OTHER'
+/** A reason code from `GET /reports/reason-codes`, e.g. `SCAM_OR_FRAUD`. The server owns the list. */
+export type ReportReason = string
+
+/** One entry of `GET /reports/reason-codes`. */
+export type ReportReasonCode = { code: string; label: string }
 
 export type ReportStatus = 'RECEIVED' | 'IN_REVIEW' | 'ACTION_TAKEN' | 'CLOSED'
 
 /** What a report is about, as the reporter may see it. `author` is who would be blocked alongside the report. */
+/** What `POST /reports` takes as `targetType`: posts are `feed`, and comments and conversations aren't targets. */
+export type ServerReportTargetType = 'user' | 'listing' | 'offer' | 'transaction' | 'feed'
+
+/** How a report reaches the server when the app's target isn't one of its own: a comment goes as its post. */
+/** How the server takes the report: posts as `feed`, and a comment as its post plus the comment's ID. */
+export type ReportSendAs = { targetType: ServerReportTargetType; targetId: string; commentId?: string }
+
 export type ReportTarget = {
   type: ReportTargetType
   id: string
   label: string
   author: { id: string; displayName: string } | null
+  sendAs?: ReportSendAs
 }
 
 export type NewReport = {
   targetType: ReportTargetType
   targetId: string
-  reason: ReportReason
+  reasonCode: ReportReason
   description: string
-  evidenceIds: string[]
-  alsoBlock?: boolean
+  /** Block this person too, with its own request once the report is in (`PUT /me/blocks/:id`). */
+  blockUserId?: string
+  sendAs?: ReportSendAs
 }
 
 /** One of the member's own cases (FE-TRU-03): status only, never moderator notes. */
@@ -519,14 +561,19 @@ export type CaseReport = {
   id: string
   caseRef: string
   targetType: ReportTargetType
-  targetLabel: string
-  reason: ReportReason | DisputeCategory
+  /** What was reported, by name. The server sends only its kind, so this is the mock's extra. */
+  targetLabel?: string
+  /** A report reason code, or a deal problem's category (`DisputeCategory`). */
+  reason: string
   status: ReportStatus
   createdAt: string
-  updatedAt: string
+  updatedAt?: string
 }
 
-/** `POST /reports`. `duplicate` when the same target was already reported and the case is still open. */
-export type ReportReceipt = { report: CaseReport; duplicate: boolean }
+/**
+ * `POST /reports` (roadmap fact 13). `caseRef` is the case ID, or the report ID while no case is open yet;
+ * `duplicate` when the same target was already reported (a 201, not a 409).
+ */
+export type ReportReceipt = { reportId: string; caseRef: string; duplicate: boolean }
 
 export type BlockedPerson = { id: string; displayName: string; avatarUrl?: string; blockedAt: string }

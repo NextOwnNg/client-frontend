@@ -1,9 +1,9 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Button } from '@heroui/react'
 import { X } from 'lucide-react'
 import { useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
+import { ActionButton } from '@/components/ui/ActionButton'
 import { useAddComment } from '@/features/feed/api'
 import { COMMENT_MAX } from '@/features/feed/feed-limits'
 import { errorMessage } from '@/lib/api/error-message'
@@ -88,9 +88,9 @@ export function CommentComposer({
           className="field-input field-sizing-content h-auto max-h-32 min-h-11 flex-1 resize-none py-2.5 leading-6"
           {...register('body')}
         />
-        <Button type="submit" isPending={formState.isSubmitting} className="shrink-0">
+        <ActionButton type="submit" isPending={formState.isSubmitting} pendingLabel="Posting…" className="shrink-0">
           Post
-        </Button>
+        </ActionButton>
       </div>
       {problem && (
         <p id={`${inputId}-problem`} role="alert" className="text-compact text-danger">

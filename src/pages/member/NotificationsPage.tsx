@@ -1,20 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import {
-  Bell,
-  CalendarClock,
-  CircleCheck,
-  CircleSlash,
-  Clock,
-  Flag,
-  Handshake,
-  Inbox,
-  Megaphone,
-  MessageCircle,
-  PencilLine,
-  Reply,
-  Undo2,
-  type LucideIcon,
-} from 'lucide-react'
+import { Bell, Handshake, Info, MessageCircle, Package, Receipt, type LucideIcon } from 'lucide-react'
 import { Link } from 'react-router'
 import { Seo } from '@/components/seo/Seo'
 import { ButtonLink, PlainButton } from '@/components/ui/Button'
@@ -23,25 +8,15 @@ import { openNotification, useMarkAllRead, useNotifications } from '@/features/n
 import { cx } from '@/lib/cx'
 import { useServerNow } from '@/lib/time/server-clock'
 import { timeAgo } from '@/lib/time/time'
-import type { NotificationKind } from '@/types/api'
+import type { NotificationType } from '@/types/api'
 
-const icons: Record<NotificationKind, LucideIcon> = {
-  OFFER_RECEIVED: Inbox,
-  OFFER_COUNTERED: Reply,
-  OFFER_ACCEPTED: Handshake,
-  OFFER_DECLINED: CircleSlash,
-  OFFER_WITHDRAWN: Undo2,
-  MEETING_UPDATED: CalendarClock,
-  CONFIRMED: CircleCheck,
-  CANCEL_REQUESTED: CircleSlash,
-  DISPUTE_OPENED: Flag,
+/** One icon per kind of thing a notification is about, as the server groups them. */
+const icons: Record<NotificationType, LucideIcon> = {
+  OFFER: Handshake,
   MESSAGE: MessageCircle,
-  COMMENT: MessageCircle,
-  LISTING_APPROVED: CircleCheck,
-  LISTING_CHANGES_NEEDED: PencilLine,
-  LISTING_RESTORED: CircleCheck,
-  PROMOTION_STARTED: Megaphone,
-  PROMOTION_ENDED: Clock,
+  TRANSACTION: Receipt,
+  LISTING: Package,
+  SYSTEM: Info,
 }
 
 /**
@@ -66,7 +41,13 @@ export function NotificationsPage() {
           </p>
         </div>
         {unread > 0 && (
-          <PlainButton variant="secondary" size="sm" disabled={markAll.isPending} onClick={() => markAll.mutate()}>
+          <PlainButton
+            variant="secondary"
+            size="sm"
+            pending={markAll.isPending}
+            pendingLabel="Marking…"
+            onClick={() => markAll.mutate()}
+          >
             Mark all as read
           </PlainButton>
         )}

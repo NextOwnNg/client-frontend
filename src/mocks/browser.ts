@@ -1,4 +1,5 @@
 import { setupWorker } from 'msw/browser'
-import { handlers } from '@/mocks/handlers'
+import { mockHandlers } from '@/mocks/handlers'
 
-export const worker = setupWorker(...handlers)
+/** The in-browser mock answers only the areas still on the mock; everything else goes to the real API. */
+export const worker = setupWorker(...mockHandlers())

@@ -1,13 +1,19 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { routes } from '@/app/router'
 import { apiClient, idempotencyHeaders } from '@/lib/api/client'
 import { copy } from '@/lib/copy/copy'
 import { mockAuth, SAMPLE_MEMBER_ID } from '@/mocks/db/auth'
 import { mockTransactions } from '@/mocks/db/transactions'
+import { listingsDb } from '@/mocks/db/listings'
+import { ownToInput } from '@/features/selling/listing-input'
+import { server } from '@/test/msw/server'
+import { setApiModeOverride, setAreaOverrides } from '@/lib/features'
 import { renderWithProviders } from '@/test/utils'
 import type { ListingDetail } from '@/types/api'
+import { publicGet } from '@/test/public-api'
 
 const XBOX = 't-o-xbox-accepted'
 const HANDOVER =
@@ -23,9 +29,14 @@ const button = (name: string | RegExp) => screen.getByRole('button', { name })
 const confirmViaApi = () =>
   apiClient.post(
     `/transactions/${XBOX}/confirm`,
-    { checks: ['received', 'cash'] },
+    { inspectedItems: true, cashHandled: true, expectedVersion: 1 },
     { headers: idempotencyHeaders('c1') },
   )
+
+/** The live server's answer for a status the app doesn't know, or a refusal that says nothing about why. */
+function serve(path: string, method: 'get' | 'post', response: () => Response) {
+  server.use(http[method](`${import.meta.env.VITE_API_BASE_URL}${path}`, response))
+}
 
 async function confirmInSheet() {
   await userEvent.click(button('Confirm my side'))
@@ -47,14 +58,14 @@ describe('Transaction page: the agreement (FE-TRX-01..04)', () => {
   })
 
   it('shows the terms as agreed, even after the listing is edited (QA-08)', async () => {
-    mockAuth.signInAs('u-chidi')
-    await apiClient.patch('/listings/l10', { askingKobo: 99_000_000 })
+    // The API changes drafts only, so the listing is changed straight in the mock database: terms must hold anyway
+    listingsDb.update('l10', { ...ownToInput(listingsDb.own('l10')!), askingKobo: 99_000_000 })
     mockAuth.signInAs(SAMPLE_MEMBER_ID)
     await openDeal()
 
     expect(screen.getAllByText('You pay ₦570,000 directly at the exchange.').length).toBeGreaterThan(0)
     expect(screen.queryByText('₦990,000')).not.toBeInTheDocument()
-    expect((await apiClient.get<ListingDetail>('/listings/l10')).data.askingKobo).toBe(99_000_000)
+    expect((await publicGet<ListingDetail>('/listings/l10')).askingKobo).toBe(99_000_000)
   })
 
   it('follows the server’s progress, and always shows the handover notice', async () => {
@@ -67,6 +78,15 @@ describe('Transaction page: the agreement (FE-TRX-01..04)', () => {
   })
 
   it('suggests a meeting, which waits for the other person', async () => {
+    const sent: { method: string; body: unknown }[] = []
+    server.events.on('request:start', ({ request }) => {
+      if (request.url.endsWith(`/transactions/${XBOX}/meeting`)) {
+        void request
+          .clone()
+          .json()
+          .then((body: unknown) => sent.push({ method: request.method, body }))
+      }
+    })
     await openDeal()
 
     await userEvent.click(button('Suggest a time and place'))
@@ -77,6 +97,14 @@ describe('Transaction page: the agreement (FE-TRX-01..04)', () => {
     expect(await screen.findByText('Waiting for Chidi O. to agree.')).toBeInTheDocument()
     expect(screen.getByText('Central mall, main entrance')).toBeInTheDocument()
     expect(screen.getByText('Only the two of you can see this.')).toBeInTheDocument()
+    // The live endpoint: a POST naming the version the deal was at
+    expect(sent).toEqual([
+      {
+        method: 'POST',
+        body: { place: 'Central mall, main entrance', time: expect.any(String) as unknown, expectedVersion: 1 },
+      },
+    ])
+    server.events.removeAllListeners()
   })
 
   it('agrees to the other person’s suggestion and ticks the meeting step', async () => {
@@ -155,47 +183,40 @@ describe('Transaction page: confirming (FE-TRX-05..07)', () => {
 })
 
 describe('Transaction page: ways out (FE-TRX-08, FE-TRX-09, UX-23)', () => {
-  it('asks to cancel with a reason, and can withdraw the request', async () => {
+  it('cancels straight away after asking first, and releases the items (the live rule)', async () => {
     await openDeal()
 
-    await userEvent.click(button('Ask to cancel'))
-    const sheet = await screen.findByRole('dialog', { name: 'Ask to cancel?' })
+    await userEvent.click(button('Cancel deal'))
+    const sheet = await screen.findByRole('dialog', { name: 'Cancel this deal?' })
+    expect(within(sheet).getByText(/can’t be undone/)).toBeInTheDocument()
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Cancel deal' }))
+    expect(await within(sheet).findByText('Choose a reason.')).toBeInTheDocument()
     await userEvent.click(within(sheet).getByRole('radio', { name: /I can’t meet/ }))
-    await userEvent.click(within(sheet).getByRole('button', { name: 'Send request' }))
-
-    expect(await screen.findByText('You asked to cancel')).toBeInTheDocument()
-    await userEvent.click(button('Withdraw request'))
-    await waitFor(() => expect(screen.queryByText('You asked to cancel')).not.toBeInTheDocument())
-  })
-
-  it('cancels when the reader agrees to the other person’s request, releasing the items', async () => {
-    mockTransactions.otherPartyRequestsCancel(XBOX)
-    await openDeal()
-
-    expect(screen.getByText('Chidi O. asked to cancel')).toBeInTheDocument()
-    await userEvent.click(button('Agree to cancel'))
-    const dialog = await screen.findByRole('dialog', { name: 'Cancel this deal?' })
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel deal' }))
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Cancel deal' }))
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Deal cancelled' })).toBeInTheDocument()
-    expect((await apiClient.get<ListingDetail>('/listings/l10')).data.status).toBe('ACTIVE')
+    expect((await publicGet<ListingDetail>('/listings/l10')).status).toBe('ACTIVE')
   })
 
-  it('keeps the deal when the reader says so', async () => {
-    mockTransactions.otherPartyRequestsCancel(XBOX)
+  it('rereads the deal and says it changed when a change is refused without a reason (409)', async () => {
     await openDeal()
+    serve(`/transactions/${XBOX}/cancel`, 'post', () =>
+      HttpResponse.json({ code: 'CONFLICT', message: 'The resource changed.', request_id: 'r' }, { status: 409 }),
+    )
 
-    await userEvent.click(button('Keep the deal'))
+    await userEvent.click(button('Cancel deal'))
+    const sheet = await screen.findByRole('dialog', { name: 'Cancel this deal?' })
+    await userEvent.click(within(sheet).getByRole('radio', { name: /I can’t meet/ }))
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Cancel deal' }))
 
-    await waitFor(() => expect(screen.queryByText('Chidi O. asked to cancel')).not.toBeInTheDocument())
-    expect(screen.getByRole('heading', { level: 1, name: 'Offer accepted' })).toBeInTheDocument()
+    expect(await screen.findByText('This deal changed since you opened it.')).toBeInTheDocument()
   })
 
   it('offers only Report a problem once someone has confirmed (ruling R5-3)', async () => {
     await confirmViaApi()
     await openDeal()
 
-    expect(screen.queryByRole('button', { name: 'Ask to cancel' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Cancel deal' })).not.toBeInTheDocument()
     expect(button('Report a problem')).toBeInTheDocument()
   })
 
@@ -227,6 +248,71 @@ describe('Transaction page: ways out (FE-TRX-08, FE-TRX-09, UX-23)', () => {
     expect(screen.queryByRole('button', { name: 'Confirm my side' })).not.toBeInTheDocument()
   })
 
+  it('confirms a report even when the server gives no case reference', async () => {
+    await openDeal()
+    serve(`/transactions/${XBOX}/dispute`, 'post', () =>
+      HttpResponse.json({
+        success: true,
+        data: {
+          id: XBOX,
+          status: 'DISPUTED',
+          version: 2,
+          createdAt: '2026-12-26T10:00:00.000Z',
+          reservationExpiresAt: '2027-01-02T10:00:00.000Z',
+        },
+        request_id: 'r',
+      }),
+    )
+
+    await userEvent.click(button('Report a problem'))
+    const sheet = await screen.findByRole('dialog', { name: 'Report a problem' })
+    expect(within(sheet).queryByText(/photos/i)).not.toBeInTheDocument()
+    await userEvent.click(within(sheet).getByRole('radio', { name: /They didn’t show up/ }))
+    await userEvent.type(within(sheet).getByLabelText('What happened?'), 'They never came to the meeting point.')
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Send report' }))
+
+    expect(await within(sheet).findByText(/We have recorded your report\./)).toBeInTheDocument()
+  })
+
+  it('shows the other person’s dispute without a case reference when support hasn’t opened one', async () => {
+    serve(`/transactions/${XBOX}`, 'get', () =>
+      HttpResponse.json({
+        success: true,
+        data: {
+          id: XBOX,
+          status: 'DISPUTED',
+          version: 2,
+          createdAt: '2026-12-26T10:00:00.000Z',
+          reservationExpiresAt: '2027-01-02T10:00:00.000Z',
+          offerId: 'o-xbox-accepted',
+          listing: { id: 'l10', title: 'Xbox Series X', slug: 'xbox-series-x' },
+          offerer: { id: SAMPLE_MEMBER_ID, displayName: 'Tolu A.' },
+          owner: { id: 'u-chidi', displayName: 'Chidi O.' },
+          confirmations: { offererConfirmedAt: null, ownerConfirmedAt: null },
+          payment: null,
+          agreementSnapshot: null,
+          statusValues: ['AWAITING_HANDOVER', 'COMPLETED', 'DISPUTED', 'CANCELLED', 'EXPIRED'],
+          meeting: null,
+          cancellation: null,
+          dispute: { category: 'NO_SHOW', statement: 'Never came.', openedById: 'u-chidi', caseRef: null },
+          completedAt: null,
+          endedAt: null,
+          endedReason: null,
+          updatedAt: '2026-12-27T10:00:00.000Z',
+        },
+        request_id: 'r',
+      }),
+    )
+    await openDeal()
+
+    expect(
+      await screen.findByText(
+        'Chidi O. reported a problem with this deal. Support will review it and may contact you.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/Case reference/)).not.toBeInTheDocument()
+  })
+
   it('warns in the reservation’s last two days', async () => {
     mockTransactions.nearlyEnd(XBOX)
     await openDeal()
@@ -251,5 +337,61 @@ describe('Transaction page: ways out (FE-TRX-08, FE-TRX-09, UX-23)', () => {
     expect(screen.getByText(/Support will review the deal/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Contact support' })).toBeInTheDocument()
     expect(screen.queryByText('Completed')).not.toBeInTheDocument()
+  })
+})
+
+describe('Transaction page: the live contract', () => {
+  it('shows a status it doesn’t know as updating, with nothing to act on', async () => {
+    serve(`/transactions/${XBOX}`, 'get', () =>
+      HttpResponse.json({
+        success: true,
+        data: {
+          id: XBOX,
+          status: 'PAUSED_BY_SUPPORT',
+          version: 4,
+          createdAt: '2026-12-26T10:00:00.000Z',
+          reservationExpiresAt: '2027-01-02T10:00:00.000Z',
+          offerId: 'o-xbox-accepted',
+          listing: { id: 'l10', title: 'Xbox Series X', slug: 'xbox-series-x' },
+          offerer: { id: SAMPLE_MEMBER_ID, displayName: 'Tolu A.' },
+          owner: { id: 'u-chidi', displayName: 'Chidi O.' },
+          confirmations: { offererConfirmedAt: null, ownerConfirmedAt: null },
+          payment: null,
+          agreementSnapshot: null,
+          statusValues: ['AWAITING_HANDOVER', 'COMPLETED', 'DISPUTED', 'CANCELLED', 'EXPIRED'],
+          meeting: null,
+          cancellation: null,
+          dispute: null,
+          completedAt: null,
+          endedAt: null,
+          endedReason: null,
+          updatedAt: '2026-12-27T10:00:00.000Z',
+        },
+        request_id: 'r',
+      }),
+    )
+    await openDeal()
+
+    expect(screen.getAllByText('Updating').length).toBeGreaterThan(0)
+    expect(screen.queryByRole('button', { name: 'Confirm my side' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Cancel deal' })).not.toBeInTheDocument()
+  })
+
+  it('leaves out meeting tools where meetings can’t know the deal', async () => {
+    setApiModeOverride('hybrid')
+    const mocked = {
+      auth: 'mock',
+      catalog: 'mock',
+      discovery: 'mock',
+      selling: 'mock',
+      media: 'mock',
+      offers: 'mock',
+    } as const
+    setAreaOverrides({ ...mocked, transactions: 'mock', meetings: 'live' })
+    await openDeal()
+
+    expect(screen.queryByRole('heading', { name: /meet/i })).not.toBeInTheDocument()
+    expect(screen.queryByText('Arrange meeting')).not.toBeInTheDocument()
+    expect(button('Confirm my side')).toBeInTheDocument()
   })
 })

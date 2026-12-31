@@ -1,4 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/react'
+import { listingsDb } from '@/mocks/db/listings'
 import userEvent from '@testing-library/user-event'
 import { delay, http, HttpResponse } from 'msw'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -23,11 +24,13 @@ const path = (router: { state: { location: { pathname: string; search: string } 
 async function uploadedPhoto() {
   const form = new FormData()
   form.append('file', new File([new Uint8Array(100)], 'p.jpg', { type: 'image/jpeg' }))
-  return (await apiClient.post<MediaRef>('/media', form)).data
+  return (await apiClient.post<{ data: MediaRef }>('/media', form)).data.data
 }
 
 async function seedDraft(input: Partial<ListingInput>) {
-  const { data } = await apiClient.post<OwnListing>('/listings', input)
+  const {
+    data: { data },
+  } = await apiClient.post<{ data: OwnListing }>('/listings', input)
   return data
 }
 
@@ -73,13 +76,13 @@ describe('Listing wizard: steps and drafts', () => {
     expect(await screen.findByText('Draft saved')).toBeInTheDocument()
     const id = router.state.location.pathname.split('/')[2]!
     await waitFor(async () =>
-      expect((await apiClient.get<OwnListing>(`/me/listings/${id}`)).data.title).toBe('Galaxy S21'),
+      expect((await apiClient.get<{ data: OwnListing }>(`/me/listings/${id}`)).data.data.title).toBe('Galaxy S21'),
     )
   })
 
   it('keeps a photo that was still uploading when the draft was created', async () => {
     server.use(
-      http.post('/api/media', async () => {
+      http.post('/api/v1/media', async () => {
         await delay(1800)
         return undefined
       }),
@@ -95,7 +98,8 @@ describe('Listing wizard: steps and drafts', () => {
 
     const id = router.state.location.pathname.split('/')[2]!
     await waitFor(
-      async () => expect((await apiClient.get<OwnListing>(`/me/listings/${id}`)).data.photos).toHaveLength(1),
+      async () =>
+        expect((await apiClient.get<{ data: OwnListing }>(`/me/listings/${id}`)).data.data.photos).toHaveLength(1),
       { timeout: 5000 },
     )
   })
@@ -111,7 +115,7 @@ describe('Listing wizard: steps and drafts', () => {
 
   it('says when a save fails, keeps the values, and retries', async () => {
     const draft = await seedDraft({ title: 'Galaxy' })
-    server.use(http.patch('/api/listings/:id', () => HttpResponse.error(), { once: true }))
+    server.use(http.patch('/api/v1/listings/:id', () => HttpResponse.error(), { once: true }))
     await openWizard(`/listings/${draft.id}/edit`)
 
     await userEvent.type(screen.getByRole('textbox', { name: 'Title' }), ' S21')
@@ -161,12 +165,28 @@ describe('Listing wizard: steps and drafts', () => {
     expect(screen.queryByRole('textbox', { name: 'Defects' })).not.toBeInTheDocument()
   })
 
-  it('tells the owner of a reserved listing that agreed terms won’t change', async () => {
+  it('asks who owns the item, and shows buyers a listing for the owner as on their behalf', async () => {
+    const draft = await seedDraft({ title: 'Galaxy S21' })
+    await openWizard(`/listings/${draft.id}/edit?step=condition`)
+
+    const question = screen.getByRole('radiogroup', { name: 'Do you own this item?' })
+    expect(within(question).getByRole('radio', { name: /I own it/ })).toBeInTheDocument()
+    await userEvent.click(within(question).getByRole('radio', { name: /I’m selling it for the owner/ }))
+
+    await waitFor(() =>
+      expect(listingsDb.own(draft.id)).toMatchObject({
+        ownershipDeclaration: 'AUTHORISED_TO_SELL',
+        ownershipConfirmed: true,
+      }),
+    )
+  })
+
+  it('shows a reserved listing read-only, since published details are fixed', async () => {
     mockAuth.signInAs('u-chidi')
     await openWizard('/listings/l10/edit')
 
-    expect(screen.getByText('This item is reserved')).toBeInTheDocument()
-    expect(screen.getByText(/won’t change the terms already agreed/)).toBeInTheDocument()
+    expect(screen.getByText('Published listings can’t be edited')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Continue' })).not.toBeInTheDocument()
   })
 
   it('blocks a restricted member from listing, with the appeal path', async () => {
@@ -307,7 +327,7 @@ describe('Listing wizard: preview and publish', () => {
 
   it('shows the server’s reasons when it refuses to publish', async () => {
     server.use(
-      http.post('/api/listings/:id/publish', () =>
+      http.post('/api/v1/listings/:id/publish', () =>
         HttpResponse.json(
           { code: 'VALIDATION_ERROR', field_errors: { title: 'That title isn’t allowed.' } },
           { status: 422 },
@@ -336,20 +356,43 @@ describe('Listing wizard: preview and publish', () => {
     expect(screen.getByRole('link', { name: 'Edit it instead' })).toHaveAttribute('href', `/listings/${first.id}/edit`)
   })
 
-  it('saves changes to a published listing and returns to My listings', async () => {
-    const { router } = await openWizard('/listings/l1/edit?step=trade')
+  it('shows a published listing read-only instead of a form that can’t save (the server changes drafts only)', async () => {
+    await openWizard('/listings/l1/edit?step=trade')
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Edit listing' })).toBeInTheDocument()
-    const price = screen.getByRole('textbox', { name: 'Asking price' })
-    await userEvent.clear(price)
-    await userEvent.type(price, '360000')
-    expect(screen.getByText('Unsaved changes')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'iPhone 12 Pro · 128GB' })).toBeInTheDocument()
+    expect(screen.getByText('Published listings can’t be edited')).toBeInTheDocument()
+    expect(screen.getByText(/close it and list the item again/)).toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: 'Asking price' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'View on NextOwn' })).toHaveAttribute(
+      'href',
+      '/listings/iphone-12-pro-128gb',
+    )
+    expect(screen.getByRole('link', { name: 'Back to My listings' })).toHaveAttribute('href', '/me/listings')
+  })
 
-    await userEvent.click(continueButton())
-    await userEvent.click((await screen.findAllByRole('button', { name: 'Save changes' }))[0]!)
+  it('says when the listing changed elsewhere while publishing, and reloads it', async () => {
+    const API = import.meta.env.VITE_API_BASE_URL
+    server.use(
+      http.post(`${API}/listings/:id/publish`, () =>
+        HttpResponse.json(
+          { code: 'INVALID_STATE', message: 'The listing changed during submission.' },
+          { status: 409 },
+        ),
+      ),
+    )
+    let reads = 0
+    server.events.on('request:start', ({ request }) => {
+      if (request.method === 'GET' && request.url.endsWith(`/me/listings/${CHANGES_SAMPLE_ID}`)) reads++
+    })
+    await openWizard(`/listings/${CHANGES_SAMPLE_ID}/edit?step=preview`)
+    const before = reads
 
-    await waitFor(() => expect(path(router)).toBe('/me/listings?tab=active'))
-    expect((await apiClient.get<OwnListing>('/me/listings/l1')).data.askingKobo).toBe(36_000_000)
+    await userEvent.click((await screen.findAllByRole('button', { name: 'Resubmit for review' }))[0]!)
+
+    expect(await screen.findByText(/This listing changed since you opened it/)).toBeInTheDocument()
+    await waitFor(() => expect(reads).toBeGreaterThan(before))
+    server.events.removeAllListeners()
   })
 })
 
@@ -392,12 +435,12 @@ describe('Listing wizard: promotion on the preview step', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Sample payment page' })).toBeInTheDocument()
     expect(screen.getByText('₦3,000')).toBeInTheDocument()
-    const { status } = (await apiClient.get<OwnListing>(`/me/listings/${draft.id}`)).data
+    const { status } = (await apiClient.get<{ data: OwnListing }>(`/me/listings/${draft.id}`)).data.data
     expect(['ACTIVE', 'PENDING_REVIEW']).toContain(status)
   })
 
   it('still publishes when payment can’t start', async () => {
-    server.use(http.post('/api/listings/:id/promotion', () => HttpResponse.json({}, { status: 500 })))
+    server.use(http.post('/api/v1/listings/:id/promotion', () => HttpResponse.json({}, { status: 500 })))
     const draft = await completeDraft()
     await openWizard(`/listings/${draft.id}/edit?step=preview`)
 
@@ -408,11 +451,7 @@ describe('Listing wizard: promotion on the preview step', () => {
     expect(screen.getByText('We couldn’t start payment. You can promote it from My listings.')).toBeInTheDocument()
   })
 
-  it('doesn’t offer promotion when editing a published listing or resubmitting', async () => {
-    const { unmount } = await openWizard('/listings/l1/edit?step=preview')
-    expect(screen.queryByRole('radiogroup', { name: 'Get more views' })).not.toBeInTheDocument()
-    unmount()
-
+  it('doesn’t offer promotion when resubmitting', async () => {
     await openWizard(`/listings/${CHANGES_SAMPLE_ID}/edit?step=preview`)
     await screen.findAllByRole('button', { name: 'Resubmit for review' })
     expect(screen.queryByRole('radiogroup', { name: 'Get more views' })).not.toBeInTheDocument()
@@ -420,7 +459,7 @@ describe('Listing wizard: promotion on the preview step', () => {
 
   it('hides the choice when there are no packages', async () => {
     const { runtimeConfig } = await import('@/mocks/fixtures/config')
-    server.use(http.get('/api/config', () => HttpResponse.json({ ...runtimeConfig, promotionPackages: [] })))
+    server.use(http.get('/api/v1/config', () => HttpResponse.json({ ...runtimeConfig, promotionPackages: [] })))
     const draft = await completeDraft()
     await openWizard(`/listings/${draft.id}/edit?step=preview`)
 

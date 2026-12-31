@@ -1,10 +1,11 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Button, toast } from '@heroui/react'
+import { toast } from '@heroui/react'
 import { Lock, SearchX } from 'lucide-react'
 import { Controller, useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { useNavigate, useParams } from 'react-router'
 import { Seo } from '@/components/seo/Seo'
+import { ActionButton } from '@/components/ui/ActionButton'
 import { Banner } from '@/components/ui/Banner'
 import { ButtonLink } from '@/components/ui/Button'
 import { EmptyState, ErrorState } from '@/components/ui/States'
@@ -170,9 +171,9 @@ function ReviewForm({ tx, viewerId, otherName }: { tx: Transaction; viewerId: st
           Your review appears on {otherName}’s profile with your name. You can leave one review per exchange.
         </p>
         {formState.errors.root && <Banner tone="danger" title={formState.errors.root.message ?? ''} />}
-        <Button type="submit" isPending={pending} className="self-start px-8">
+        <ActionButton type="submit" isPending={pending} pendingLabel="Posting…" className="self-start px-8">
           Post review
-        </Button>
+        </ActionButton>
       </form>
     </div>
   )

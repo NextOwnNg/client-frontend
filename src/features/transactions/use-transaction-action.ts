@@ -8,7 +8,7 @@ import {
 } from '@/features/transactions/api'
 import type { FieldErrors } from '@/features/selling/listing-input'
 import { toApiError } from '@/lib/api/api-error'
-import { fieldErrorsOf, isSignedOut } from '@/lib/api/error-message'
+import { errorReason, fieldErrorsOf, isConflict, isRefused, isSignedOut } from '@/lib/api/error-message'
 import type { Transaction } from '@/types/api'
 
 export type ActionResult =
@@ -21,22 +21,19 @@ export type ActionResult =
 
 const MIN_CHECK_MS = 500
 
+export const DEAL_CHANGED = 'This deal changed since you opened it.'
+
 /** Did the server already make this change? Read from the deal as it is now (PRD §7.4). */
 function happened(action: TransactionAction, tx: Transaction, viewerId: string) {
   switch (action.kind) {
     case 'confirm':
-      return Boolean(tx.confirmations[tx.viewerRole])
+      return Boolean(tx.confirmations[tx.viewerRole]) || tx.status === 'COMPLETED'
     case 'meeting':
       return tx.meeting?.proposedBy === viewerId && tx.meeting.place === action.place.trim()
     case 'agree-meeting':
       return Boolean(tx.meeting?.agreedBy.includes(viewerId))
-    case 'cancel-request':
-      return tx.cancellation?.requestedBy === viewerId
-    case 'cancel-accept':
+    case 'cancel':
       return tx.status === 'CANCELLED'
-    case 'cancel-decline':
-    case 'cancel-withdraw':
-      return !tx.cancellation
     case 'dispute':
       return tx.status === 'DISPUTED'
     case 'review':
@@ -50,7 +47,7 @@ function happened(action: TransactionAction, tx: Transaction, viewerId: string) 
  */
 export function useTransactionAction(tx: Transaction, viewerId: string) {
   const queryClient = useQueryClient()
-  const mutation = useTransactionMutation(tx.id)
+  const mutation = useTransactionMutation(tx)
   const keys = useRef(new Map<string, string>())
   const [checking, setChecking] = useState(false)
 
@@ -90,10 +87,11 @@ export function useTransactionAction(tx: Transaction, viewerId: string) {
       const fields = fieldErrorsOf(e)
       if (fields) return { kind: 'invalid', fieldErrors: fields }
       if (isSignedOut(e)) return { kind: 'not-done', silent: true }
-      // The deal moved on (the other person acted, or it's no longer open): show its state and why
-      if (e.status === 403 || e.status === 409) {
+      // The deal moved on (the other person acted, or it's no longer open): show its state as it is now. The
+      // live 409 doesn't say what changed, so it gets one plain sentence; a 403 says why in its own words
+      if (isRefused(e)) {
         void reread().catch(() => undefined)
-        return { kind: 'refused', message: e.message }
+        return { kind: 'refused', message: isConflict(e) ? DEAL_CHANGED : errorReason(e) }
       }
       return { kind: 'not-done' }
     }

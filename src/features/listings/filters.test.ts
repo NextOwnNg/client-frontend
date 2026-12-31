@@ -10,6 +10,7 @@ import {
   serializeFilters,
   toApiParams,
   validatePrice,
+  withCities,
 } from '@/features/listings/filters'
 
 const parse = (query: string) => parseFilters(new URLSearchParams(query), runtimeConfig)
@@ -19,6 +20,7 @@ describe('listing filters in the URL', () => {
     const filters = {
       q: 'iphone',
       categories: ['phones'],
+      cities: [],
       areas: ['central'],
       modes: ['CASH', 'QUICK_SELL'] as const,
       priceMin: 100_000,
@@ -144,5 +146,98 @@ describe('canonical URL', () => {
       '?category=laptops&area=north',
     )
     expect(canonicalSearch(parse('q=mac').filters)).toBe('')
+  })
+})
+
+/** Every subset of a list, the empty one included. */
+const subsets = <T>(items: T[]): T[][] =>
+  items.reduce<T[][]>((all, item) => [...all, ...all.map((s) => [...s, item])], [[]])
+
+describe('the GET /listings query, for every filter combination', () => {
+  const modes = subsets(['CASH', 'SWAP', 'QUICK_SELL'] as const)
+  const conditions = subsets(['LIKE_NEW', 'GOOD', 'FAIR', 'FOR_PARTS'] as const)
+  const prices: [number | undefined, number | undefined][] = [
+    [undefined, undefined],
+    [1000, undefined],
+    [undefined, 2000],
+    [1000, 2000],
+    [3000, 2000],
+  ]
+  // Only what the server accepts: it rejects any other parameter (staging, 2026-12-26)
+  const allowed = ['q', 'category', 'area', 'mode', 'condition', 'price_min', 'price_max', 'sort']
+
+  it('sends upper-case comma lists, whole-naira prices, and only parameters the server knows', () => {
+    let checked = 0
+    for (const m of modes) {
+      for (const c of conditions) {
+        for (const [priceMin, priceMax] of prices) {
+          const filters = { ...defaultFilters, modes: [...m], conditions: [...c], priceMin, priceMax }
+          const params = toApiParams(filters)
+
+          expect(Object.keys(params).every((k) => allowed.includes(k))).toBe(true)
+          expect(params.mode).toBe(m.length ? m.join(',') : undefined)
+          expect(params.condition).toBe(c.length ? c.join(',') : undefined)
+          const swapOnly = m.length === 1 && m[0] === 'SWAP'
+          const inverted = priceMin !== undefined && priceMax !== undefined && priceMin > priceMax
+          // A swap-only search or an inverted range sends no price at all, so the server never sees min > max
+          expect(params.price_min).toBe(swapOnly || inverted ? undefined : priceMin)
+          expect(params.price_max).toBe(swapOnly || inverted ? undefined : priceMax)
+          for (const key of ['price_min', 'price_max'] as const) {
+            if (params[key] !== undefined) expect(Number.isInteger(params[key])).toBe(true)
+          }
+          checked++
+        }
+      }
+    }
+    expect(checked).toBe(8 * 16 * 5)
+  })
+
+  it('rounds a hand-typed fractional price in the URL to whole naira', () => {
+    expect(toApiParams(parse('min=1500.6&max=2000.2').filters)).toMatchObject({ price_min: 1501, price_max: 2000 })
+  })
+})
+
+describe('sorting and cities', () => {
+  const twoCities = {
+    ...runtimeConfig,
+    cities: [...runtimeConfig.cities, { id: 'second', name: '[Second City]' }],
+    areas: [...runtimeConfig.areas, { id: 'harbour', name: '[Second Area] Harbour', cityId: 'second' }],
+  }
+  const parseTwo = (query: string) => parseFilters(new URLSearchParams(query), twoCities).filters
+
+  it('round-trips the sort and the chosen cities through the URL', () => {
+    const filters = parseTwo('city=second&sort=price-low')
+
+    expect(filters).toMatchObject({ cities: ['second'], sort: 'price_low' })
+    expect(serializeFilters(filters).toString()).toBe('city=second&sort=price-low')
+    expect(parseTwo('sort=price-high').sort).toBe('price_high')
+  })
+
+  it('leaves the sort out of the URL when it’s newest first, and drops an unknown city', () => {
+    expect(serializeFilters({ ...defaultFilters, sort: 'recent' }).toString()).toBe('')
+    expect(parseTwo('city=atlantis,second').cities).toEqual(['second'])
+  })
+
+  it('sends the sort and the cities to the server', () => {
+    expect(toApiParams({ ...defaultFilters, cities: ['pilot', 'second'], sort: 'price_high' })).toEqual({
+      city: 'pilot,second',
+      sort: 'price_high',
+    })
+  })
+
+  it('shows each city as a chip and counts it as a filter; the sort is neither', () => {
+    const filters = { ...defaultFilters, cities: ['second'], sort: 'price_low' as const }
+    const chips = activeChips(filters, twoCities)
+
+    expect(chips.map((c) => c.label)).toEqual(['[Second City]'])
+    expect(chips[0]!.remove().cities).toEqual([])
+    expect(countPanelFilters(filters)).toBe(1)
+  })
+
+  it('drops chosen areas outside the chosen cities', () => {
+    const filters = { ...defaultFilters, areas: ['central', 'harbour'] }
+
+    expect(withCities(filters, ['second'], twoCities)).toMatchObject({ cities: ['second'], areas: ['harbour'] })
+    expect(withCities(filters, [], twoCities).areas).toEqual(['central', 'harbour'])
   })
 })

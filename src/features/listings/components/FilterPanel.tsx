@@ -10,11 +10,13 @@ import {
   priceDisabled,
   serializeFilters,
   validatePrice,
+  withCities,
   type ListingFilters,
   type ModeFilter,
 } from '@/features/listings/filters'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import type { ItemCondition, RuntimeConfig } from '@/types/api'
+import { areaOptions } from '@/features/config/api'
 
 const conditionOptions: { value: ItemCondition; label: string }[] = [
   { value: 'LIKE_NEW', label: 'Like new' },
@@ -87,9 +89,17 @@ export function FilterPanel({
   return (
     <div className="flex flex-col gap-6">
       {/* Every list works the same way: tick as many as you like, or none for all */}
+      {config && config.cities.length > 1 && (
+        <CheckList
+          label="City"
+          options={config.cities.map((c) => ({ value: c.id, label: c.name }))}
+          value={filters.cities}
+          onChange={(cities) => onChange(withCities(filters, cities, config))}
+        />
+      )}
       <CheckList
         label="Area"
-        options={(config?.areas ?? []).map((a) => ({ value: a.id, label: a.name }))}
+        options={areaOptions(config, filters.cities)}
         value={filters.areas}
         onChange={(areas) => onChange({ ...filters, areas })}
       />
@@ -112,7 +122,6 @@ export function FilterPanel({
         value={filters.conditions}
         onChange={(conditions) => onChange({ ...filters, conditions })}
       />
-      <p className="text-compact text-muted">Results are sorted newest first.</p>
     </div>
   )
 }

@@ -46,14 +46,14 @@ describe('Transactions list', () => {
     expect(within(xbox!).getByText('Next: confirm your side')).toBeInTheDocument()
   })
 
-  it('invites a review on a completed deal, and keeps the tab in the URL', async () => {
+  it('dates a completed deal, and keeps the tab in the URL (the review nudge is on the deal itself)', async () => {
     const { router } = await openList()
 
     await userEvent.click(tab(/^Completed/))
 
     await waitFor(() => expect(router.state.location.search).toBe('?tab=completed'))
     const [ipad] = await cards()
-    expect(within(ipad!).getByText('Next: review Ibrahim S.')).toBeInTheDocument()
+    expect(within(ipad!).getByText(/^Completed /)).toBeInTheDocument()
   })
 
   it('has an empty state for a tab with nothing in it', async () => {

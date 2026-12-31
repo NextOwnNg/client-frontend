@@ -16,8 +16,10 @@ async function publishedListing(live = true) {
   form.append('width', '1600')
   form.append('height', '1200')
   form.append('alt', 'Front of the item')
-  const photo = (await apiClient.post<MediaRef>('/media', form)).data
-  const { data: draft } = await apiClient.post<OwnListing>('/listings', { title: 'Galaxy S21 · 128GB' })
+  const photo = (await apiClient.post<{ data: MediaRef }>('/media', form)).data.data
+  const {
+    data: { data: draft },
+  } = await apiClient.post<{ data: OwnListing }>('/listings', { title: 'Galaxy S21 · 128GB' })
   await apiClient.patch(`/listings/${draft.id}`, {
     categoryId: 'phones',
     categoryFields: { storage: '128GB', battery: '88' },
@@ -31,7 +33,7 @@ async function publishedListing(live = true) {
     askingKobo: 25_000_000,
     areaId: 'central',
   })
-  return (await apiClient.post<OwnListing>(`/listings/${draft.id}/publish`)).data
+  return (await apiClient.post<{ data: OwnListing }>(`/listings/${draft.id}/publish`)).data.data
 }
 
 async function startPromotion({ live = true, paid = true } = {}) {

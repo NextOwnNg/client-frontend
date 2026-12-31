@@ -1,14 +1,14 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Button } from '@heroui/react'
 import { Controller, useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { Seo } from '@/components/seo/Seo'
+import { ActionButton } from '@/components/ui/ActionButton'
 import { Banner } from '@/components/ui/Banner'
 import { ButtonLink } from '@/components/ui/Button'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { TextAreaField } from '@/components/ui/TextAreaField'
 import { useMe } from '@/features/account/api'
-import { useSendAppeal } from '@/features/trust/api'
+import { openAppeal, useMyAppeal, useSendAppeal } from '@/features/trust/appeal'
 import { reportStatuses } from '@/features/trust/copy'
 import { errorMessage, fieldError } from '@/lib/api/error-message'
 import { formatWAT } from '@/lib/time/time'
@@ -29,7 +29,8 @@ type AppealForm = z.infer<typeof appealSchema>
 /** Ruling R7-5: `/appeal`. A restricted member asks for a review once, then sees where it stands. */
 export function AppealPage() {
   const { data: me } = useMe()
-  const open = me?.appeal && me.appeal.status !== 'DECIDED' ? me.appeal : null
+  const { data: appeal, isPending: appealPending } = useMyAppeal(Boolean(me))
+  const open = openAppeal(appeal)
 
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-6">
@@ -40,7 +41,7 @@ export function AppealPage() {
           If you think your account was restricted by mistake, a person from the safety team will look at it again.
         </p>
       </div>
-      {!me ? (
+      {!me || appealPending ? (
         <div aria-busy="true" aria-label="Loading" className="h-48 animate-pulse rounded-card bg-cloud" />
       ) : open ? (
         <AppealStatus appeal={open} />
@@ -131,9 +132,14 @@ function AppealForm({ reason }: { reason?: string }) {
         )}
       />
       {formState.errors.root && <Banner tone="danger" title={formState.errors.root.message ?? ''} />}
-      <Button type="submit" isPending={formState.isSubmitting} className="self-start px-8">
+      <ActionButton
+        type="submit"
+        isPending={formState.isSubmitting}
+        pendingLabel="Sending…"
+        className="self-start px-8"
+      >
         Ask for a review
-      </Button>
+      </ActionButton>
     </form>
   )
 }

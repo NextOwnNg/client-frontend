@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'react'
 import { Outlet } from 'react-router'
 import { BottomNav } from '@/components/layout/BottomNav'
 import { Header } from '@/components/layout/Header'
-import { Footer, OfflineBanner, RouteProgress } from '@/components/layout/ShellParts'
+import { ApiWakingNotice, Footer, OfflineBanner, RouteProgress } from '@/components/layout/ShellParts'
 import { useSessionStore } from '@/stores/session'
 import { useMockApi } from '@/lib/env'
 
@@ -34,6 +34,7 @@ export function AppLayout() {
       <div className="contents print:hidden">
         <Header />
         <OfflineBanner />
+        <ApiWakingNotice />
       </div>
 
       <main id="main" className="mx-auto w-full max-w-content flex-1 px-4 pt-4 pb-8 tablet:px-6 desktop:pt-8">

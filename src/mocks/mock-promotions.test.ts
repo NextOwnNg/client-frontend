@@ -1,20 +1,15 @@
+import { notificationsDb } from '@/mocks/db/notifications'
+import { mockViewer } from '@/mocks/viewer'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { isApiError } from '@/lib/api/api-error'
+import { fetchRuntimeConfig } from '@/features/config/api'
 import { apiClient } from '@/lib/api/client'
 import { mockAuth, SAMPLE_MEMBER_ID } from '@/mocks/db/auth'
 import { listingReview } from '@/mocks/db/listing-review'
 import { listingsDb, mockListings } from '@/mocks/db/listings'
 import { mockPromotions } from '@/mocks/db/promotions'
-import type {
-  AppNotification,
-  ListingDetail,
-  ListingSummary,
-  MediaRef,
-  OwnListing,
-  OwnPromotion,
-  Paginated,
-  RuntimeConfig,
-} from '@/types/api'
+import type { ListingDetail, ListingSummary, MediaRef, OwnListing, OwnPromotion, Paginated } from '@/types/api'
+import { publicGet } from '@/test/public-api'
 
 const DAY = 86_400_000
 const WEEK_SECONDS = 7 * 86_400
@@ -38,8 +33,10 @@ async function publishedListing({ live = true, title = 'Galaxy S21 · 128GB' } =
   form.append('width', '1600')
   form.append('height', '1200')
   form.append('alt', 'Front of the item')
-  const photo = (await apiClient.post<MediaRef>('/media', form)).data
-  const { data: draft } = await apiClient.post<OwnListing>('/listings', { title })
+  const photo = (await apiClient.post<{ data: MediaRef }>('/media', form)).data.data
+  const {
+    data: { data: draft },
+  } = await apiClient.post<{ data: OwnListing }>('/listings', { title })
   await apiClient.patch(`/listings/${draft.id}`, {
     categoryId: 'phones',
     categoryFields: { storage: '128GB', battery: '88' },
@@ -53,18 +50,19 @@ async function publishedListing({ live = true, title = 'Galaxy S21 · 128GB' } =
     askingKobo: 25_000_000,
     areaId: 'central',
   })
-  return (await apiClient.post<OwnListing>(`/listings/${draft.id}/publish`)).data
+  return (await apiClient.post<{ data: OwnListing }>(`/listings/${draft.id}/publish`)).data.data
 }
 
 const start = (listingId: string, packageId = 'p7') =>
   apiClient.post<{ promotionId: string; checkoutUrl: string }>(`/listings/${listingId}/promotion`, { packageId })
 const pay = (promotionId: string) => apiClient.post(`/mock-checkout/${promotionId}/pay`)
-const own = async (id: string) => (await apiClient.get<OwnListing>(`/me/listings/${id}`)).data
+const own = async (id: string) => (await apiClient.get<{ data: OwnListing }>(`/me/listings/${id}`)).data.data
 const promotion = async (id: string) => (await own(id)).promotion as OwnPromotion
-const publicListing = async (slug: string) => (await apiClient.get<ListingDetail>(`/listings/${slug}`)).data
+const publicListing = async (slug: string) => await publicGet<ListingDetail>(`/listings/${slug}`)
 const promotedIds = async (query = '') =>
   (await apiClient.get<Paginated<ListingSummary>>(`/listings/promoted${query}`)).data.items.map((l) => l.id)
-const alerts = async () => (await apiClient.get<AppNotification[]>('/notifications')).data
+/** The mock's own alert kinds (the API groups them into the server's types). */
+const alerts = async () => Promise.resolve(notificationsDb.forUser(mockViewer()!.id))
 
 async function promoted(options?: { live?: boolean }) {
   const listing = await publishedListing(options)
@@ -76,8 +74,8 @@ async function promoted(options?: { live?: boolean }) {
 beforeEach(() => mockAuth.signInAs(SAMPLE_MEMBER_ID))
 
 describe('mock promotions', () => {
-  it('serves the promotion packages in config', async () => {
-    const { data } = await apiClient.get<RuntimeConfig>('/config')
+  it('serves the promotion packages in config while promotion is mocked', async () => {
+    const data = await fetchRuntimeConfig()
 
     expect(data.promotionPackages.map((p) => [p.id, p.days, p.priceKobo])).toEqual([
       ['p3', 3, 150_000],
@@ -222,7 +220,7 @@ describe('mock promotions', () => {
 
     mockAuth.signInAs('u-chidi')
     expect((await fail(apiClient.get(`/promotions/${promotionId}`))).status).toBe(404)
-    const seen = JSON.stringify([await publicListing(listing.slug), (await apiClient.get('/listings')).data])
+    const seen = JSON.stringify([await publicListing(listing.slug), await publicGet('/listings')])
     expect(seen).not.toMatch(/remainingSeconds|priceKobo|"promotion"/)
   })
 })

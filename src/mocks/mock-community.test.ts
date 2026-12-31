@@ -1,22 +1,16 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { isApiError } from '@/lib/api/api-error'
+import { fetchConversation, fetchConversations } from '@/features/messages/api'
+import { fetchNotificationCounts, fetchNotifications, markAllRead } from '@/features/notifications/api'
 import { apiClient, idempotencyHeaders } from '@/lib/api/client'
 import { mockAuth, SAMPLE_MEMBER_ID } from '@/mocks/db/auth'
 import { mockFeed } from '@/mocks/db/feed'
 import { mockListings } from '@/mocks/db/listings'
 import { mockMessages } from '@/mocks/db/messages'
 import { mockOffers } from '@/mocks/db/offers'
-import type {
-  AppNotification,
-  ChatMessage,
-  ConversationDetail,
-  FeedComment,
-  FeedPost,
-  ListingSummary,
-  NotificationCounts,
-  Paginated,
-  SavedIds,
-} from '@/types/api'
+import { savedDb } from '@/mocks/db/saved'
+import { setApiModeOverride, setAreaOverrides } from '@/lib/features'
+import type { FeedComment, FeedPost, Paginated, SavedIds } from '@/types/api'
 
 const fail = (promise: Promise<unknown>) =>
   promise.then(
@@ -29,7 +23,8 @@ const fail = (promise: Promise<unknown>) =>
     },
   )
 
-const get = async <T>(path: string) => (await apiClient.get<T>(path)).data
+/** The payload, from the envelope the server (and the mock) wraps successes in. */
+const get = async <T>(path: string) => (await apiClient.get<{ data: T }>(path)).data.data
 const feedPage = (cursor?: string) => get<Paginated<FeedPost>>(`/feed${cursor ? `?cursor=${cursor}` : ''}`)
 
 beforeEach(() => mockAuth.signInAs(SAMPLE_MEMBER_ID))
@@ -68,7 +63,9 @@ describe('mock feed API', () => {
     const twice = await fail(apiClient.post('/feed', { listingId: 'l1', caption: 'Again' }))
     expect(twice.code).toBe('ALREADY_SHARED')
 
-    const created = (await apiClient.post<FeedPost>('/feed', { listingId: 'l6', caption: 'Space Grey, like new' })).data
+    const created = (
+      await apiClient.post<{ data: FeedPost }>('/feed', { listingId: 'l6', caption: 'Space Grey, like new' })
+    ).data.data
     expect(created.listing!.id).toBe('l6')
     expect((await feedPage()).items[0]!.id).toBe(created.id)
   })
@@ -89,23 +86,26 @@ describe('mock feed API', () => {
 
   it('adds a reply to a comment and tells the person replied to', async () => {
     const reply = (
-      await apiClient.post<FeedComment>('/feed/p-switch/comments', {
+      await apiClient.post<{ data: FeedComment }>('/feed/p-switch/comments', {
         body: 'Is the dock included too?',
         parentId: 'c-1',
       })
-    ).data
+    ).data.data
     expect(reply.parentId).toBe('c-1')
 
     mockAuth.signInAs('u-amaka')
-    expect((await get<AppNotification[]>('/notifications'))[0]).toMatchObject({
-      kind: 'COMMENT',
+    // Feed alerts are the mock's own; in the server's grouping they're SYSTEM, opening the post
+    expect((await fetchNotifications())[0]).toMatchObject({
+      kind: 'SYSTEM',
       title: 'Tolu A. replied to your comment',
+      link: '/feed?post=p-switch',
     })
   })
 
   it('keeps threads one level deep: a reply to a reply joins the same thread', async () => {
-    const reply = (await apiClient.post<FeedComment>('/feed/p-switch/comments', { body: 'Thanks!', parentId: 'c-2' }))
-      .data
+    const reply = (
+      await apiClient.post<{ data: FeedComment }>('/feed/p-switch/comments', { body: 'Thanks!', parentId: 'c-2' })
+    ).data.data
 
     expect(reply.parentId).toBe('c-1')
   })
@@ -119,14 +119,13 @@ describe('mock feed API', () => {
   })
 
   it('adds a comment, notifies the author, and throttles bursts', async () => {
-    const comment = (await apiClient.post<FeedComment>('/feed/p-switch/comments', { body: 'Still available?' })).data
+    const comment = (
+      await apiClient.post<{ data: FeedComment }>('/feed/p-switch/comments', { body: 'Still available?' })
+    ).data.data
     expect((await get<FeedComment[]>('/feed/p-switch/comments'))[0]!.id).toBe(comment.id)
 
     mockAuth.signInAs('u-zainab')
-    expect((await get<AppNotification[]>('/notifications'))[0]).toMatchObject({
-      kind: 'COMMENT',
-      title: 'Tolu A. commented on your post',
-    })
+    expect((await fetchNotifications())[0]).toMatchObject({ kind: 'SYSTEM', title: 'Tolu A. commented on your post' })
 
     mockFeed.rateLimitNextComment()
     const limited = await fail(apiClient.post('/feed/p-switch/comments', { body: 'Hello' }))
@@ -150,11 +149,36 @@ describe('mock saved API', () => {
     expect((await get<SavedIds>('/saved/ids')).listings).not.toContain('l2')
   })
 
-  it('returns saved listings in their true state (FE-SAV-01)', async () => {
-    const saved = await get<ListingSummary[]>('/saved/listings')
+  it('saves a listing it doesn’t know once listings come from the real API (hybrid)', async () => {
+    setApiModeOverride('hybrid')
+    // Mock sign-in stays on for the test; only listings move to the real API
+    setAreaOverrides({ discovery: 'live', auth: 'mock' })
 
-    expect(saved.find((l) => l.id === 'l15')!.status).toBe('EXPIRED')
-    expect(saved.find((l) => l.id === 'l5')!.status).toBe('ACTIVE')
+    await apiClient.put('/saved/listing/cmxz2c4q5000jsbbf6y0vyoqn')
+
+    expect((await get<SavedIds>('/saved/ids')).listings).toContain('cmxz2c4q5000jsbbf6y0vyoqn')
+  })
+
+  it('still refuses an unknown listing while listings are mocked', async () => {
+    const error = await apiClient.put('/saved/listing/nope').catch((e: unknown) => e)
+
+    expect(error).toMatchObject({ status: 404 })
+  })
+
+  it('answers a save with no body, as the server documents', async () => {
+    const res = await apiClient.put('/saved/listing/l2')
+
+    expect(res.status).toBe(200)
+    expect(res.data).toBeFalsy()
+  })
+
+  it('returns saved listings as summaries, without ones that are gone', async () => {
+    savedDb.set(SAMPLE_MEMBER_ID, 'listing', 'l-gone', true)
+    const listings = await get<{ id: string; title: string }[]>('/saved/listings')
+    const ids = (await get<SavedIds>('/saved/ids')).listings
+
+    expect(listings.map((l) => l.id)).toEqual(ids.filter((id) => id !== 'l-gone'))
+    expect(listings[0]).toHaveProperty('title')
   })
 
   it('returns saved posts with their live listing', async () => {
@@ -164,38 +188,55 @@ describe('mock saved API', () => {
   })
 })
 
+/** Conversations on the live contract: keyed by offer, text only; the client weaves in the offer's cards. */
 describe('mock messages API', () => {
-  const open = async (body: object) => (await apiClient.post<{ id: string }>('/conversations', body)).data.id
-  const thread = (id: string) => get<ConversationDetail>(`/conversations/${id}`)
+  const XBOX = 'o-xbox-accepted'
+  const MACBOOK = 'o-macbook-for-iphone'
+  const thread = (offerId: string) => fetchConversation(offerId)
 
-  it('opens one conversation per listing and pair, from an offer or a deal (ruling R6-5)', async () => {
-    const fromOffer = await open({ offerId: 'o-xbox-accepted' })
-    const fromDeal = await open({ transactionId: 't-o-xbox-accepted' })
-    expect(fromOffer).toBe('m-xbox')
-    expect(fromDeal).toBe('m-xbox')
+  it('answers in the server’s shape: keyed by offer, with text messages only', async () => {
+    const dto = (
+      await apiClient.get<{ success: true; data: Record<string, unknown> & { messages: { body: string }[] } }>(
+        `/conversations/${XBOX}`,
+      )
+    ).data
 
-    const fresh = await open({ offerId: 'o-ps4-counter' })
-    expect(fresh).not.toBe('m-xbox')
-    expect(await open({ offerId: 'o-ps4-counter' })).toBe(fresh)
+    expect(dto.success).toBe(true)
+    expect(dto.data).toMatchObject({ offerId: XBOX, listingId: expect.any(String) as unknown })
+    expect(Object.keys(dto.data.messages[0]!).sort()).toEqual([
+      'body',
+      'createdAt',
+      'deletedAt',
+      'editedAt',
+      'id',
+      'senderId',
+    ])
+  })
+
+  it('opens the conversation for an offer the member is part of, the first time it’s asked for (ruling R6-5)', async () => {
+    const fresh = await thread('o-ps4-counter')
+    expect(fresh).toMatchObject({ id: 'o-ps4-counter', offerId: 'o-ps4-counter' })
+    expect((await fetchConversations()).some((c) => c.id === 'o-ps4-counter')).toBe(true)
   })
 
   it('hides other people’s conversations', async () => {
     mockAuth.signInAs('u-zainab')
-    expect((await fail(thread('m-xbox'))).status).toBe(404)
+    expect((await fail(thread(XBOX))).status).toBe(404)
   })
 
-  it('stores a retried message once (FE-MSG-02)', async () => {
-    const send = () =>
-      apiClient.post<ChatMessage>('/conversations/m-xbox/messages', { clientId: 'client-1', body: 'See you at 3' })
-    const first = (await send()).data
-    const again = (await send()).data
+  it('takes a message as its text only', async () => {
+    const sent = (
+      await apiClient.post<{ data: { id: string; body: string } }>(`/conversations/${XBOX}/messages`, {
+        body: 'See you at 3',
+      })
+    ).data.data
 
-    expect(again.id).toBe(first.id)
-    expect((await thread('m-xbox')).messages.filter((m) => m.clientId === 'client-1')).toHaveLength(1)
+    expect(sent.body).toBe('See you at 3')
+    expect((await thread(XBOX)).messages.filter((m) => m.id === sent.id)).toHaveLength(1)
   })
 
   it('shows each offer version as a card with the offer’s current status (ruling R6-6)', async () => {
-    const { messages } = await thread('m-xbox')
+    const { messages } = await thread(XBOX)
     const cards = messages.filter((m) => m.kind === 'offer')
 
     expect(cards.map((c) => c.offer!.versionNumber)).toEqual([1, 2, 3])
@@ -205,60 +246,59 @@ describe('mock messages API', () => {
   })
 
   it('adds a card when an offer is countered', async () => {
-    expect((await thread('m-macbook')).messages.filter((m) => m.kind === 'offer')).toHaveLength(1)
+    expect((await thread(MACBOOK)).messages.filter((m) => m.kind === 'offer')).toHaveLength(1)
 
     // Acting as Chidi, the toolbar control has Tolu counter
     mockAuth.signInAs('u-chidi')
-    mockOffers.otherPartyCounters('o-macbook-for-iphone')
+    mockOffers.otherPartyCounters(MACBOOK)
     mockAuth.signInAs(SAMPLE_MEMBER_ID)
 
-    const cards = (await thread('m-macbook')).messages.filter((m) => m.kind === 'offer')
+    const cards = (await thread(MACBOOK)).messages.filter((m) => m.kind === 'offer')
     expect(cards).toHaveLength(2)
     expect(cards[1]!.offer).toMatchObject({ authorId: 'u-tolu', current: true, versionNumber: 2 })
     expect(cards[0]!.offer!.current).toBe(false)
   })
 
   it('hides moderated text and refuses sends once blocked (FE-MSG-06)', async () => {
-    const moderated = (await thread('m-xbox')).messages.find((m) => m.moderated)!
+    const moderated = (await thread(XBOX)).messages.find((m) => m.moderated)!
     expect(moderated.body).toBe('')
 
-    mockMessages.toggleBlockedByOther('m-xbox')
-    expect((await thread('m-xbox')).blocked).toBe('by-them')
-    const refused = await fail(
-      apiClient.post('/conversations/m-xbox/messages', { clientId: 'client-2', body: 'Hello?' }),
-    )
+    mockMessages.toggleBlockedByOther(XBOX)
+    expect((await thread(XBOX)).blocked).toBe('by-them')
+    const refused = await fail(apiClient.post(`/conversations/${XBOX}/messages`, { body: 'Hello?' }))
     expect(refused.status).toBe(403)
   })
 
   it('counts unread messages until the thread is read', async () => {
-    expect((await get<NotificationCounts>('/notifications/counts')).messages).toBe(1)
-    await apiClient.post('/conversations/m-macbook/read')
-    expect((await get<NotificationCounts>('/notifications/counts')).messages).toBe(0)
+    expect((await fetchNotificationCounts()).messages).toBe(1)
+    await apiClient.post(`/conversations/${MACBOOK}/read`)
+    expect((await fetchNotificationCounts()).messages).toBe(0)
   })
 })
 
+/** Notifications on the live contract: the server's five types, with what each is about. */
 describe('mock notifications API', () => {
   it('tells the other person when someone acts on an offer (MSG-03)', async () => {
     mockAuth.signInAs('u-zainab')
     await apiClient.post('/offers/o-switch-waiting/decline', {}, { headers: idempotencyHeaders('decline-switch') })
 
     mockAuth.signInAs(SAMPLE_MEMBER_ID)
-    expect((await get<AppNotification[]>('/notifications'))[0]).toMatchObject({
-      kind: 'OFFER_DECLINED',
+    expect((await fetchNotifications())[0]).toMatchObject({
+      kind: 'OFFER',
       title: 'Zainab M. declined your offer',
       link: '/offers/o-switch-waiting',
       read: false,
     })
   })
 
-  it('marks one or all as read', async () => {
-    const unread = async () => (await get<NotificationCounts>('/notifications/counts')).notifications
+  it('marks one, then every one, as read', async () => {
+    const unread = async () => (await fetchNotificationCounts()).notifications
     expect(await unread()).toBe(2)
 
     await apiClient.post('/notifications/n-ps4/read')
     expect(await unread()).toBe(1)
 
-    await apiClient.post('/notifications/read-all')
+    await markAllRead()
     expect(await unread()).toBe(0)
   })
 })

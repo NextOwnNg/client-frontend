@@ -2,9 +2,30 @@ import { screen, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
 import { routes } from '@/app/router'
-import { runtimeConfig } from '@/mocks/fixtures/config'
 import { server } from '@/test/msw/server'
 import { renderWithProviders } from '@/test/utils'
+
+/** `GET /config` once operations sets contacts and channels (staging has none yet). */
+function configWithContacts() {
+  server.use(
+    http.get('*/api/v1/config', () =>
+      HttpResponse.json({
+        success: true,
+        request_id: 'r',
+        data: {
+          termsVersion: '2026-10-pilot',
+          support: { email: 'support@nextown.example', phone: '+234 000 000 0000', whatsapp: '2340000000000' },
+          socialLinks: [
+            { network: 'instagram', handle: '@nextown', url: 'https://example.com/nextown/instagram' },
+            { network: 'x', handle: '@nextown', url: 'https://example.com/nextown/x' },
+            { network: 'tiktok', handle: '@nextown', url: 'https://example.com/nextown/tiktok' },
+            { network: 'facebook', handle: 'NextOwn', url: 'https://example.com/nextown/facebook' },
+          ],
+        },
+      }),
+    ),
+  )
+}
 
 const footer = async () => {
   renderWithProviders(routes, { initialPath: '/' })
@@ -14,6 +35,7 @@ const footer = async () => {
 
 describe('Site footer', () => {
   it('lists support contacts from config, without support hours', async () => {
+    configWithContacts()
     const contact = within(await footer()).getByRole('navigation', { name: 'Contact support' })
 
     expect(await within(contact).findByRole('link', { name: 'support@nextown.example' })).toHaveAttribute(
@@ -33,6 +55,7 @@ describe('Site footer', () => {
   })
 
   it('links each social channel, named for screen readers and opening in a new tab', async () => {
+    configWithContacts()
     const channels = await within(await footer()).findByRole('list', { name: 'NextOwn on social media' })
     const instagram = within(channels).getByRole('link', { name: 'Instagram: @nextown (opens in a new tab)' })
 
@@ -49,9 +72,7 @@ describe('Site footer', () => {
   })
 
   it('shows only what config provides: no contacts or channels, no empty rows', async () => {
-    server.use(
-      http.get('*/config', () => HttpResponse.json({ ...runtimeConfig, support: undefined, social: undefined })),
-    )
+    // The mock answers like staging: contacts null, no social links
     const contact = within(await footer()).getByRole('navigation', { name: 'Contact support' })
 
     expect(within(contact).queryAllByRole('link')).toHaveLength(0)

@@ -1,9 +1,9 @@
 import { http, HttpResponse, type RequestHandler } from 'msw'
 import { apiBaseUrl } from '@/lib/env'
-import { authDb } from '@/mocks/db/auth'
 import { listingsDb } from '@/mocks/db/listings'
 import { promotionsDb } from '@/mocks/db/promotions'
 import { network } from '@/mocks/handlers/network'
+import { mockViewer } from '@/mocks/viewer'
 
 const API = apiBaseUrl
 
@@ -15,7 +15,7 @@ export const promotionsHandlers: RequestHandler[] = [
   http.post(`${API}/listings/:id/promotion`, async ({ params, request }) => {
     const failure = await network()
     if (failure) return failure
-    const me = authDb.current()
+    const me = mockViewer()
     if (!me) return authRequired()
     if (me.restricted) return json(403, 'ACCOUNT_RESTRICTED', 'Your account can’t promote listings right now')
 
@@ -37,7 +37,7 @@ export const promotionsHandlers: RequestHandler[] = [
   http.get(`${API}/promotions/:id`, async ({ params }) => {
     const failure = await network()
     if (failure) return failure
-    const me = authDb.current()
+    const me = mockViewer()
     if (!me) return authRequired()
     const promotion = promotionsDb.get(String(params.id), me.id)
     // Someone else's promotion reads as not found, like any private record (QA-16)

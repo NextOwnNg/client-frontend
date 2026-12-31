@@ -6,6 +6,8 @@ import { RootLayout } from '@/app/layouts/RootLayout'
 import { PageError, RootError } from '@/app/RouteError'
 import { useMockApi } from '@/lib/env'
 import { NotFoundPage } from '@/pages/NotFoundPage'
+import { AreaRoute } from '@/app/AreaRoute'
+import type { Area } from '@/lib/features'
 import { HomePage } from '@/pages/public/HomePage'
 
 const devRoutes: RouteObject[] = import.meta.env.DEV
@@ -33,6 +35,12 @@ const mockCheckoutRoutes: RouteObject[] =
     : []
 
 /** Help and policy pages: public, each its own small chunk (PRD §6.1). */
+/** A route in an area that may be hidden in production (src/lib/features.ts): not found there, normal elsewhere. */
+const gated = (area: Area, route: RouteObject): RouteObject => ({
+  element: <AreaRoute area={area} />,
+  children: [route],
+})
+
 const helpPages: { path: string; load: () => Promise<{ Component: React.ComponentType }> }[] = [
   { path: 'support', load: async () => ({ Component: (await import('@/pages/public/SupportPage')).SupportPage }) },
   {
@@ -74,22 +82,25 @@ export const routes: RouteObject[] = [
                 path: 'users/:id',
                 lazy: async () => ({ Component: (await import('@/pages/public/ProfilePage')).ProfilePage }),
               },
-              {
+              gated('promotion', {
                 path: 'promoted',
                 lazy: async () => ({ Component: (await import('@/pages/public/PromotedPage')).PromotedPage }),
-              },
-              { path: 'feed', lazy: async () => ({ Component: (await import('@/pages/public/FeedPage')).FeedPage }) },
+              }),
+              gated('feed', {
+                path: 'feed',
+                lazy: async () => ({ Component: (await import('@/pages/public/FeedPage')).FeedPage }),
+              }),
               ...helpPages.map(({ path, load }) => ({ path, lazy: load })),
               {
                 Component: RequireAuth,
                 children: [
                   { path: 'me', lazy: async () => ({ Component: (await import('@/pages/member/MePage')).MePage }) },
-                  {
+                  gated('promotion', {
                     path: 'promotions/:id/return',
                     lazy: async () => ({
                       Component: (await import('@/pages/member/PromotionReturnPage')).PromotionReturnPage,
                     }),
-                  },
+                  }),
                   ...mockCheckoutRoutes,
                   {
                     path: 'me/listings',
@@ -137,10 +148,10 @@ export const routes: RouteObject[] = [
                     path: 'transactions/:id/review',
                     lazy: async () => ({ Component: (await import('@/pages/member/ReviewPage')).ReviewPage }),
                   },
-                  {
+                  gated('myReviews', {
                     path: 'me/reviews',
                     lazy: async () => ({ Component: (await import('@/pages/member/MyReviewsPage')).MyReviewsPage }),
-                  },
+                  }),
                   {
                     path: 'transactions/:id',
                     lazy: async () => ({ Component: (await import('@/pages/member/TransactionPage')).TransactionPage }),
@@ -151,7 +162,7 @@ export const routes: RouteObject[] = [
                       Component: (await import('@/pages/member/OfferComposerPage')).OfferComposerPage,
                     }),
                   },
-                  {
+                  gated('messages', {
                     path: 'messages',
                     lazy: async () => ({ Component: (await import('@/pages/member/MessagesPage')).MessagesLayout }),
                     children: [
@@ -168,25 +179,25 @@ export const routes: RouteObject[] = [
                         }),
                       },
                     ],
-                  },
-                  {
+                  }),
+                  gated('notifications', {
                     path: 'notifications',
                     lazy: async () => ({
                       Component: (await import('@/pages/member/NotificationsPage')).NotificationsPage,
                     }),
-                  },
-                  {
+                  }),
+                  gated('saved', {
                     path: 'saved',
                     lazy: async () => ({ Component: (await import('@/pages/member/SavedPage')).SavedPage }),
-                  },
-                  {
+                  }),
+                  gated('myReports', {
                     path: 'me/reports',
                     lazy: async () => ({ Component: (await import('@/pages/member/MyReportsPage')).MyReportsPage }),
-                  },
-                  {
+                  }),
+                  gated('appeals', {
                     path: 'appeal',
                     lazy: async () => ({ Component: (await import('@/pages/member/AppealPage')).AppealPage }),
-                  },
+                  }),
                   {
                     path: 'report/:type/:id',
                     lazy: async () => ({ Component: (await import('@/pages/member/ReportPage')).ReportPage }),

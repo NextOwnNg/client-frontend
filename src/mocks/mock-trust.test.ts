@@ -1,14 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { isApiError } from '@/lib/api/api-error'
+import { fetchConversation } from '@/features/messages/api'
 import { apiClient, idempotencyHeaders } from '@/lib/api/client'
 import { mockAuth, SAMPLE_MEMBER_ID } from '@/mocks/db/auth'
 import { mockMessages } from '@/mocks/db/messages'
 import { mockTrust } from '@/mocks/db/trust'
 import type {
-  Appeal,
   BlockedPerson,
-  CaseReport,
-  ConversationDetail,
   FeedComment,
   FeedPost,
   ListingDetail,
@@ -16,9 +14,10 @@ import type {
   MediaRef,
   NewReport,
   Paginated,
-  ReportReceipt,
   ReportTarget,
 } from '@/types/api'
+import { publicGet } from '@/test/public-api'
+import type { AppealResponseDto, MemberReportResponseDto, ReportResponseDto } from '@/lib/api/generated/types.gen'
 
 const fail = (promise: Promise<unknown>) =>
   promise.then(
@@ -31,14 +30,20 @@ const fail = (promise: Promise<unknown>) =>
     },
   )
 
-const get = async <T>(path: string) => (await apiClient.get<T>(path)).data
+/** The payload, from the envelope when there is one (the feed answers in it, like the server). */
+const get = async <T>(path: string) => {
+  const body = (await apiClient.get<{ success?: boolean; data: T } | T>(path)).data
+  return (typeof body === 'object' && body !== null && 'success' in body ? body.data : body) as T
+}
+/** `/me` is on the live contract: wrapped as `{ success, data, request_id }`. */
+const getMe = async () => (await apiClient.get<{ data: Me }>('/me')).data.data
+/** `POST /reports` on the live contract: a reason code, and `{ reportId, caseId, duplicated }` back. */
 const report = (input: Partial<NewReport>) =>
-  apiClient.post<ReportReceipt>('/reports', {
+  apiClient.post<{ data: ReportResponseDto }>('/reports', {
     targetType: 'listing',
     targetId: 'l3',
-    reason: 'SCAM',
+    reasonCode: 'SCAM_OR_FRAUD',
     description: '',
-    evidenceIds: [],
     ...input,
   })
 
@@ -64,17 +69,28 @@ describe('mock reports API (TRU-03)', () => {
   })
 
   it('returns a case reference, and the same one for a repeat while it is open', async () => {
-    const first = await report({ reason: 'SCAM' })
-    const again = await report({ reason: 'MISLEADING', description: 'Same listing again' })
+    const first = await report({ reasonCode: 'SCAM_OR_FRAUD' })
+    const again = await report({ reasonCode: 'MISLEADING_LISTING', description: 'Same listing again' })
 
     expect(first.status).toBe(201)
-    expect(first.data.report.caseRef).toMatch(/^NX-\d{6}$/)
-    expect(again.status).toBe(200)
-    expect(again.data).toMatchObject({ duplicate: true, report: { caseRef: first.data.report.caseRef } })
+    expect(first.data.data).toMatchObject({ duplicated: false, caseId: expect.stringMatching(/^NX-\d{6}$/) as unknown })
+    // A repeat is a 201 with duplicated: true, as on staging (roadmap fact 13)
+    expect(again.status).toBe(201)
+    expect(again.data.data).toMatchObject({
+      duplicated: true,
+      caseId: first.data.data.caseId,
+      reportId: first.data.data.reportId,
+    })
+  })
+
+  it('serves the live reason codes', async () => {
+    const codes = (await apiClient.get<{ data: { code: string }[] }>('/reports/reason-codes')).data.data
+
+    expect(codes.map((c) => c.code)).toEqual(expect.arrayContaining(['SCAM_OR_FRAUD', 'NO_SHOW', 'OTHER']))
   })
 
   it('needs words for "Something else"', async () => {
-    const error = await fail(report({ reason: 'OTHER', description: 'hm' }))
+    const error = await fail(report({ reasonCode: 'OTHER', description: 'hm' }))
 
     expect(error.status).toBe(422)
     expect(error.fieldErrors?.description).toBeDefined()
@@ -87,6 +103,14 @@ describe('mock reports API (TRU-03)', () => {
     expect((await fail(get('/reports/target/conversation/m-xbox'))).status).toBe(404)
   })
 
+  it('takes a comment on your own post with its post and comment ID, and refuses your own comment', async () => {
+    const sent = await report({ targetType: 'feed' as never, targetId: 'p-iphone', commentId: 'c-4' } as never)
+    expect(sent.status).toBe(201)
+
+    const own = await fail(report({ targetType: 'feed' as never, targetId: 'p-iphone', commentId: 'c-5' } as never))
+    expect(own.status).toBe(422)
+  })
+
   it('refuses a report of your own listing', async () => {
     const error = await fail(report({ targetId: 'l1' }))
 
@@ -94,34 +118,29 @@ describe('mock reports API (TRU-03)', () => {
   })
 
   it('lists my cases newest first, with status only and the deal disputes too (FE-TRU-03)', async () => {
-    await report({ reason: 'SCAM' })
+    await report({ reasonCode: 'SCAM_OR_FRAUD' })
     await apiClient.post(
       '/transactions/t-o-xbox-accepted/dispute',
-      { category: 'NO_SHOW', description: 'They did not come to the meeting point.', evidenceIds: [] },
+      { category: 'NO_SHOW', statement: 'They did not come to the meeting point.', expectedVersion: 1 },
       { headers: idempotencyHeaders('dispute-1') },
     )
-    const cases = await get<CaseReport[]>('/me/reports')
+    const cases = await get<MemberReportResponseDto[]>('/reports')
 
-    expect(cases[0]).toMatchObject({ targetType: 'transaction', reason: 'NO_SHOW', status: 'RECEIVED' })
-    expect(cases[1]).toMatchObject({ targetType: 'listing', targetLabel: 'PS5 Disc Edition' })
+    expect(cases[0]).toMatchObject({ targetType: 'transaction', reasonCode: 'NO_SHOW', status: 'RECEIVED' })
+    expect(cases[1]).toMatchObject({ targetType: 'listing', targetId: 'l3' })
     expect(cases).toHaveLength(5)
     for (const c of cases) {
       expect(c).not.toHaveProperty('moderatorNote')
       expect(c).not.toHaveProperty('description')
+      expect(c).not.toHaveProperty('targetLabel')
     }
   })
 
   it('moves a case on when moderators act', async () => {
-    await report({ reason: 'SCAM' })
+    await report({ reasonCode: 'SCAM_OR_FRAUD' })
     mockTrust.advanceNewestReport(SAMPLE_MEMBER_ID)
 
-    expect((await get<CaseReport[]>('/me/reports'))[0]!.status).toBe('IN_REVIEW')
-  })
-
-  it('blocks the author alongside the report when asked', async () => {
-    await report({ targetType: 'comment', targetId: 'c-1', reason: 'HARASSMENT', alsoBlock: true })
-
-    expect((await get<BlockedPerson[]>('/me/blocks')).map((p) => p.id)).toEqual(['u-amaka'])
+    expect((await get<MemberReportResponseDto[]>('/reports'))[0]!.status).toBe('IN_REVIEW')
   })
 })
 
@@ -138,16 +157,16 @@ describe('mock blocks API (DSC-08, QA-18)', () => {
   it('closes the chat both ways, and reopens it on unblock', async () => {
     await apiClient.put('/me/blocks/u-chidi')
 
-    expect((await get<ConversationDetail>('/conversations/m-xbox')).blocked).toBe('by-me')
+    expect((await fetchConversation('o-xbox-accepted')).blocked).toBe('by-me')
     mockAuth.signInAs('u-chidi')
-    expect((await get<ConversationDetail>('/conversations/m-xbox')).blocked).toBe('by-them')
-    const error = await fail(apiClient.post('/conversations/m-xbox/messages', { clientId: 'c1', body: 'Hello?' }))
+    expect((await fetchConversation('o-xbox-accepted')).blocked).toBe('by-them')
+    const error = await fail(apiClient.post('/conversations/o-xbox-accepted/messages', { body: 'Hello?' }))
     expect(error.status).toBe(403)
     expect(error.code).toBe('BLOCKED')
 
     mockAuth.signInAs(SAMPLE_MEMBER_ID)
     await apiClient.delete('/me/blocks/u-chidi')
-    expect((await get<ConversationDetail>('/conversations/m-xbox')).blocked).toBe('none')
+    expect((await fetchConversation('o-xbox-accepted')).blocked).toBe('none')
   })
 
   it('refuses a new offer to someone who blocked you', async () => {
@@ -172,13 +191,7 @@ describe('mock blocks API (DSC-08, QA-18)', () => {
     expect(error.status).toBe(403)
     expect(error.code).toBe('BLOCKED')
     // The listing doesn't say the seller blocked you
-    expect((await get<ListingDetail>('/listings/l3')).viewer).toEqual({ blockedSeller: false })
-  })
-
-  it('tells the listing page when you blocked the seller', async () => {
-    await apiClient.put('/me/blocks/u-amaka')
-
-    expect((await get<ListingDetail>('/listings/l3')).viewer).toEqual({ blockedSeller: true })
+    expect(await publicGet<ListingDetail>('/listings/l3')).not.toHaveProperty('viewer')
   })
 
   it('hides their posts and comments from you', async () => {
@@ -191,25 +204,27 @@ describe('mock blocks API (DSC-08, QA-18)', () => {
   it('keeps the other person’s side of a blocked thread toggleable from the dev tools', async () => {
     mockMessages.toggleBlockedByOther('m-xbox')
 
-    expect((await get<ConversationDetail>('/conversations/m-xbox')).blocked).toBe('by-them')
+    expect((await fetchConversation('o-xbox-accepted')).blocked).toBe('by-them')
   })
 })
 
 describe('mock appeals API (ruling R7-5)', () => {
-  const appeal = (message: string) => apiClient.post<Appeal>('/me/appeal', { message })
+  const appeal = (statement: string) => apiClient.post<{ data: AppealResponseDto }>('/me/appeal', { statement })
+  const mine = async () => (await apiClient.get<{ data: AppealResponseDto | null }>('/me/appeal')).data.data
 
   it('has nothing to appeal while the account is in good standing', async () => {
+    expect(await mine()).toBeNull()
     expect((await fail(appeal('Please look at my account again, thank you.'))).code).toBe('NOT_RESTRICTED')
   })
 
-  it('records one appeal with a case reference, shown on /me', async () => {
+  it('records one appeal with a case reference, read back from GET /me/appeal, not /me', async () => {
     mockAuth.setRestricted(true)
-    expect((await fail(appeal('Too short'))).status).toBe(422)
+    expect((await fail(appeal('Too short'))).fieldErrors?.statement).toBeDefined()
 
     const { data } = await appeal('I think the listing was flagged by mistake. It is my own phone.')
-    expect(data.caseRef).toMatch(/^NX-\d{6}$/)
-    expect(data.status).toBe('RECEIVED')
-    expect((await get<Me>('/me')).appeal?.caseRef).toBe(data.caseRef)
+    expect(data.data).toMatchObject({ caseRef: expect.stringMatching(/^NX-\d{6}$/) as unknown, status: 'open' })
+    expect(await mine()).toEqual(data.data)
+    expect(await getMe()).not.toHaveProperty('appeal')
 
     const second = await fail(appeal('Following up on my earlier request, please review.'))
     expect(second.status).toBe(409)
@@ -222,15 +237,16 @@ describe('mock profile photos (FE-SET-01)', () => {
     const file = new File([new Uint8Array([1, 2, 3])], 'me.jpg', { type: 'image/jpeg' })
     const form = new FormData()
     form.append('file', file)
-    const media = (await apiClient.post<MediaRef>('/media', form)).data
+    const media = (await apiClient.post<{ data: MediaRef }>('/media', form)).data.data
 
-    const me = (await apiClient.patch<Me>('/me', { avatarId: media.id })).data
-    expect(me.avatarUrl).toBe(media.url)
-    expect((await get<{ avatarUrl?: string }>(`/users/${SAMPLE_MEMBER_ID}`)).avatarUrl).toBe(media.url)
-    expect((await get<ListingDetail>('/listings/l1')).seller.avatarUrl).toBe(media.url)
+    // Like the server, /me carries no photo address: public people do
+    const me = (await apiClient.patch<{ data: Me }>('/me', { avatarId: media.id })).data.data
+    expect(me.avatarUrl).toBeUndefined()
+    expect((await publicGet<{ avatarUrl?: string }>(`/users/${SAMPLE_MEMBER_ID}`)).avatarUrl).toBe(media.url)
+    expect((await publicGet<ListingDetail>('/listings/l1')).seller.avatarUrl).toBe(media.url)
 
     await apiClient.patch('/me', { avatarId: null })
-    expect((await get<Me>('/me')).avatarUrl).toBeUndefined()
+    expect((await publicGet<{ avatarUrl?: string }>(`/users/${SAMPLE_MEMBER_ID}`)).avatarUrl).toBeUndefined()
   })
 
   it('refuses a photo that was never uploaded', async () => {

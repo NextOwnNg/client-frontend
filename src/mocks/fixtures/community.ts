@@ -1,4 +1,4 @@
-import type { AppNotification, SavedIds } from '@/types/api'
+import type { AppNotification, NotificationKind, SavedIds } from '@/types/api'
 
 /**
  * FICTIONAL feed posts, comments, chats, saves and alerts for the sample member (Tolu A.), so every
@@ -172,12 +172,13 @@ export function seedConversations(): { conversations: StoredConversation[]; mess
   }
 }
 
-type SeedNotification = AppNotification & { userId: string }
+/** The mock keeps its own finer kinds; its handler groups them into the server's types. */
+type SeedNotification = Omit<AppNotification, 'kind'> & { kind: NotificationKind; userId: string }
 
 export function seedNotifications(): SeedNotification[] {
   const n = (
     id: string,
-    kind: AppNotification['kind'],
+    kind: NotificationKind,
     hoursAgo: number,
     title: string,
     link: string,

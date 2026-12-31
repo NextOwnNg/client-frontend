@@ -19,9 +19,13 @@ export const copy = {
   chatNote: 'Accept or counter through an offer card so the agreed terms are recorded.',
   handoverNotice:
     'Inspect the items before exchanging. Payment is arranged directly between you and the other person. NextOwn does not hold or independently verify payment in this pilot.',
+  waking: 'Connecting to NextOwn… this can take a few seconds.',
   offline: "You're offline. You can keep browsing what's loaded. Offers and confirmations need a connection.",
 } as const
 
 /** PRD §10.1 dispute copy, with the case reference filled in. */
-export const disputeRecorded = (caseRef: string) =>
-  `We have recorded your report. Your case reference is ${caseRef}. Support will review the information.`
+/** FE-TRX-08. The case reference sentence only once support has opened a case. */
+export const disputeRecorded = (caseRef?: string) =>
+  caseRef
+    ? `We have recorded your report. Your case reference is ${caseRef}. Support will review the information.`
+    : 'We have recorded your report. Support will review the information.'

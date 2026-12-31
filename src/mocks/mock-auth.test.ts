@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { isApiError } from '@/lib/api/api-error'
 import { apiClient } from '@/lib/api/client'
 import { mockAuth, SAMPLE_CODE, SAMPLE_MEMBER_EMAIL, SAMPLE_PASSWORD } from '@/mocks/db/auth'
 import type { ListingSummary, Me, Paginated, PublicProfile } from '@/types/api'
+import { publicGet } from '@/test/public-api'
 
 const NEW_EMAIL = 'ada@example.com'
 const PASSWORD = 'correct horse'
@@ -18,103 +19,140 @@ const fail = (promise: Promise<unknown>) =>
     },
   )
 
-const signUp = (email: string, password = PASSWORD) => apiClient.post('/auth/signup', { email, password })
-const verify = (email: string, code: string) =>
-  apiClient.post<{ user: Me; isNew: boolean }>('/auth/email/verify', { email, code })
-const signIn = (email: string, password: string) => apiClient.post<{ user: Me }>('/auth/login', { email, password })
+type Envelope<T> = { success: true; data: T; request_id: string }
+type Challenge = {
+  emailVerificationRequired: true
+  challengeToken: string
+  resendAfterSeconds: number
+  next_step: 'verify_email'
+}
+type Session = { user: Me; isNew: boolean; next_step: 'complete_profile' | 'ready' }
+type ResetRequested = { challengeToken: string | null; resendAfterSeconds: number; next_step: string }
 
-async function signInNew() {
-  await signUp(NEW_EMAIL)
-  return (await verify(NEW_EMAIL, SAMPLE_CODE)).data
+const session = (body: Record<string, unknown>) => apiClient.post<Envelope<Challenge | Session>>('/auth/session', body)
+const signUp = async (email: string, password = PASSWORD) =>
+  (await session({ email, password, createAccount: true })).data.data as Challenge
+const signIn = async (email: string, password: string) => (await session({ email, password })).data.data
+const verify = (challengeToken: string, code: string) =>
+  apiClient.post<Envelope<Session>>('/auth/email-verification/verify', { challengeToken, code })
+const resetRequest = async (email: string) =>
+  (await apiClient.post<Envelope<ResetRequested>>('/auth/password/reset/request', { email })).data.data
+const me = async () => (await apiClient.get<Envelope<Me>>('/me')).data.data
+
+/** Moves the mock's clock past the 60-second resend wait. */
+function afterCooldown() {
+  vi.setSystemTime(Date.now() + 61_000)
 }
 
-describe('mock auth API', () => {
-  it('starts an account with a 60 second resend wait', async () => {
-    const res = await signUp(NEW_EMAIL)
+async function signInNew() {
+  const { challengeToken } = await signUp(NEW_EMAIL)
+  return (await verify(challengeToken, SAMPLE_CODE)).data.data
+}
 
-    expect(res.status).toBe(202)
-    expect(res.data).toEqual({ resendAfterSeconds: 60 })
-  })
+beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }))
+afterEach(() => vi.useRealTimers())
 
-  it('answers sign-up the same way for a known and an unknown email', async () => {
-    const known = await signUp(SAMPLE_MEMBER_EMAIL)
-    const unknown = await signUp(NEW_EMAIL)
+describe('mock auth API (live contract)', () => {
+  it('answers a new account with an email challenge and a 60 second wait, wrapped like the server', async () => {
+    const res = await session({ email: NEW_EMAIL, password: PASSWORD, createAccount: true })
 
-    expect(known.status).toBe(unknown.status)
-    expect(known.data).toEqual(unknown.data)
+    expect(res.data).toMatchObject({ success: true, request_id: expect.any(String) as string })
+    expect(res.data.data).toEqual({
+      emailVerificationRequired: true,
+      challengeToken: expect.any(String) as string,
+      resendAfterSeconds: 60,
+      next_step: 'verify_email',
+    })
   })
 
   it('rejects a malformed email and a short password', async () => {
-    const error = await fail(signUp('not-an-email', 'short'))
+    const error = await fail(session({ email: 'not-an-email', password: 'short', createAccount: true }))
 
     expect(error.code).toBe('VALIDATION_ERROR')
     expect(error.fieldErrors?.email).toBeTruthy()
     expect(error.fieldErrors?.password).toBeTruthy()
   })
 
-  it('rate-limits the fourth code for one email within 10 minutes', async () => {
-    await signUp(NEW_EMAIL)
-    for (let i = 0; i < 2; i++) await apiClient.post('/auth/email/resend', { email: NEW_EMAIL })
-    const error = await fail(apiClient.post('/auth/email/resend', { email: NEW_EMAIL }))
+  it('refuses another code within the wait, then sends one with the same token', async () => {
+    const { challengeToken } = await signUp(NEW_EMAIL)
+    const early = await fail(apiClient.post('/auth/email-verification/resend', { challengeToken }))
+    expect(early.status).toBe(429)
+    expect(early.code).toBe('EMAIL_VERIFICATION_RESEND_LIMIT')
 
-    expect(error.status).toBe(429)
-    expect(error.code).toBe('RATE_LIMITED')
-    expect(error.retryAfterSeconds).toBeGreaterThan(0)
+    afterCooldown()
+    const { data } = await apiClient.post<Envelope<{ resendAfterSeconds: number }>>('/auth/email-verification/resend', {
+      challengeToken,
+    })
+    expect(data.data).toEqual({ challengeToken, resendAfterSeconds: 60, next_step: 'verify_email' })
+    expect((await verify(challengeToken, SAMPLE_CODE)).status).toBe(200)
   })
 
-  it('rejects a wrong code, then locks the code after five wrong tries', async () => {
-    await signUp(NEW_EMAIL)
-    const wrong = await fail(verify(NEW_EMAIL, '000000'))
-    expect(wrong.status).toBe(422)
-    expect(wrong.code).toBe('OTP_INVALID')
+  it('answers a wrong code and an unknown token with 401 OTP_INVALID, and locks after five wrong tries', async () => {
+    const { challengeToken } = await signUp(NEW_EMAIL)
+    const wrong = await fail(verify(challengeToken, '000000'))
+    expect(wrong).toMatchObject({ status: 401, code: 'OTP_INVALID' })
+    expect((await fail(verify('no-such-token', SAMPLE_CODE))).code).toBe('OTP_INVALID')
 
-    for (let i = 0; i < 3; i++) await fail(verify(NEW_EMAIL, '000000'))
-    const locked = await fail(verify(NEW_EMAIL, '000000'))
+    for (let i = 0; i < 3; i++) await fail(verify(challengeToken, '000000'))
+    const locked = await fail(verify(challengeToken, '000000'))
     expect(locked.status).toBe(429)
-    expect(locked.code).toBe('RATE_LIMITED')
-
-    // Even the right code is refused once locked
-    expect((await fail(verify(NEW_EMAIL, SAMPLE_CODE))).status).toBe(429)
+    expect((await fail(verify(challengeToken, SAMPLE_CODE))).status).toBe(429)
   })
 
-  it('reports an expired code', async () => {
-    await signUp(NEW_EMAIL)
+  it('refuses an expired code with OTP_EXPIRED', async () => {
+    const { challengeToken } = await signUp(NEW_EMAIL)
     mockAuth.expireCodes()
-    const error = await fail(verify(NEW_EMAIL, SAMPLE_CODE))
 
-    expect(error.code).toBe('OTP_EXPIRED')
+    expect((await fail(verify(challengeToken, SAMPLE_CODE))).code).toBe('OTP_EXPIRED')
   })
 
-  it('confirms a new email as a signed-in account that still needs onboarding', async () => {
-    const { user, isNew } = await signInNew()
+  it('confirms a new email as a signed-in account that still needs onboarding, with CSRF headers', async () => {
+    const { challengeToken } = await signUp(NEW_EMAIL)
+    const res = await verify(challengeToken, SAMPLE_CODE)
 
-    expect(isNew).toBe(true)
-    expect(user).toMatchObject({ email: NEW_EMAIL, onboarded: false, phoneLast4: null })
-    expect((await apiClient.get<Me>('/me')).data.id).toBe(user.id)
+    expect(res.data.data).toMatchObject({ isNew: true, next_step: 'complete_profile', user: { email: NEW_EMAIL } })
+    expect(res.headers['x-csrf-token']).toBeTruthy()
+    expect((await me()).id).toBe(res.data.data.user.id)
   })
 
-  it('signs the sample member in with their password', async () => {
-    const { data } = await signIn(SAMPLE_MEMBER_EMAIL, SAMPLE_PASSWORD)
+  it('signs the sample member in, ready to go', async () => {
+    const res = await session({ email: SAMPLE_MEMBER_EMAIL, password: SAMPLE_PASSWORD })
+    const data = res.data.data as Session
 
-    expect(data.user.onboarded).toBe(true)
-    expect(data.user.displayName).toBe('Tolu A.')
+    expect(data).toMatchObject({ isNew: false, next_step: 'ready', user: { displayName: 'Tolu A.' } })
+    expect(res.headers['x-csrf-token']).toBeTruthy()
+    expect(res.headers['x-refresh-csrf-token']).toBeTruthy()
     expect(JSON.stringify(data)).not.toContain(SAMPLE_PASSWORD)
   })
 
-  it('refuses a wrong password and an unknown email the same way', async () => {
-    const wrong = await fail(signIn(SAMPLE_MEMBER_EMAIL, 'wrong password'))
-    const unknown = await fail(signIn('nobody@example.com', 'wrong password'))
-
-    expect(wrong.status).toBe(401)
-    expect(wrong.code).toBe('INVALID_CREDENTIALS')
-    expect(unknown.code).toBe(wrong.code)
+  it('answers a wrong password with INVALID_CREDENTIALS and an unknown email with ACCOUNT_NOT_FOUND', async () => {
+    expect(await fail(signIn(SAMPLE_MEMBER_EMAIL, 'wrong password'))).toMatchObject({
+      status: 401,
+      code: 'INVALID_CREDENTIALS',
+    })
+    expect(await fail(signIn('nobody@example.com', 'wrong password'))).toMatchObject({
+      status: 401,
+      code: 'ACCOUNT_NOT_FOUND',
+    })
   })
 
-  it('asks for the email to be confirmed before signing in, only once the password is right', async () => {
+  it('sends an unverified account back to its email code, within the wait as a 429', async () => {
     await signUp(NEW_EMAIL)
+    expect((await fail(signIn(NEW_EMAIL, PASSWORD))).code).toBe('EMAIL_VERIFICATION_RESEND_LIMIT')
 
-    expect((await fail(signIn(NEW_EMAIL, 'wrong password'))).code).toBe('INVALID_CREDENTIALS')
-    expect((await fail(signIn(NEW_EMAIL, PASSWORD))).code).toBe('EMAIL_UNVERIFIED')
+    afterCooldown()
+    expect(await signIn(NEW_EMAIL, PASSWORD)).toMatchObject({ next_step: 'verify_email' })
+  })
+
+  it('asks for a new code by email after a reload, and 404s an unknown email', async () => {
+    await signUp(NEW_EMAIL)
+    afterCooldown()
+    const res = await apiClient.post<Envelope<Challenge>>('/auth/email-verification/request', { email: NEW_EMAIL })
+    expect(res.status).toBe(202)
+    expect((await verify(res.data.data.challengeToken, SAMPLE_CODE)).status).toBe(200)
+
+    const unknown = await fail(apiClient.post('/auth/email-verification/request', { email: 'nobody@example.com' }))
+    expect(unknown).toMatchObject({ status: 404, code: 'ACCOUNT_NOT_FOUND' })
   })
 
   it('slows down repeated wrong passwords', async () => {
@@ -123,18 +161,42 @@ describe('mock auth API', () => {
     expect((await fail(signIn(SAMPLE_MEMBER_EMAIL, SAMPLE_PASSWORD))).status).toBe(429)
   })
 
-  it('resets a password with an emailed code and signs the member in', async () => {
-    const asked = await apiClient.post('/auth/password/forgot', { email: SAMPLE_MEMBER_EMAIL })
-    const unknown = await apiClient.post('/auth/password/forgot', { email: 'nobody@example.com' })
-    expect(asked.data).toEqual(unknown.data)
-
-    const { data } = await apiClient.post<{ user: Me }>('/auth/password/reset', {
-      email: SAMPLE_MEMBER_EMAIL,
-      code: SAMPLE_CODE,
-      password: 'a new password',
+  it('gives a known email a reset token and an unknown one a null token', async () => {
+    expect(await resetRequest(SAMPLE_MEMBER_EMAIL)).toMatchObject({
+      challengeToken: expect.any(String) as string,
+      resendAfterSeconds: 60,
+      next_step: 'verify_password_reset',
     })
-    expect(data.user.email).toBe(SAMPLE_MEMBER_EMAIL)
+    expect(await resetRequest('nobody@example.com')).toEqual({
+      emailPasswordResetRequested: true,
+      challengeToken: null,
+      resendAfterSeconds: 0,
+      next_step: 'check_email',
+    })
+  })
+
+  it('replaces the reset token on resend, and changes the password without signing in', async () => {
+    const first = (await resetRequest(SAMPLE_MEMBER_EMAIL)).challengeToken!
+    expect((await fail(apiClient.post('/auth/password/reset/resend', { challengeToken: first }))).code).toBe(
+      'PASSWORD_RESET_RESEND_LIMIT',
+    )
+
+    afterCooldown()
+    const { data } = await apiClient.post<Envelope<{ challengeToken: string }>>('/auth/password/reset/resend', {
+      challengeToken: first,
+    })
+    const second = data.data.challengeToken
+    expect(second).not.toBe(first)
+
+    const complete = (challengeToken: string) =>
+      apiClient.post('/auth/password/reset/complete', { challengeToken, code: SAMPLE_CODE, password: 'a new password' })
+    expect((await fail(complete(first))).code).toBe('OTP_INVALID')
+    const done = await complete(second)
+    expect((done.data as { data: unknown }).data).toEqual({ passwordResetComplete: true, next_step: 'sign_in' })
+
+    expect((await fail(apiClient.get('/me'))).status).toBe(401)
     expect((await fail(signIn(SAMPLE_MEMBER_EMAIL, SAMPLE_PASSWORD))).code).toBe('INVALID_CREDENTIALS')
+    expect(await signIn(SAMPLE_MEMBER_EMAIL, 'a new password')).toMatchObject({ next_step: 'ready' })
   })
 
   it('refuses /me before sign-in and after logout', async () => {
@@ -146,7 +208,7 @@ describe('mock auth API', () => {
     expect((await fail(apiClient.get('/me'))).status).toBe(401)
   })
 
-  it('records onboarding only with the terms and the 18+ confirmation', async () => {
+  it('records onboarding with the terms and the 18+ confirmation, and no phone', async () => {
     await signInNew()
 
     const missing = await fail(
@@ -154,24 +216,16 @@ describe('mock auth API', () => {
     )
     expect(missing.code).toBe('VALIDATION_ERROR')
     expect(missing.fieldErrors?.adult).toBeTruthy()
-    expect(missing.fieldErrors?.phone).toBeTruthy()
+    expect(missing.fieldErrors?.phone).toBeUndefined()
 
-    const { data } = await apiClient.patch<Me>('/me', {
+    const { data } = await apiClient.patch<Envelope<Me>>('/me', {
       displayName: 'Ada',
-      phone: '+2348031234567',
       areaId: 'north',
       interests: ['phones'],
       marketingOptIn: false,
       acceptTerms: { version: '2026-10', adult: true },
     })
-    expect(data).toMatchObject({
-      displayName: 'Ada',
-      phoneLast4: '4567',
-      areaId: 'north',
-      onboarded: true,
-      marketingOptIn: false,
-    })
-    expect(JSON.stringify(data)).not.toContain('+234')
+    expect(data.data).toMatchObject({ displayName: 'Ada', areaId: 'north', onboarded: true, marketingOptIn: false })
   })
 
   it('validates the display name', async () => {
@@ -183,12 +237,12 @@ describe('mock auth API', () => {
 
   it('takes an account deletion request once and keeps its reference', async () => {
     await signInNew()
-    const first = await apiClient.post<{ reference: string }>('/me/delete-request')
-    const again = await apiClient.post<{ reference: string }>('/me/delete-request')
+    const first = await apiClient.post<Envelope<{ reference: string }>>('/me/delete-request')
+    const again = await apiClient.post<Envelope<{ reference: string }>>('/me/delete-request')
 
     expect(first.status).toBe(202)
-    expect(again.data.reference).toBe(first.data.reference)
-    expect((await apiClient.get<Me>('/me')).data.deletionRequestedAt).toBeTruthy()
+    expect(again.data.data.reference).toBe(first.data.data.reference)
+    expect((await me()).deletionRequestedAt).toBeTruthy()
   })
 
   it('refuses member requests once the session has expired', async () => {
@@ -199,7 +253,7 @@ describe('mock auth API', () => {
   })
 
   it('serves a public profile without any email or phone details', async () => {
-    const { data } = await apiClient.get<PublicProfile>('/users/u-tolu')
+    const data = await publicGet<PublicProfile>('/users/u-tolu')
 
     expect(data).toMatchObject({ id: 'u-tolu', displayName: 'Tolu A.', emailConfirmed: true, reviewCount: 12 })
     expect(data.memberSince).toBeTruthy()
@@ -207,7 +261,7 @@ describe('mock auth API', () => {
   })
 
   it("lists only a person's active listings", async () => {
-    const { data } = await apiClient.get<Paginated<ListingSummary>>('/users/u-tolu/listings')
+    const data = await publicGet<Paginated<ListingSummary>>('/users/u-tolu/listings')
 
     expect(data.items.length).toBeGreaterThan(0)
     expect(data.items.every((l) => l.status === 'ACTIVE')).toBe(true)

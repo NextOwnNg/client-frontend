@@ -3,6 +3,7 @@ import { FlaskConical, X } from 'lucide-react'
 import { useState } from 'react'
 import { useMatch } from 'react-router'
 import { meKey, useMe } from '@/features/account/api'
+import { isAreaMocked } from '@/lib/features'
 import { mockAuth, SAMPLE_CODE, SAMPLE_MEMBER_EMAIL, SAMPLE_MEMBER_ID, SAMPLE_PASSWORD } from '@/mocks/db/auth'
 import { mockFeed } from '@/mocks/db/feed'
 import { mockMessages } from '@/mocks/db/messages'
@@ -154,63 +155,72 @@ export function DevToolbar() {
         </button>
       </div>
 
-      <div className="mt-4 border-t border-white/15 pt-3">
-        <p className="font-semibold">Account</p>
-        <p className="mt-1 font-medium">{me ? `Signed in as ${me.displayName ?? 'a new member'}` : 'Signed out'}</p>
-        <p className="mt-1 text-white/70">
-          Sample member: <span className="font-semibold break-all text-paper">{SAMPLE_MEMBER_EMAIL}</span> with password{' '}
-          <span className="font-semibold text-paper">{SAMPLE_PASSWORD}</span>. Emailed codes are always{' '}
-          <span className="tabular font-semibold text-paper">{SAMPLE_CODE}</span>.
-        </p>
-        <div className="mt-2 flex gap-2">
-          {me ? (
-            <button type="button" onClick={() => act('Signed out.', () => mockAuth.expireSession())} className={tool}>
-              Sign out
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => act('Signed in as the sample member.', () => mockAuth.signInAs(SAMPLE_MEMBER_ID))}
-              className={tool}
-            >
-              Sign in as sample member
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => act('Next code request will be refused.', () => mockAuth.rateLimitNextRequest())}
-            className={tool}
-          >
-            Rate-limit next code
-          </button>
-        </div>
-        {me && (
+      {/* Mock sign-in controls only while sign-in itself is mocked; a live session lives on the server */}
+      {isAreaMocked('auth') ? (
+        <div className="mt-4 border-t border-white/15 pt-3">
+          <p className="font-semibold">Account</p>
+          <p className="mt-1 font-medium">{me ? `Signed in as ${me.displayName ?? 'a new member'}` : 'Signed out'}</p>
+          <p className="mt-1 text-white/70">
+            Sample member: <span className="font-semibold break-all text-paper">{SAMPLE_MEMBER_EMAIL}</span> with
+            password <span className="font-semibold text-paper">{SAMPLE_PASSWORD}</span>. Emailed codes are always{' '}
+            <span className="tabular font-semibold text-paper">{SAMPLE_CODE}</span>.
+          </p>
           <div className="mt-2 flex gap-2">
+            {me ? (
+              <button type="button" onClick={() => act('Signed out.', () => mockAuth.expireSession())} className={tool}>
+                Sign out
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => act('Signed in as the sample member.', () => mockAuth.signInAs(SAMPLE_MEMBER_ID))}
+                className={tool}
+              >
+                Sign in as sample member
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => {
-                // The server forgets the session but the app isn't told: the next member request finds out
-                mockAuth.expireSession()
-                setNote('Session expired. Save something to see the prompt.')
-              }}
+              onClick={() => act('Next code request will be refused.', () => mockAuth.rateLimitNextRequest())}
               className={tool}
             >
-              Expire session
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                act(me.restricted ? 'Restriction lifted.' : 'Account restricted.', () =>
-                  mockAuth.setRestricted(!me.restricted),
-                )
-              }
-              className={tool}
-            >
-              {me.restricted ? 'Lift restriction' : 'Restrict account'}
+              Rate-limit next code
             </button>
           </div>
-        )}
-      </div>
+          {me && (
+            <div className="mt-2 flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  // The server forgets the session but the app isn't told: the next member request finds out
+                  mockAuth.expireSession()
+                  setNote('Session expired. Save something to see the prompt.')
+                }}
+                className={tool}
+              >
+                Expire session
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  act(me.restricted ? 'Restriction lifted.' : 'Account restricted.', () =>
+                    mockAuth.setRestricted(!me.restricted),
+                  )
+                }
+                className={tool}
+              >
+                {me.restricted ? 'Lift restriction' : 'Restrict account'}
+              </button>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="mt-4 border-t border-white/15 pt-3">
+          <p className="font-semibold">Account</p>
+          <p className="mt-1 font-medium">{me ? `Signed in as ${me.displayName ?? 'a new member'}` : 'Signed out'}</p>
+          <p className="mt-1 text-white/70">Sign-in uses the real API. Codes arrive by email.</p>
+        </div>
+      )}
 
       {me && (
         <div className="mt-4 border-t border-white/15 pt-3">
@@ -359,7 +369,8 @@ export function DevToolbar() {
           </div>
         </div>
       )}
-      {me && (
+      {/* These act on the mock's offers; live offers change only on staging */}
+      {me && isAreaMocked('offers') && (
         <div className="mt-4 border-t border-white/15 pt-3">
           <p className="font-semibold">Offers {offerId ? '· this offer' : '· newest open offer'}</p>
           <div className="mt-2 grid grid-cols-2 gap-2">
@@ -406,7 +417,8 @@ export function DevToolbar() {
           </button>
         </div>
       )}
-      {me && (
+      {/* These act on the mock's deals; live deals change only on staging */}
+      {me && isAreaMocked('transactions') && (
         <div className="mt-4 border-t border-white/15 pt-3">
           <p className="font-semibold">Exchange {dealId ? '· this deal' : '· newest open deal'}</p>
           <div className="mt-2 grid grid-cols-2 gap-2">
@@ -425,13 +437,6 @@ export function DevToolbar() {
               className={tool}
             >
               They confirm
-            </button>
-            <button
-              type="button"
-              onClick={() => dealAct('They asked to cancel.', () => mockTransactions.otherPartyRequestsCancel(dealId))}
-              className={tool}
-            >
-              They ask to cancel
             </button>
             <button
               type="button"
@@ -471,56 +476,69 @@ export function DevToolbar() {
         <div className="mt-4 border-t border-white/15 pt-3">
           <p className="font-semibold">Community {conversationId ? '· this conversation' : '· newest conversation'}</p>
           <div className="mt-2 grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => communityAct('They replied.', () => mockMessages.otherPartyReplies(conversationId))}
-              className={tool}
-            >
-              They reply
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                communityAct('Their last message was removed.', () =>
-                  mockMessages.moderateLastFromOther(conversationId),
-                )
-              }
-              className={tool}
-            >
-              Moderate their message
-            </button>
-            <button
-              type="button"
-              onClick={() => communityAct('Block switched.', () => mockMessages.toggleBlockedByOther(conversationId))}
-              className={tool}
-            >
-              They block / unblock you
-            </button>
-            <button
-              type="button"
-              onClick={() => communityAct('A comment was removed.', () => mockFeed.removeNewestComment())}
-              className={tool}
-            >
-              Remove a comment
-            </button>
+            {/* These act on the mock's conversations; live conversations change only on staging */}
+            {isAreaMocked('messages') && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => communityAct('They replied.', () => mockMessages.otherPartyReplies(conversationId))}
+                  className={tool}
+                >
+                  They reply
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    communityAct('Their last message was removed.', () =>
+                      mockMessages.moderateLastFromOther(conversationId),
+                    )
+                  }
+                  className={tool}
+                >
+                  Moderate their message
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    communityAct('Block switched.', () => mockMessages.toggleBlockedByOther(conversationId))
+                  }
+                  className={tool}
+                >
+                  They block / unblock you
+                </button>
+              </>
+            )}
+            {isAreaMocked('feed') && (
+              <button
+                type="button"
+                onClick={() => communityAct('A comment was removed.', () => mockFeed.removeNewestComment())}
+                className={tool}
+              >
+                Remove a comment
+              </button>
+            )}
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              mockFeed.rateLimitNextComment()
-              setNote('Your next comment will be refused as too fast.')
-            }}
-            className={`${tool} mt-2 w-full`}
-          >
-            Rate-limit next comment
-          </button>
-          <button
-            type="button"
-            onClick={() => communityAct('Your newest report moved on.', () => mockTrust.advanceNewestReport(me.id))}
-            className={`${tool} mt-2 w-full`}
-          >
-            Move my newest report forward
-          </button>
+          {isAreaMocked('feed') && (
+            <button
+              type="button"
+              onClick={() => {
+                mockFeed.rateLimitNextComment()
+                setNote('Your next comment will be refused as too fast.')
+              }}
+              className={`${tool} mt-2 w-full`}
+            >
+              Rate-limit next comment
+            </button>
+          )}
+          {isAreaMocked('myReports') && (
+            <button
+              type="button"
+              onClick={() => communityAct('Your newest report moved on.', () => mockTrust.advanceNewestReport(me.id))}
+              className={`${tool} mt-2 w-full`}
+            >
+              Move my newest report forward
+            </button>
+          )}
         </div>
       )}
       <p role="status" className="mt-2 text-caption text-white/70 empty:hidden">

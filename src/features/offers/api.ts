@@ -1,8 +1,19 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { listingKeys } from '@/features/listings/api'
 import { ownListingKeys } from '@/features/selling/api'
+import { toItemBody, toOffer, toSwapItem } from '@/features/offers/offer-dto'
 import { apiClient, idempotencyHeaders } from '@/lib/api/client'
+import { unwrap } from '@/lib/api/envelope'
+import type {
+  OffersControllerCreateMyItemResponse,
+  OffersControllerGetMineResponse,
+  OffersControllerListMineResponse,
+  OffersControllerListMyItemsResponse,
+} from '@/lib/api/generated/types.gen'
 import type { NewOffer, Offer, OfferItemInput, OfferTerms, SwapItem } from '@/types/api'
+
+/** Every offer write answers with the offer as it is now. */
+type OfferResponse = OffersControllerGetMineResponse
 
 /** Member data: signing out removes these with everything else that isn't public. */
 export const offerKeys = {
@@ -15,16 +26,20 @@ export const myItemsKey = ['my-items'] as const
 /** Offers change when the other person acts, so open screens poll (PRD §7.3, FE-OFF-06). */
 export const OFFER_POLL_MS = 30_000
 
+/** Every offer the member made or received, most recently changed first. */
+export const fetchOffers = (signal?: AbortSignal) =>
+  apiClient.get<OffersControllerListMineResponse>('/offers', { signal }).then((r) => unwrap(r).map(toOffer))
+
 export function useOffers() {
   return useQuery({
     queryKey: offerKeys.list(),
-    queryFn: ({ signal }) => apiClient.get<Offer[]>('/offers', { signal }).then((r) => r.data),
+    queryFn: ({ signal }) => fetchOffers(signal),
     refetchInterval: OFFER_POLL_MS,
   })
 }
 
 export const fetchOffer = (id: string, signal?: AbortSignal) =>
-  apiClient.get<Offer>(`/offers/${id}`, { signal }).then((r) => r.data)
+  apiClient.get<OfferResponse>(`/offers/${encodeURIComponent(id)}`, { signal }).then((r) => toOffer(unwrap(r)))
 
 export function useOffer(id: string) {
   return useQuery({
@@ -39,14 +54,20 @@ export function useOffer(id: string) {
 export function useMyItems() {
   return useQuery({
     queryKey: myItemsKey,
-    queryFn: ({ signal }) => apiClient.get<SwapItem[]>('/me/items', { signal }).then((r) => r.data),
+    queryFn: ({ signal }) =>
+      apiClient
+        .get<OffersControllerListMyItemsResponse>('/me/items', { signal })
+        .then((r) => unwrap(r).map(toSwapItem)),
   })
 }
 
 export function useCreateItem() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (input: OfferItemInput) => apiClient.post<SwapItem>('/me/items', input).then((r) => r.data),
+    mutationFn: (input: OfferItemInput) =>
+      apiClient
+        .post<OffersControllerCreateMyItemResponse>('/me/items', toItemBody(input))
+        .then((r) => toSwapItem(unwrap(r))),
     onSuccess: (item) => {
       queryClient.setQueryData<SwapItem[]>(myItemsKey, (items) => (items ? [item, ...items] : [item]))
     },
@@ -67,7 +88,9 @@ export function useSendOffer() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ offer, idempotencyKey }: { offer: NewOffer; idempotencyKey: string }) =>
-      apiClient.post<Offer>('/offers', offer, { headers: idempotencyHeaders(idempotencyKey) }).then((r) => r.data),
+      apiClient
+        .post<OfferResponse>('/offers', offer, { headers: idempotencyHeaders(idempotencyKey) })
+        .then((r) => toOffer(unwrap(r))),
     onSuccess: (offer) => settleOffer(queryClient, offer),
   })
 }
@@ -88,8 +111,10 @@ export function useOfferDecision(offerId: string) {
             ? { expectedVersionId: decision.expectedVersionId }
             : {}
       return apiClient
-        .post<Offer>(`/offers/${offerId}/${decision.action}`, body, { headers: idempotencyHeaders(idempotencyKey) })
-        .then((r) => r.data)
+        .post<OfferResponse>(`/offers/${encodeURIComponent(offerId)}/${decision.action}`, body, {
+          headers: idempotencyHeaders(idempotencyKey),
+        })
+        .then((r) => toOffer(unwrap(r)))
     },
     onSuccess: (offer) => settleOffer(queryClient, offer),
   })
