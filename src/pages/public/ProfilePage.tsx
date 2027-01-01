@@ -2,6 +2,7 @@ import { CalendarDays, Flag, PackageOpen, UserX } from 'lucide-react'
 import { Link, useParams } from 'react-router'
 import { BackToTop } from '@/components/layout/BackToTop'
 import { Avatar } from '@/components/domain/Avatar'
+import { AvatarLink } from '@/components/domain/AvatarLink'
 import { AreaLabel, TrustModule } from '@/components/domain/TrustModule'
 import { Seo } from '@/components/seo/Seo'
 import { ButtonLink, PlainButton } from '@/components/ui/Button'
@@ -70,17 +71,28 @@ export function ProfilePage() {
   )
 }
 
-export function ProfileCard({ profile }: { profile: PublicProfile }) {
+/** `href`: where the photo and name lead (your own card on Profile opens your public profile). */
+export function ProfileCard({ profile, href }: { profile: PublicProfile; href?: string }) {
   return (
     <section
       aria-labelledby="profile-name"
       className="flex flex-col gap-4 rounded-card border border-border bg-surface p-5"
     >
       <div className="flex items-center gap-4">
-        <Avatar name={profile.displayName} src={profile.avatarUrl} size="lg" />
+        {href ? (
+          <AvatarLink to={href} name={profile.displayName} src={profile.avatarUrl} size="lg" />
+        ) : (
+          <Avatar name={profile.displayName} src={profile.avatarUrl} size="lg" />
+        )}
         <div className="flex min-w-0 flex-col gap-1">
           <h1 id="profile-name" className="truncate text-h2 text-ink">
-            {profile.displayName}
+            {href ? (
+              <Link to={href} className="underline-offset-4 hover:underline">
+                {profile.displayName}
+              </Link>
+            ) : (
+              profile.displayName
+            )}
           </h1>
           <AreaLabel name={profile.areaName} />
         </div>
@@ -161,7 +173,7 @@ function ActiveListings({ userId, name }: { userId: string; name: string }) {
             tiles ? <ListingTileSkeleton key={i} /> : <ListingRowSkeleton key={i} />,
           )}
         </div>
-      ) : isError ? (
+      ) : isError && !data ? (
         <ErrorState title="We couldn't load these listings" onRetry={() => void refetch()} />
       ) : items.length === 0 ? (
         <EmptyState

@@ -9,7 +9,7 @@ const comment = (id: string, minute: number, parentId: string | null = null): Fe
     id: 'u-amaka',
     displayName: 'Amaka N.',
     emailConfirmed: true,
-    areaName: '[Pilot Area] East',
+    areaName: 'Central Port Harcourt',
   },
   body: id,
   removed: false,

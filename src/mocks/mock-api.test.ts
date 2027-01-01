@@ -39,9 +39,9 @@ describe('mock API', () => {
   })
 
   it('filters listings by several areas at once', async () => {
-    const data = await get<Paginated<ListingSummary>>('/listings', { area: 'north,east' })
+    const data = await get<Paginated<ListingSummary>>('/listings', { area: 'umuahia-central,port-harcourt-central' })
 
-    expect(new Set(data.items.map((l) => l.areaName))).toEqual(new Set(['[Pilot Area] North', '[Pilot Area] East']))
+    expect(new Set(data.items.map((l) => l.areaName))).toEqual(new Set(['Central Umuahia', 'Central Port Harcourt']))
   })
 
   it('filters listings by trade mode', async () => {

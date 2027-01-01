@@ -28,7 +28,7 @@ const typeScale = [
   { name: 'H3', className: 'text-h3 font-display', sample: 'Condition and defects' },
   { name: 'Body', className: 'text-body', sample: 'Add clear photos of your item and show any defects.' },
   { name: 'Body medium', className: 'text-body font-medium', sample: 'You pay ₦50,000 directly to the other person.' },
-  { name: 'Compact', className: 'text-compact', sample: 'Good · [Pilot Area] · Open to swap' },
+  { name: 'Compact', className: 'text-compact', sample: 'Good · Central Aba · Open to swap' },
   { name: 'Caption', className: 'text-caption', sample: 'Ends Fri 24 Oct, 6:00 pm WAT' },
   { name: 'Price', className: 'text-price tabular', sample: '₦285,000' },
 ]

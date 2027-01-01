@@ -1,9 +1,9 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { http, HttpResponse } from 'msw'
+import { delay, http, HttpResponse } from 'msw'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { routes } from '@/app/router'
-import { fetchOffer } from '@/features/offers/api'
+import { fetchOffer, fetchOffers, offerKeys } from '@/features/offers/api'
 import { apiClient, idempotencyHeaders } from '@/lib/api/client'
 import { copy } from '@/lib/copy/copy'
 import { setApiModeOverride, setAreaOverrides } from '@/lib/features'
@@ -13,6 +13,9 @@ import { listingsDb } from '@/mocks/db/listings'
 import { mockOffers, offersDb } from '@/mocks/db/offers'
 import { server } from '@/test/msw/server'
 import { renderWithProviders } from '@/test/utils'
+import type { Offer } from '@/types/api'
+
+const API = import.meta.env.VITE_API_BASE_URL
 
 async function openThread(id: string) {
   const utils = renderWithProviders(routes, { initialPath: `/offers/${id}` })
@@ -176,6 +179,28 @@ describe('Offer thread: decisions (FE-OFF-08, FE-OFF-09)', () => {
     await waitFor(() => expect(history()).toHaveLength(3))
     expect(screen.getByText('Waiting for Ibrahim S. to decide.')).toBeInTheDocument()
     expect((await latestOf('o-ps4-counter')).versions.at(-1)!.cashKobo).toBe(18_000_000)
+  })
+
+  it('updates the inbox as soon as a decision is answered, without waiting for its refresh', async () => {
+    const { queryClient } = await openThread('o-ps5-for-macbook')
+    await queryClient.fetchQuery({ queryKey: offerKeys.list(), queryFn: () => fetchOffers() })
+    // The inbox's own refresh is slow from here on, like a busy server
+    server.use(
+      http.get(`${API}/offers`, async () => {
+        await delay('infinite')
+        return HttpResponse.json({})
+      }),
+    )
+
+    await userEvent.click(button('Decline'))
+    const dialog = await screen.findByRole('dialog', { name: 'Decline this offer?' })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Decline offer' }))
+
+    await waitFor(() =>
+      expect(
+        queryClient.getQueryData<Offer[]>(offerKeys.list())?.find((o) => o.id === 'o-ps5-for-macbook')?.status,
+      ).toBe('REJECTED'),
+    )
   })
 
   it('asks before declining', async () => {

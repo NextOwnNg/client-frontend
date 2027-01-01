@@ -113,10 +113,10 @@ export function MyListingsPage() {
       {isPending ? (
         <div aria-busy="true" aria-label="Loading your listings" className="flex flex-col gap-3">
           {[0, 1].map((i) => (
-            <div key={i} className="h-32 animate-pulse rounded-card bg-cloud" />
+            <div key={i} className="h-32 animate-pulse rounded-card bg-skeleton" />
           ))}
         </div>
-      ) : isError ? (
+      ) : isError && !data ? (
         <ErrorState title="We couldn't load your listings" onRetry={() => void refetch()} />
       ) : items.length === 0 ? (
         <EmptyState

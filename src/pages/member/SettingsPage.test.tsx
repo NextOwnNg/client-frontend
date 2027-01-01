@@ -25,11 +25,41 @@ const nameInput = () => screen.getByRole('textbox', { name: 'Display name' })
 const me = async () => (await apiClient.get<{ data: Me }>('/me')).data.data
 
 describe('Account settings', () => {
+  it('offers a retry when the notification choices can’t load', async () => {
+    server.use(
+      http.get(`${API}/notifications/preferences`, () => HttpResponse.json({ code: 'SERVER_ERROR' }, { status: 500 }), {
+        once: true,
+      }),
+    )
+    await renderSettings()
+    const section = (await screen.findByRole('heading', { name: 'Notifications' })).closest('section')!
+
+    await userEvent.click(await within(section).findByRole('button', { name: 'Try again' }))
+
+    expect(await within(section).findAllByRole('checkbox')).not.toHaveLength(0)
+  })
+
+  it('offers a retry when the areas and categories can’t load', async () => {
+    let failing = true
+    server.use(
+      http.get(`${API}/categories`, () =>
+        failing ? HttpResponse.json({ code: 'SERVER_ERROR' }, { status: 500 }) : undefined,
+      ),
+    )
+    await renderSettings()
+    const [retry] = await screen.findAllByRole('button', { name: 'Try again' })
+
+    failing = false
+    await userEvent.click(retry!)
+
+    expect(await screen.findByRole('checkbox', { name: 'Central Aba · Aba' })).toBeChecked()
+  })
+
   it('starts from the saved profile', async () => {
     await renderSettings()
 
     expect(nameInput()).toHaveValue('Tolu A.')
-    expect(screen.getByRole('checkbox', { name: '[Pilot Area] Central' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Central Aba · Aba' })).toBeChecked()
   })
 
   it('saves profile changes', async () => {

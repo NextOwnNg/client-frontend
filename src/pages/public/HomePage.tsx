@@ -18,7 +18,7 @@ const BackToTop = lazy(() => import('@/components/layout/BackToTop').then((m) =>
 
 /** UX-01 Home: the promise, a search, the ways to trade, one worked example, and what's listed nearby. */
 export function HomePage() {
-  const { data: config } = useRuntimeConfig()
+  const { data: config, isError: configFailed, refetch: refetchConfig } = useRuntimeConfig()
   const areaIds = useUiStore((s) => s.areaIds)
   const setAreaIds = useUiStore((s) => s.setAreaIds)
   const areaSheet = useAreaSheet()
@@ -49,7 +49,10 @@ export function HomePage() {
           onAllAreas={() => setAreaIds([])}
         />
 
-        {config && config.categories.length > 0 && <CategoryShortcuts categories={config.categories} />}
+        <CategoryShortcuts
+          categories={config?.categories}
+          onRetry={!config && configFailed ? () => void refetchConfig() : undefined}
+        />
 
         <HowItWorks />
       </div>

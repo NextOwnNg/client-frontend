@@ -220,12 +220,17 @@ describe('mock auth API (live contract)', () => {
 
     const { data } = await apiClient.patch<Envelope<Me>>('/me', {
       displayName: 'Ada',
-      areaId: 'north',
+      areaId: 'umuahia-central',
       interests: ['phones'],
       marketingOptIn: false,
       acceptTerms: { version: '2026-10', adult: true },
     })
-    expect(data.data).toMatchObject({ displayName: 'Ada', areaId: 'north', onboarded: true, marketingOptIn: false })
+    expect(data.data).toMatchObject({
+      displayName: 'Ada',
+      areaId: 'umuahia-central',
+      onboarded: true,
+      marketingOptIn: false,
+    })
   })
 
   it('validates the display name', async () => {

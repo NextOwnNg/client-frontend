@@ -252,7 +252,7 @@ export function ComponentsPage() {
         <div className="flex flex-wrap items-center gap-6">
           <Price kobo={28_500_000} size="lg" />
           <Price kobo={null} size="lg" />
-          <AreaLabel name="[Pilot Area] Central" />
+          <AreaLabel name="Central Aba" />
         </div>
       </Section>
 

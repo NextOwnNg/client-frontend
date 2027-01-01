@@ -9,7 +9,7 @@ const person = (id: string, displayName: string) => ({
   emailConfirmed: true,
   reviewCount: 3,
   rating: 4.5,
-  areaName: 'Garki',
+  areaName: 'Central Aba',
   memberSince: '2026-01-01T00:00:00.000Z',
 })
 
@@ -29,7 +29,7 @@ const dto = {
     askingKobo: 32_000_000,
     acceptedModes: ['CASH', 'SWAP'],
     quickSell: false,
-    areaName: 'Garki',
+    areaName: 'Central Aba',
     status: 'ACTIVE',
     publishedAt: '2026-12-20T10:00:00.000Z',
   },

@@ -46,7 +46,7 @@ const profile: PublicUserProfileResponseDto = {
   emailConfirmed: true,
   reviewCount: 3,
   rating: 4.7,
-  areaName: 'Garki',
+  areaName: 'Central Aba',
   memberSince: '2026-01-01T00:00:00.000Z',
 }
 

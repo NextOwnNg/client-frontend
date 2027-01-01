@@ -37,6 +37,18 @@ describe('Feed (FE-FED-01..07, UX-05)', () => {
   // The feed is public: these tests run as a guest
   beforeEach(() => mockAuth.reset())
 
+  it('opens the author’s profile from their photo as well as their name', async () => {
+    const user = userEvent.setup()
+    const { router } = await openFeed()
+    const macbook = await post('MacBook Air M1, 2020')
+    const profile = within(macbook).getByRole('link', { name: 'Chidi O.' }).getAttribute('href')!
+
+    await user.click(macbook.querySelector('header img')!)
+
+    // The profile page's code loads first, then the address changes
+    await waitFor(() => expect(router.state.location.pathname).toBe(profile))
+  })
+
   it('shows each post with its listing’s live price, and a way to the marketplace', async () => {
     await openFeed()
 

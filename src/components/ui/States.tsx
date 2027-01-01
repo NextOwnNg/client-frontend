@@ -51,3 +51,19 @@ export function ErrorState({
     </div>
   )
 }
+
+/** A small part of a page that failed to load: says so in place, with a retry, and leaves the rest usable. */
+export function InlineRetry({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <p role="alert" className="text-compact text-ink">
+      {message}{' '}
+      <button
+        type="button"
+        onClick={onRetry}
+        className="min-h-11 cursor-pointer font-semibold text-action underline-offset-4 hover:underline"
+      >
+        Try again
+      </button>
+    </p>
+  )
+}

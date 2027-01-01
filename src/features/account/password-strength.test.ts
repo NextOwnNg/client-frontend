@@ -15,7 +15,7 @@ describe('passwordStrength', () => {
   it('rates by length first, then a mix of character kinds', () => {
     expect(passwordStrength('mangoesx')).toBe('weak')
     expect(passwordStrength('Mangoes7')).toBe('fair')
-    expect(passwordStrength('Mangoes7 at Ikeja')).toBe('strong')
+    expect(passwordStrength('Mangoes7 at Umuahia')).toBe('strong')
     expect(passwordStrength('mangoesattheplaza')).toBe('fair')
     // A space counts as a symbol, so a long passphrase does well without any rules
     expect(passwordStrength('mangoes at the market')).toBe('good')

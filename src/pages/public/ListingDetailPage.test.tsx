@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { http, HttpResponse } from 'msw'
+import { delay, http, HttpResponse } from 'msw'
 import { afterEach, describe, expect, it } from 'vitest'
 import { routes } from '@/app/router'
 import { mockAuth, SAMPLE_MEMBER_ID } from '@/mocks/db/auth'
@@ -35,6 +35,20 @@ describe('Listing detail', () => {
 
     const seller = await screen.findByRole('region', { name: 'Listed by' })
     expect(within(seller).getByText('Listed on behalf of the owner')).toBeInTheDocument()
+  })
+
+  it('opens the seller’s profile from their name or photo', async () => {
+    const user = userEvent.setup()
+    const { router } = renderDetail('iphone-12-pro-128gb')
+    const seller = await screen.findByRole('region', { name: 'Listed by' })
+    const name = within(seller).getByRole('link', { name: /^Tolu A\.$/ })
+    const profile = name.getAttribute('href')!
+    expect(profile).toMatch(/^\/users\//)
+
+    await user.click(seller.querySelector('img')!)
+
+    // The profile page's code loads first, then the address changes
+    await waitFor(() => expect(router.state.location.pathname).toBe(profile))
   })
 
   it('doesn’t mark an ordinary listing', async () => {
@@ -72,7 +86,7 @@ describe('Listing detail', () => {
     renderDetail('iphone-12-pro-128gb')
     await screen.findByRole('heading', { level: 1, name: 'iPhone 12 Pro · 128GB' })
 
-    await waitFor(() => expect(document.title).toBe('iPhone 12 Pro · 128GB · [Pilot Area] Central · NextOwn'))
+    await waitFor(() => expect(document.title).toBe('iPhone 12 Pro · 128GB · Central Aba · NextOwn'))
     expect(document.querySelector('meta[property="og:image"]')?.getAttribute('content')).toMatch(/iphone-12-pro\.jpg$/)
   })
 
@@ -193,7 +207,7 @@ describe('Listing detail', () => {
 
     // The page's content, not NextOwn's own support contacts in the footer
     expect(screen.getByRole('main').textContent).not.toMatch(/\+234|\b0[789][01]\d{8}\b|street|address/i)
-    expect(screen.getAllByText('[Pilot Area] Central', { selector: 'span' }).length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Central Aba', { selector: 'span' }).length).toBeGreaterThan(0)
   })
 
   it('has a back button that returns to the exact page the visitor came from', async () => {
@@ -236,6 +250,37 @@ describe('Listing detail', () => {
     await user.click(await screen.findByRole('button', { name: 'Try again' }))
 
     expect(await screen.findByRole('heading', { level: 1, name: 'iPhone 12 Pro · 128GB' })).toBeInTheDocument()
+  })
+})
+
+describe('Opening a listing from a card', () => {
+  const openFromExplore = async (detail: Parameters<typeof http.get>[1]) => {
+    const user = userEvent.setup()
+    server.use(http.get(`${API}/listings/iphone-12-pro-128gb`, detail))
+    renderWithProviders(routes, { initialPath: '/explore' })
+    await user.click(await screen.findByRole('link', { name: /iPhone 12 Pro · 128GB/ }))
+    return user
+  }
+
+  it('shows the card’s facts at once and says the rest is loading', async () => {
+    // The full listing never arrives, like a slow connection
+    await openFromExplore(async () => {
+      await delay('infinite')
+      return HttpResponse.json({})
+    })
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'iPhone 12 Pro · 128GB' })).toBeInTheDocument()
+    expect(screen.getByRole('status', { name: 'Loading the rest of the listing' })).toBeInTheDocument()
+  })
+
+  it('offers a retry when the rest of the listing fails to load', async () => {
+    await openFromExplore(async () => {
+      await delay(20)
+      return HttpResponse.json({ code: 'SERVER_ERROR' }, { status: 500 })
+    })
+
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument()
+    expect(screen.queryByRole('status', { name: 'Loading the rest of the listing' })).not.toBeInTheDocument()
   })
 })
 

@@ -8,7 +8,6 @@ import { siteOrigin } from '@/lib/seo/origin'
 const inlineLink =
   'inline-flex min-h-11 items-center gap-1 text-compact font-semibold text-action underline-offset-4 hover:underline'
 
-
 export function PolicyPage({ doc, path, back }: { doc: PolicyDoc; path: string; back?: ReactNode }) {
   const { hash } = useLocation()
 

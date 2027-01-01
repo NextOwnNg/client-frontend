@@ -50,16 +50,19 @@ export const categories: Category[] = [
   },
 ]
 
-/** Placeholder areas: the launch city and its areas are not chosen yet (PRD D-01). */
+/** The pilot cities, each with one area, as staging has them: Aba, Umuahia and Port Harcourt. */
 export const areas: Area[] = [
-  { id: 'central', name: '[Pilot Area] Central', cityId: 'pilot' },
-  { id: 'north', name: '[Pilot Area] North', cityId: 'pilot' },
-  { id: 'east', name: '[Pilot Area] East', cityId: 'pilot' },
-  { id: 'west', name: '[Pilot Area] West', cityId: 'pilot' },
+  { id: 'aba-central', name: 'Central Aba', cityId: 'aba' },
+  { id: 'umuahia-central', name: 'Central Umuahia', cityId: 'umuahia' },
+  { id: 'port-harcourt-central', name: 'Central Port Harcourt', cityId: 'port-harcourt' },
 ]
 
 export const runtimeConfig: RuntimeConfig = {
-  cities: [{ id: 'pilot', name: '[Pilot City]' }],
+  cities: [
+    { id: 'aba', name: 'Aba' },
+    { id: 'umuahia', name: 'Umuahia' },
+    { id: 'port-harcourt', name: 'Port Harcourt' },
+  ],
   areas,
   categories,
   offerLifetimeHours: 72,

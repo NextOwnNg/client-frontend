@@ -19,7 +19,7 @@ export function SavedPosts() {
   const items = data?.filter((p) => !ids || ids.includes(p.id)) ?? []
 
   if (isPending) return <SavedSkeleton />
-  if (isError) return <ErrorState title="We couldn't load your saved posts" onRetry={() => void refetch()} />
+  if (isError && !data) return <ErrorState title="We couldn't load your saved posts" onRetry={() => void refetch()} />
   if (items.length === 0) {
     return (
       <EmptyState

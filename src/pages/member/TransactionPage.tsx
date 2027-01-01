@@ -17,8 +17,8 @@ export function TransactionPage() {
   if (isPending) {
     return (
       <div aria-busy="true" aria-label="Loading deal" className="flex flex-col gap-4">
-        <div className="h-24 animate-pulse rounded-card bg-cloud" />
-        <div className="h-96 animate-pulse rounded-card bg-cloud" />
+        <div className="h-24 animate-pulse rounded-card bg-skeleton" />
+        <div className="h-96 animate-pulse rounded-card bg-skeleton" />
       </div>
     )
   }

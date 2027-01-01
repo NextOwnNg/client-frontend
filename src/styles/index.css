@@ -120,6 +120,12 @@
   }
 }
 
+@keyframes nx-fade {
+  from {
+    opacity: 0;
+  }
+}
+
 @keyframes nx-progress {
   from {
     opacity: 1;
@@ -147,4 +153,18 @@
   opacity: 0;
   /* Waits 150ms so fast loads don't flash */
   animation: nx-progress 1200ms cubic-bezier(0.16, 1, 0.3, 1) 150ms forwards;
+}
+
+/* A page's own loading placeholder (a div marked busy; never a pending button) waits 150ms before easing in,
+   so a fast load goes straight to the content with no flash */
+@layer base {
+  div[aria-busy='true'] {
+    animation: nx-fade 200ms ease-out 150ms both;
+  }
+
+  /* Content that arrives in the page (a list, an article, a form, an error) fades in instead of popping in.
+     :where() keeps this at zero specificity, so anything with its own animation keeps it. */
+  main :where(article, section, ul, ol, form, [role='list'], [role='feed'], [role='alert']) {
+    animation: nx-fade 200ms ease-out both;
+  }
 }

@@ -52,6 +52,28 @@ describe('route guards', () => {
     expect(screen.queryByRole('heading', { name: 'Login' })).not.toBeInTheDocument()
   })
 
+  it('keeps a loading page up while a guest is taken to a sign-in page that is still loading', async () => {
+    useSessionStore.getState().clearSession()
+    const slowLogin: RouteObject[] = [
+      {
+        Component: Outlet,
+        children: [
+          { Component: RequireAuth, children: [{ path: 'settings', Component: page('Settings') }] },
+          // A sign-in page whose code never arrives, like a slow connection
+          { path: 'login', lazy: () => new Promise<never>(() => {}) },
+          { path: 'home', Component: page('Home') },
+        ],
+      },
+    ]
+    const { router } = renderWithProviders(slowLogin, { initialPath: '/home' })
+    await screen.findByRole('heading', { name: 'Home' })
+
+    await router.navigate('/settings')
+
+    await waitFor(() => expect(router.state.navigation.location?.pathname).toBe('/login'))
+    expect(screen.getByRole('status', { name: 'Checking your session' })).toBeInTheDocument()
+  })
+
   it('sends a new member to onboarding first', async () => {
     member(false)
     renderWithProviders(guardRoutes, { initialPath: '/settings' })

@@ -32,8 +32,8 @@ export function OfferThreadPage() {
   if (isPending) {
     return (
       <div aria-busy="true" aria-label="Loading offer" className="flex flex-col gap-4">
-        <div className="h-24 animate-pulse rounded-card bg-cloud" />
-        <div className="h-72 animate-pulse rounded-card bg-cloud" />
+        <div className="h-24 animate-pulse rounded-card bg-skeleton" />
+        <div className="h-72 animate-pulse rounded-card bg-skeleton" />
       </div>
     )
   }

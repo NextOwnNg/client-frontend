@@ -54,7 +54,7 @@ async function completeDraft() {
     ownershipConfirmed: true,
     modes: ['CASH'],
     askingKobo: 25_000_000,
-    areaId: 'central',
+    areaId: 'aba-central',
   })
   return data
 }

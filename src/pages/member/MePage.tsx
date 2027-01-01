@@ -44,7 +44,7 @@ export function MePage() {
 
   if (!profile) {
     return (
-      <div aria-busy="true" aria-label="Loading your profile" className="h-40 animate-pulse rounded-card bg-cloud" />
+      <div aria-busy="true" aria-label="Loading your profile" className="h-40 animate-pulse rounded-card bg-skeleton" />
     )
   }
 
@@ -52,7 +52,7 @@ export function MePage() {
     <div className="flex flex-col gap-6 desktop:grid desktop:grid-cols-[20rem_minmax(0,1fr)] desktop:items-start desktop:gap-10">
       <Seo title="Your profile" noindex />
       <div className="flex flex-col gap-3 desktop:sticky desktop:top-24">
-        <ProfileCard profile={profile} />
+        <ProfileCard profile={profile} href={`/users/${profile.id}`} />
         <Link
           to={`/users/${profile.id}`}
           className="inline-flex min-h-11 items-center gap-1 self-start text-compact font-semibold text-action underline-offset-4 hover:underline"

@@ -44,6 +44,33 @@ const continueButton = () => screen.getByRole('button', { name: 'Continue' })
 
 beforeEach(() => mockAuth.signInAs(SAMPLE_MEMBER_ID))
 
+const API = import.meta.env.VITE_API_BASE_URL
+
+/** `/categories` fails (so the pilot settings do) until `recover()`, like a server that comes back. */
+const failCategories = () => {
+  let failing = true
+  server.use(
+    http.get(`${API}/categories`, () =>
+      failing ? HttpResponse.json({ code: 'SERVER_ERROR' }, { status: 500 }) : undefined,
+    ),
+  )
+  return { recover: () => (failing = false) }
+}
+
+describe('when the listing settings can’t load', () => {
+  it('says so and tries again, instead of loading forever', async () => {
+    const server500 = failCategories()
+    renderWithProviders(routes, { initialPath: '/listings/new' })
+
+    const retry = await screen.findByRole('button', { name: 'Try again' })
+    server500.recover()
+    await userEvent.click(retry)
+
+    expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+  })
+})
+
 describe('Listing wizard: steps and drafts', () => {
   it('starts on photos and basics, with the step in the URL', async () => {
     const { router } = await openWizard('/listings/new')
@@ -227,7 +254,7 @@ describe('Listing wizard: trade options', () => {
   })
 
   it('refuses ₦0, a swap with no wish, and Quick Sell without a deadline', async () => {
-    await openTrade({ modes: ['CASH', 'SWAP'], askingKobo: 0, quickSell: true, areaId: 'central' })
+    await openTrade({ modes: ['CASH', 'SWAP'], askingKobo: 0, quickSell: true, areaId: 'aba-central' })
 
     await userEvent.click(continueButton())
 
@@ -263,7 +290,7 @@ describe('Listing wizard: preview and publish', () => {
       ownershipConfirmed: true,
       modes: ['CASH'],
       askingKobo: 25_000_000,
-      areaId: 'central',
+      areaId: 'aba-central',
     })
   }
 
@@ -411,7 +438,7 @@ describe('Listing wizard: promotion on the preview step', () => {
       ownershipConfirmed: true,
       modes: ['CASH'],
       askingKobo: 25_000_000,
-      areaId: 'central',
+      areaId: 'aba-central',
     })
   }
   const choices = () => screen.getByRole('radiogroup', { name: 'Get more views' })

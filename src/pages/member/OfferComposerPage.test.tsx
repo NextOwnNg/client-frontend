@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { http, HttpResponse } from 'msw'
+import { delay, http, HttpResponse } from 'msw'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { routes } from '@/app/router'
 import { copy } from '@/lib/copy/copy'
@@ -22,6 +22,34 @@ vi.mock('@/lib/images/compress', async (original) => ({
 // iPad 9th gen · 64GB: Zainab's, takes cash and swaps, asking ₦230,000
 const IPAD = 'l8'
 const IPAD_TITLE = 'iPad 9th gen · 64GB'
+
+const API = import.meta.env.VITE_API_BASE_URL
+
+/** `/categories` fails (so the pilot settings do) until `recover()`, like a server that comes back. */
+const failCategories = () => {
+  let failing = true
+  server.use(
+    http.get(`${API}/categories`, () =>
+      failing ? HttpResponse.json({ code: 'SERVER_ERROR' }, { status: 500 }) : undefined,
+    ),
+  )
+  return { recover: () => (failing = false) }
+}
+
+describe('when the offer settings can’t load', () => {
+  it('says so and tries again, instead of loading forever', async () => {
+    mockAuth.signInAs(SAMPLE_MEMBER_ID)
+    const server500 = failCategories()
+    renderWithProviders(routes, { initialPath: '/offers/new?listing=ps5-disc-edition' })
+
+    const retry = await screen.findByRole('button', { name: 'Try again' })
+    server500.recover()
+    await userEvent.click(retry)
+
+    expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+  })
+})
 
 async function open(listingId: string, step?: string) {
   const utils = renderWithProviders(routes, {
@@ -134,6 +162,30 @@ describe('Offer composer: cash (FE-OFF-02, FE-OFF-05)', () => {
     await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/offers\/o-/))
     const sent = (await fetchOffers()).find((o) => o.listing.id === IPAD)!
     expect(sent.versions[0]).toMatchObject({ mode: 'CASH', cashKobo: 20_000_000, cashDirection: 'OFFERER_PAYS_OWNER' })
+  })
+
+  it('shows the sent offer in the inbox at once, while the inbox is still refreshing', async () => {
+    const { router } = await open(IPAD)
+    await cashToReview()
+    // From here on the inbox is slow to answer, like a busy server
+    let slow = false
+    server.use(
+      http.get(`${API}/offers`, async () => {
+        if (!slow) return undefined
+        await delay('infinite')
+        return HttpResponse.json({})
+      }),
+    )
+    slow = true
+
+    await userEvent.click(screen.getByRole('button', { name: 'Send offer' }))
+    await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/offers\/o-/))
+    expect(screen.queryByRole('heading', { name: 'You already have an offer on this item' })).not.toBeInTheDocument()
+    await router.navigate('/offers?tab=sent')
+    // The inbox page's code loads first (slower when the whole suite runs)
+    await screen.findByRole('heading', { level: 1, name: 'Offers' }, { timeout: 5000 })
+
+    expect(await screen.findByText(IPAD_TITLE)).toBeInTheDocument()
   })
 
   it('keeps the draft when the item became unavailable before sending', async () => {

@@ -10,6 +10,7 @@ import {
 import { chipBase, chipOff, chipOn } from '@/components/ui/control-styles'
 import { cx } from '@/lib/cx'
 import type { RuntimeConfig } from '@/types/api'
+import { useRuntimeConfig } from '@/features/config/api'
 
 /** A horizontal row that scrolls on phones and bleeds to the screen edge, so it reads as "more this way". */
 export function ChipRow({
@@ -119,6 +120,7 @@ export function CategoryRail({
   config?: RuntimeConfig
   onChange: (next: ListingFilters) => void
 }) {
+  const { isError: configFailed, refetch: refetchConfig } = useRuntimeConfig()
   const none = filters.categories.length === 0
   const toggle = (id: string) =>
     onChange({
@@ -138,6 +140,22 @@ export function CategoryRail({
       >
         All
       </button>
+      {/* Until the categories arrive, pill-shaped placeholders hold their place so the row doesn't fill in late */}
+      {!config && configFailed && (
+        <button type="button" onClick={() => void refetchConfig()} className={cx(chipBase, chipOff)}>
+          Couldn’t load categories. Try again
+        </button>
+      )}
+      {!config &&
+        !configFailed &&
+        ['w-24', 'w-20', 'w-28'].map((width) => (
+          <span
+            key={width}
+            aria-hidden
+            data-chip-placeholder
+            className={cx('h-11 shrink-0 animate-pulse rounded-full border border-border bg-surface', width)}
+          />
+        ))}
       {(config?.categories ?? []).map((c) => {
         const on = filters.categories.includes(c.id)
         return (

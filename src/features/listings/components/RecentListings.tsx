@@ -72,7 +72,7 @@ export function RecentListings({ areaIds, config, onChooseArea, onPreloadArea, o
             tiles ? <ListingTileSkeleton key={i} /> : <ListingRowSkeleton key={i} />,
           )}
         </div>
-      ) : isError ? (
+      ) : isError && !data ? (
         <ErrorState title="We couldn't load recent listings" onRetry={() => void refetch()} />
       ) : items.length === 0 ? (
         <EmptyState

@@ -18,6 +18,8 @@
   /* Opaque Gold tint for the Quick Sell chip: stays solid over photos */
   --color-highlight-tint: color-mix(in oklab, var(--nx-gold) 32%, white);
   --color-cloud: var(--nx-cloud);
+  /* Loading placeholders: visible on the Cloud page and on white cards alike (Cloud itself vanishes on the page) */
+  --color-skeleton: color-mix(in oklab, var(--nx-border) 55%, var(--nx-cloud));
   --color-paper: var(--nx-paper);
   --color-mint: var(--nx-mint);
   --color-slate: var(--nx-slate);

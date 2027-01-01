@@ -39,7 +39,7 @@ export function ReportPage() {
       <div
         aria-busy="true"
         aria-label="Loading"
-        className="mx-auto h-96 w-full max-w-xl animate-pulse rounded-card bg-cloud"
+        className="mx-auto h-96 w-full max-w-xl animate-pulse rounded-card bg-skeleton"
       />
     )
   }

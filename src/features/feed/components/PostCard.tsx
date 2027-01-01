@@ -1,6 +1,6 @@
 import { ArrowLeftRight, Banknote, Flag, MessageCircle } from 'lucide-react'
 import { Link } from 'react-router'
-import { Avatar } from '@/components/domain/Avatar'
+import { AvatarLink } from '@/components/domain/AvatarLink'
 import { Deadline } from '@/components/domain/Deadline'
 import { Price } from '@/components/domain/Price'
 import { ButtonLink } from '@/components/ui/Button'
@@ -45,7 +45,7 @@ export function PostCard({
   return (
     <article aria-labelledby={titleId} className="overflow-hidden rounded-card border border-border bg-surface">
       <header className="flex items-center gap-3 px-4 pt-4 pb-3">
-        <Avatar name={post.author.displayName} src={post.author.avatarUrl} />
+        <AvatarLink to={`/users/${post.author.id}`} name={post.author.displayName} src={post.author.avatarUrl} />
         <div className="min-w-0 flex-1">
           <Link
             to={`/users/${post.author.id}`}

@@ -95,7 +95,7 @@ export function ConversationPage() {
       <div
         aria-busy="true"
         aria-label="Loading the conversation"
-        className="h-96 animate-pulse rounded-card bg-cloud"
+        className="h-96 animate-pulse rounded-card bg-skeleton"
       />
     )
   }

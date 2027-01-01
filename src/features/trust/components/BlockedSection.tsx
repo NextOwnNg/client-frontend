@@ -18,9 +18,9 @@ export function BlockedSection() {
         <div
           aria-busy="true"
           aria-label="Loading blocked people"
-          className="h-14 animate-pulse rounded-control bg-cloud"
+          className="h-14 animate-pulse rounded-control bg-skeleton"
         />
-      ) : isError ? (
+      ) : isError && !people ? (
         <p className="text-compact text-ink">
           We couldn’t load this list.{' '}
           <button

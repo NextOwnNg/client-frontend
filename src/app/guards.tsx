@@ -1,4 +1,3 @@
-import { LoaderCircle } from 'lucide-react'
 import { useEffect } from 'react'
 import {
   Navigate,
@@ -9,15 +8,13 @@ import {
   useNavigationType,
   useSearchParams,
 } from 'react-router'
+import { PageSkeleton } from '@/components/ui/Skeletons'
 import { loginPath, onboardingPath, safeNext } from '@/lib/auth/next'
 import { useSessionStore } from '@/stores/session'
 
+/** A full loading page, not a lone spinner, so the footer doesn't jump up while the session is checked. */
 function SessionPending() {
-  return (
-    <div role="status" aria-label="Checking your session" className="flex justify-center py-16 text-muted">
-      <LoaderCircle aria-hidden className="size-6 animate-spin" />
-    </div>
-  )
+  return <PageSkeleton label="Checking your session" />
 }
 
 /**
@@ -34,8 +31,9 @@ export function RequireAuth({ allowNew = false }: { allowNew?: boolean }) {
   if (status === 'unknown') return <SessionPending />
   // An expired session keeps the page behind its sign-in prompt until the person chooses
   if (status === 'guest' && expired) return <Outlet />
-  if (status === 'guest') return <Navigate to={loginPath(here)} replace />
-  if (!onboarded && !allowNew) return <Navigate to={onboardingPath(here)} replace />
+  // While the next page's code loads, the page stays in its loading state instead of going empty
+  if (status === 'guest') return <Redirecting to={loginPath(here)} />
+  if (!onboarded && !allowNew) return <Redirecting to={onboardingPath(here)} />
   return <Outlet />
 }
 
@@ -61,5 +59,14 @@ export function RedirectIfAuthed() {
 
   if (!member) return <Outlet />
   if (backedInto) return <SessionPending />
-  return <Navigate to={onboarded ? next : onboardingPath(next)} replace />
+  return <Redirecting to={onboarded ? next : onboardingPath(next)} />
+}
+
+function Redirecting({ to }: { to: string }) {
+  return (
+    <>
+      <Navigate to={to} replace />
+      <SessionPending />
+    </>
+  )
 }

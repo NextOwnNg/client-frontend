@@ -53,7 +53,7 @@ export function ListingWizardPage() {
   const { id } = useParams()
   const restricted = useSessionStore((s) => s.restricted)
   const userId = useSessionStore((s) => s.userId)
-  const { data: config } = useRuntimeConfig()
+  const { data: config, isError: configFailed, refetch: refetchConfig } = useRuntimeConfig()
   const { data: me } = useMe()
   const own = useOwnListing(id)
   const profile = useMeProfile()
@@ -94,12 +94,15 @@ export function ListingWizardPage() {
     }
     return <ErrorState title="We couldn't load this listing" onRetry={() => void own.refetch()} />
   }
+  if (!config && configFailed) {
+    return <ErrorState title="We couldn't load this page" onRetry={() => void refetchConfig()} />
+  }
   if (!config || !me || (id && !own.data)) {
     return (
       <div
         aria-busy="true"
         aria-label="Loading listing"
-        className="mx-auto h-96 max-w-2xl animate-pulse rounded-card bg-cloud"
+        className="mx-auto h-96 max-w-2xl animate-pulse rounded-card bg-skeleton"
       />
     )
   }

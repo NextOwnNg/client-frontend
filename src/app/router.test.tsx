@@ -17,6 +17,15 @@ describe('app routes', () => {
     expect(screen.getByRole('link', { name: 'Explore items' })).toHaveAttribute('href', '/explore')
   })
 
+  it('shows the header and a loading layout, not a blank screen, while a page’s code loads on a first visit', async () => {
+    renderWithProviders(routes, { initialPath: '/explore' })
+
+    expect(screen.getByRole('status', { name: 'Loading the page' })).toBeInTheDocument()
+    expect(screen.getAllByRole('img', { name: 'NextOwn' }).length).toBeGreaterThan(0)
+    expect(await screen.findByRole('heading', { level: 1, name: 'Explore items' })).toBeInTheDocument()
+    expect(screen.queryByRole('status', { name: 'Loading the page' })).not.toBeInTheDocument()
+  })
+
   it('renders the not-found page for unknown routes', async () => {
     renderWithProviders(routes, { initialPath: '/does-not-exist' })
 

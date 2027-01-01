@@ -19,8 +19,8 @@ export function MyReviewsPage() {
       <ProfileBackLink className="-mb-4" />
       <h1 className="text-h2 text-ink tablet:text-h1">Reviews</h1>
       {isPending ? (
-        <div aria-busy="true" aria-label="Loading reviews" className="h-48 animate-pulse rounded-card bg-cloud" />
-      ) : isError ? (
+        <div aria-busy="true" aria-label="Loading reviews" className="h-48 animate-pulse rounded-card bg-skeleton" />
+      ) : isError && !data ? (
         <ErrorState title="We couldn't load your reviews" onRetry={() => void refetch()} />
       ) : (
         <>

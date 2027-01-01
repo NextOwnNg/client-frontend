@@ -18,12 +18,12 @@ function stagingCatalog() {
       ok([
         { id: 'aba', name: 'Aba', slug: 'aba', areas: [{ id: 'a1', name: 'Central Aba', slug: 'central-aba' }] },
         {
-          id: 'abj',
-          name: 'Abuja',
-          slug: 'abuja',
+          id: 'phc',
+          name: 'Port Harcourt',
+          slug: 'port-harcourt',
           areas: [
-            { id: 'a2', name: 'Garki', slug: 'garki' },
-            { id: 'a3', name: 'Wuse', slug: 'wuse' },
+            { id: 'a2', name: 'Trans-Amadi', slug: 'trans-amadi' },
+            { id: 'a3', name: 'Rumuola', slug: 'rumuola' },
           ],
         },
       ]),
@@ -51,12 +51,12 @@ describe('runtime config from /cities and /categories', () => {
 
     expect(config.cities).toEqual([
       { id: 'aba', name: 'Aba' },
-      { id: 'abj', name: 'Abuja' },
+      { id: 'phc', name: 'Port Harcourt' },
     ])
     expect(config.areas).toEqual([
       { id: 'a1', name: 'Central Aba', cityId: 'aba' },
-      { id: 'a2', name: 'Garki', cityId: 'abj' },
-      { id: 'a3', name: 'Wuse', cityId: 'abj' },
+      { id: 'a2', name: 'Trans-Amadi', cityId: 'phc' },
+      { id: 'a3', name: 'Rumuola', cityId: 'phc' },
     ])
     expect(config.categories).toEqual([
       {
@@ -139,8 +139,8 @@ describe('runtime config from /cities and /categories', () => {
 
     expect(areaOptions(config)).toEqual([
       { value: 'a1', label: 'Central Aba · Aba' },
-      { value: 'a2', label: 'Garki · Abuja' },
-      { value: 'a3', label: 'Wuse · Abuja' },
+      { value: 'a2', label: 'Trans-Amadi · Port Harcourt' },
+      { value: 'a3', label: 'Rumuola · Port Harcourt' },
     ])
     expect(areaOptions({ ...config, cities: [{ id: 'aba', name: 'Aba' }], areas: config.areas.slice(0, 1) })).toEqual([
       { value: 'a1', label: 'Central Aba' },

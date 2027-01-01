@@ -21,7 +21,7 @@ describe('listing filters in the URL', () => {
       q: 'iphone',
       categories: ['phones'],
       cities: [],
-      areas: ['central'],
+      areas: ['aba-central'],
       modes: ['CASH', 'QUICK_SELL'] as const,
       priceMin: 100_000,
       priceMax: 400_000,
@@ -36,7 +36,7 @@ describe('listing filters in the URL', () => {
     }).toString()
 
     expect(query).toBe(
-      'q=iphone&category=phones&area=central&mode=cash%2Cquick-sell&min=100000&max=400000&condition=good%2Clike-new',
+      'q=iphone&category=phones&area=aba-central&mode=cash%2Cquick-sell&min=100000&max=400000&condition=good%2Clike-new',
     )
     expect(parse(query).filters).toEqual({
       ...filters,
@@ -62,16 +62,16 @@ describe('listing filters in the URL', () => {
   })
 
   it('keeps every category and area from a link that lists several', () => {
-    expect(parse('category=gaming,phones&area=north,east').filters).toMatchObject({
+    expect(parse('category=gaming,phones&area=umuahia-central,port-harcourt-central').filters).toMatchObject({
       categories: ['gaming', 'phones'],
-      areas: ['north', 'east'],
+      areas: ['umuahia-central', 'port-harcourt-central'],
     })
   })
 
   it('drops an unknown category or area once the pilot config is known', () => {
-    expect(parse('category=boats,gaming,gaming&area=mars,east').filters).toMatchObject({
+    expect(parse('category=boats,gaming,gaming&area=mars,port-harcourt-central').filters).toMatchObject({
       categories: ['gaming'],
-      areas: ['east'],
+      areas: ['port-harcourt-central'],
     })
     // Before config loads, values are kept so a shared link isn't lost
     expect(parseFilters(new URLSearchParams('category=boats')).filters.categories).toEqual(['boats'])
@@ -113,13 +113,15 @@ describe('price rules', () => {
 
 describe('active filter chips', () => {
   it('labels each filter in plain words and removes only that filter', () => {
-    const { filters } = parse('q=mac&category=laptops&area=north&mode=swap&min=1000&max=250000&condition=like-new')
+    const { filters } = parse(
+      'q=mac&category=laptops&area=umuahia-central&mode=swap&min=1000&max=250000&condition=like-new',
+    )
     const chips = activeChips(filters, runtimeConfig)
 
     expect(chips.map((c) => c.label)).toEqual([
       '“mac”',
       'Laptops & tablets',
-      '[Pilot Area] North',
+      'Central Umuahia',
       'Open to swap',
       '₦1,000 – ₦250,000',
       'Like new',
@@ -142,8 +144,8 @@ describe('active filter chips', () => {
 
 describe('canonical URL', () => {
   it('keeps only the meaningful filters: category and area', () => {
-    expect(canonicalSearch(parse('q=mac&category=laptops&area=north&mode=swap').filters)).toBe(
-      '?category=laptops&area=north',
+    expect(canonicalSearch(parse('q=mac&category=laptops&area=umuahia-central&mode=swap').filters)).toBe(
+      '?category=laptops&area=umuahia-central',
     )
     expect(canonicalSearch(parse('q=mac').filters)).toBe('')
   })
@@ -235,9 +237,9 @@ describe('sorting and cities', () => {
   })
 
   it('drops chosen areas outside the chosen cities', () => {
-    const filters = { ...defaultFilters, areas: ['central', 'harbour'] }
+    const filters = { ...defaultFilters, areas: ['aba-central', 'harbour'] }
 
     expect(withCities(filters, ['second'], twoCities)).toMatchObject({ cities: ['second'], areas: ['harbour'] })
-    expect(withCities(filters, [], twoCities).areas).toEqual(['central', 'harbour'])
+    expect(withCities(filters, [], twoCities).areas).toEqual(['aba-central', 'harbour'])
   })
 })

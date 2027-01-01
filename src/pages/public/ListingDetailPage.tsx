@@ -22,9 +22,9 @@ function DetailSkeleton() {
     >
       <div className="-mx-4 aspect-[4/3] animate-pulse bg-mint tablet:mx-0 tablet:rounded-card" />
       <div className="flex flex-col gap-3">
-        <div className="h-5 w-1/3 animate-pulse rounded bg-cloud" />
-        <div className="h-8 w-3/4 animate-pulse rounded bg-cloud" />
-        <div className="h-7 w-1/3 animate-pulse rounded bg-cloud" />
+        <div className="h-5 w-1/3 animate-pulse rounded bg-skeleton" />
+        <div className="h-8 w-3/4 animate-pulse rounded bg-skeleton" />
+        <div className="h-7 w-1/3 animate-pulse rounded bg-skeleton" />
       </div>
     </div>
   )

@@ -21,7 +21,7 @@ const listing: ListingSummary = {
   defectSummary: 'Small scratch on frame',
   acceptedModes: ['CASH', 'SWAP'],
   askingKobo: 38_500_000,
-  areaName: '[Pilot Area]',
+  areaName: 'Central Aba',
   status: 'ACTIVE',
   publishedAt: '2026-10-20T10:00:00Z',
   cover: { url: '/mock/items/iphone.jpg', alt: 'iPhone 12 Pro, back view', width: 800, height: 600 },

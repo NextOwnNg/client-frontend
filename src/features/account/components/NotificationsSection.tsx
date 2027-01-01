@@ -7,6 +7,7 @@ import {
 } from '@/features/notifications/preferences'
 import { errorMessage } from '@/lib/api/error-message'
 import type { NotificationType } from '@/types/api'
+import { InlineRetry } from '@/components/ui/States'
 
 const rows: { type: NotificationType; label: string }[] = [
   { type: 'OFFER', label: 'Offers' },
@@ -23,21 +24,19 @@ const channels: { channel: PreferenceChange['channel']; label: string }[] = [
 
 /** Per kind of update: shown in the app, emailed, both or neither (`/notifications/preferences`). */
 export function NotificationsSection() {
-  const { data: preferences, isError } = useNotificationPreferences()
+  const { data: preferences, isError, refetch } = useNotificationPreferences()
   const update = useUpdateNotificationPreference()
 
   return (
     <SettingsSection title="Notifications">
       <p className="text-compact text-muted">Choose how we tell you about each kind of update.</p>
       {isError ? (
-        <p role="alert" className="text-compact text-danger">
-          We couldn’t load your choices. Try again later.
-        </p>
+        <InlineRetry message="We couldn’t load your choices." onRetry={() => void refetch()} />
       ) : !preferences ? (
         <div
           aria-busy="true"
           aria-label="Loading notification choices"
-          className="h-40 animate-pulse rounded-card bg-cloud"
+          className="h-40 animate-pulse rounded-card bg-skeleton"
         />
       ) : (
         <ul className="flex flex-col divide-y divide-border">
