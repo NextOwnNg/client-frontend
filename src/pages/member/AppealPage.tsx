@@ -42,7 +42,7 @@ export function AppealPage() {
         </p>
       </div>
       {!me || appealPending ? (
-        <div aria-busy="true" aria-label="Loading" className="h-48 animate-pulse rounded-card bg-cloud" />
+        <div aria-busy="true" aria-label="Loading" className="h-48 animate-pulse rounded-card bg-skeleton" />
       ) : open ? (
         <AppealStatus appeal={open} />
       ) : me.restricted ? (

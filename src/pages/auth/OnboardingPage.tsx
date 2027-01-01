@@ -15,6 +15,7 @@ import { InterestPicker } from '@/features/account/components/InterestPicker'
 import { displayNameSchema } from '@/features/account/profile-schema'
 import { RestrictedBanner } from '@/features/account/RestrictedBanner'
 import { areaOptions, cityOfArea, onlyCity, useRuntimeConfig } from '@/features/config/api'
+import { WhenConfig } from '@/features/config/components/WhenConfig'
 import { errorMessage, fieldError, isSignedOut } from '@/lib/api/error-message'
 import { safeNext } from '@/lib/auth/next'
 import { copy } from '@/lib/copy/copy'
@@ -157,24 +158,28 @@ export function OnboardingPage() {
             )}
           />
           <div className="flex flex-col gap-2">
-            <Controller
-              control={control}
-              name="areaId"
-              render={({ field, fieldState }) => (
-                <CheckList
-                  label="Your area"
-                  options={[...areaOptions(config), { value: UNLISTED, label: 'My area isn’t listed' }]}
-                  value={field.value ? [field.value] : []}
-                  onChange={([chosen]) => {
-                    field.onChange(chosen ?? null)
-                    // Once flagged, the message goes as soon as there's a choice (and returns if it's cleared)
-                    if (fieldState.error) void trigger('areaId')
-                  }}
-                  single
-                  error={fieldState.error?.message}
+            <WhenConfig loadingLabel="Loading the areas" errorMessage="We couldn’t load the areas.">
+              {(loaded) => (
+                <Controller
+                  control={control}
+                  name="areaId"
+                  render={({ field, fieldState }) => (
+                    <CheckList
+                      label="Your area"
+                      options={[...areaOptions(loaded), { value: UNLISTED, label: 'My area isn’t listed' }]}
+                      value={field.value ? [field.value] : []}
+                      onChange={([chosen]) => {
+                        field.onChange(chosen ?? null)
+                        // Once flagged, the message goes as soon as there's a choice (and returns if it's cleared)
+                        if (fieldState.error) void trigger('areaId')
+                      }}
+                      single
+                      error={fieldState.error?.message}
+                    />
+                  )}
                 />
               )}
-            />
+            </WhenConfig>
             <p className="text-compact text-muted">
               {areaId === UNLISTED
                 ? `That’s fine. You’ll see items from across ${onlyCity(config) ?? 'every area'}, and you can choose an area later.`
@@ -197,18 +202,22 @@ export function OnboardingPage() {
             <p id={interestsLabel} className="text-compact font-semibold text-ink">
               What are you interested in? <span className="font-normal text-muted">Optional</span>
             </p>
-            <Controller
-              control={control}
-              name="interests"
-              render={({ field }) => (
-                <InterestPicker
-                  categories={config?.categories ?? []}
-                  value={field.value}
-                  onChange={field.onChange}
-                  labelledBy={interestsLabel}
+            <WhenConfig loadingLabel="Loading the categories" errorMessage="We couldn’t load the categories.">
+              {(loaded) => (
+                <Controller
+                  control={control}
+                  name="interests"
+                  render={({ field }) => (
+                    <InterestPicker
+                      categories={loaded.categories}
+                      value={field.value}
+                      onChange={field.onChange}
+                      labelledBy={interestsLabel}
+                    />
+                  )}
                 />
               )}
-            />
+            </WhenConfig>
             <p className="text-compact text-muted">We show these first. You’ll still see everything else.</p>
           </div>
 

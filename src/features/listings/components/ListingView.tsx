@@ -45,21 +45,43 @@ export function ListingView({ listing, full = true, panel, bar, editLink, titleA
             {panel}
           </>
         ) : (
-          <div aria-hidden className="flex flex-col gap-3">
-            <div className="h-28 animate-pulse rounded-card bg-cloud" />
-            <div className="h-20 animate-pulse rounded-card bg-cloud" />
+          <div role="status" aria-label="Loading the rest of the listing" className="flex flex-col gap-3">
+            <SectionSkeleton lines={2} avatar />
+            <SectionSkeleton lines={3} />
           </div>
         )}
       </div>
 
-      {full && (
+      {full ? (
         <div className="mt-8 flex flex-col gap-2 desktop:col-start-1 desktop:row-start-2">
           {editLink?.('details')}
           <ListingBody listing={listing} />
+        </div>
+      ) : (
+        <div aria-hidden className="mt-8 desktop:col-start-1 desktop:row-start-2">
+          <SectionSkeleton lines={4} />
         </div>
       )}
 
       {full && bar}
     </article>
+  )
+}
+
+/** A white card with pulsing lines, standing in for the seller, condition and description while they load. */
+function SectionSkeleton({ lines, avatar = false }: { lines: number; avatar?: boolean }) {
+  return (
+    <div aria-hidden className="flex gap-3 rounded-card border border-border bg-surface p-4">
+      {avatar && <div className="size-10 shrink-0 animate-pulse rounded-full bg-skeleton" />}
+      <div className="flex flex-1 flex-col gap-2">
+        {Array.from({ length: lines }, (_, i) => (
+          <div
+            key={i}
+            className="h-3.5 animate-pulse rounded bg-skeleton"
+            style={{ width: `${[70, 90, 55, 80][i % 4]}%` }}
+          />
+        ))}
+      </div>
+    </div>
   )
 }

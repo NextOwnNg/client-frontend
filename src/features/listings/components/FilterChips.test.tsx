@@ -1,8 +1,13 @@
-import { render, screen } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render as rtlRender, screen } from '@testing-library/react'
+import type { ReactElement } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { defaultFilters } from '@/features/listings/filters'
 import { CategoryRail } from '@/features/listings/components/FilterChips'
 import type { RuntimeConfig } from '@/types/api'
+
+const render = (ui: ReactElement) =>
+  rtlRender(<QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>)
 
 describe('CategoryRail', () => {
   it('holds the chips’ place while the categories load, so the row doesn’t fill in late', () => {

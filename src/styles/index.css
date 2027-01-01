@@ -161,4 +161,10 @@
   div[aria-busy='true'] {
     animation: nx-fade 200ms ease-out 150ms both;
   }
+
+  /* Content that arrives in the page (a list, an article, a form, an error) fades in instead of popping in.
+     :where() keeps this at zero specificity, so anything with its own animation keeps it. */
+  main :where(article, section, ul, ol, form, [role='list'], [role='feed'], [role='alert']) {
+    animation: nx-fade 200ms ease-out both;
+  }
 }

@@ -1,5 +1,6 @@
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { delay, http, HttpResponse } from 'msw'
 import { afterEach, describe, expect, it } from 'vitest'
 import { routes } from '@/app/router'
 import { apiClient } from '@/lib/api/client'
@@ -10,6 +11,19 @@ import { renderWithProviders } from '@/test/utils'
 import type { Me } from '@/types/api'
 
 afterEach(() => server.events.removeAllListeners())
+
+const API = import.meta.env.VITE_API_BASE_URL
+
+/** `/categories` fails (so the pilot settings do) until `recover()`, like a server that comes back. */
+const failCategories = () => {
+  let failing = true
+  server.use(
+    http.get(`${API}/categories`, () =>
+      failing ? HttpResponse.json({ code: 'SERVER_ERROR' }, { status: 500 }) : undefined,
+    ),
+  )
+  return { recover: () => (failing = false) }
+}
 
 async function renderOnboarding(path = '/onboarding?next=%2Fsettings') {
   await signInNewMember()
@@ -51,7 +65,7 @@ describe('Onboarding', () => {
     expect(screen.getByRole('group', { name: 'Your area' })).toHaveAccessibleDescription(message)
     expect(screen.getByText('Step 1 of 2')).toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('checkbox', { name: 'My area isn’t listed' }))
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'My area isn’t listed' }))
     expect(screen.queryByText(message)).not.toBeInTheDocument()
     await userEvent.click(continueButton())
     expect(await screen.findByText('Step 2 of 2')).toBeInTheDocument()
@@ -66,6 +80,29 @@ describe('Onboarding', () => {
 
     expect(await screen.findByText('Step 1 of 2')).toBeInTheDocument()
     expect(screen.getByText('Choose your area, or tick “My area isn’t listed”.')).toBeInTheDocument()
+  })
+
+  it('shows placeholder rows while the areas load', async () => {
+    server.use(
+      http.get(`${API}/categories`, async () => {
+        await delay('infinite')
+        return HttpResponse.json({})
+      }),
+    )
+    await renderOnboarding()
+
+    expect(screen.getByRole('status', { name: 'Loading the areas' })).toBeInTheDocument()
+  })
+
+  it('says when the areas can’t load, and tries again', async () => {
+    const server500 = failCategories()
+    await renderOnboarding()
+
+    const retry = await screen.findByRole('button', { name: 'Try again' })
+    server500.recover()
+    await userEvent.click(retry)
+
+    expect(await screen.findByRole('checkbox', { name: '[Pilot Area] North' })).toBeInTheDocument()
   })
 
   it('asks for no phone number', async () => {
@@ -89,7 +126,7 @@ describe('Onboarding', () => {
   it('lets someone say their area is not listed', async () => {
     await renderOnboarding()
 
-    await userEvent.click(screen.getByRole('checkbox', { name: 'My area isn’t listed' }))
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'My area isn’t listed' }))
 
     expect(screen.getByText(/You’ll see items from across/)).toBeInTheDocument()
   })

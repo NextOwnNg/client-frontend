@@ -9,6 +9,17 @@ import { renderWithProviders } from '@/test/utils'
 
 const API = import.meta.env.VITE_API_BASE_URL
 
+/** `/categories` fails (so the pilot settings do) until `recover()`, like a server that comes back. */
+const failCategories = () => {
+  let failing = true
+  server.use(
+    http.get(`${API}/categories`, () =>
+      failing ? HttpResponse.json({ code: 'SERVER_ERROR' }, { status: 500 }) : undefined,
+    ),
+  )
+  return { recover: () => (failing = false) }
+}
+
 afterEach(() => useUiStore.getState().setAreaIds([]))
 
 describe('Home', () => {
@@ -52,6 +63,32 @@ describe('Home', () => {
     const nav = await screen.findByRole('navigation', { name: 'Browse by category' })
 
     expect(await within(nav).findByRole('link', { name: /Gaming/ })).toHaveAttribute('href', '/explore?category=gaming')
+  })
+
+  it('says when the categories can’t load, and tries again', async () => {
+    const server500 = failCategories()
+    renderWithProviders(routes)
+
+    const retry = await screen.findByRole('button', { name: 'Try again' })
+    expect(screen.getByText('We couldn’t load the categories.')).toBeInTheDocument()
+    server500.recover()
+    await userEvent.click(retry)
+
+    const nav = await screen.findByRole('navigation', { name: 'Browse by category' })
+    expect(await within(nav).findByRole('link', { name: /Gaming/ })).toBeInTheDocument()
+  })
+
+  it('says in the area picker when the areas can’t load, and tries again', async () => {
+    const server500 = failCategories()
+    renderWithProviders(routes)
+    await screen.findByText('We couldn’t load the categories.')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Choose your area' }))
+    const sheet = await screen.findByRole('dialog')
+    server500.recover()
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Try again' }))
+
+    expect(await within(sheet).findByRole('checkbox', { name: /North/ })).toBeInTheDocument()
   })
 
   it('shows a worked example of a swap with cash, labelled as an example', async () => {

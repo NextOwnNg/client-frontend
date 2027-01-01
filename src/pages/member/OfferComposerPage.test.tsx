@@ -23,6 +23,34 @@ vi.mock('@/lib/images/compress', async (original) => ({
 const IPAD = 'l8'
 const IPAD_TITLE = 'iPad 9th gen · 64GB'
 
+const API = import.meta.env.VITE_API_BASE_URL
+
+/** `/categories` fails (so the pilot settings do) until `recover()`, like a server that comes back. */
+const failCategories = () => {
+  let failing = true
+  server.use(
+    http.get(`${API}/categories`, () =>
+      failing ? HttpResponse.json({ code: 'SERVER_ERROR' }, { status: 500 }) : undefined,
+    ),
+  )
+  return { recover: () => (failing = false) }
+}
+
+describe('when the offer settings can’t load', () => {
+  it('says so and tries again, instead of loading forever', async () => {
+    mockAuth.signInAs(SAMPLE_MEMBER_ID)
+    const server500 = failCategories()
+    renderWithProviders(routes, { initialPath: '/offers/new?listing=ps5-disc-edition' })
+
+    const retry = await screen.findByRole('button', { name: 'Try again' })
+    server500.recover()
+    await userEvent.click(retry)
+
+    expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+  })
+})
+
 async function open(listingId: string, step?: string) {
   const utils = renderWithProviders(routes, {
     initialPath: `/offers/new?listing=${listingId}${step ? `&step=${step}` : ''}`,

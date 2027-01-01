@@ -29,7 +29,7 @@ export function ReviewPage() {
   const { data: tx, isPending, isError, error, refetch } = useTransaction(id)
 
   if (isPending)
-    return <div aria-busy="true" aria-label="Loading" className="h-80 animate-pulse rounded-card bg-cloud" />
+    return <div aria-busy="true" aria-label="Loading" className="h-80 animate-pulse rounded-card bg-skeleton" />
   if (isError && !tx) {
     if (isMissingOrPrivate(error)) {
       return (

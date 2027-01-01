@@ -105,7 +105,7 @@ export function ReportForm({
                 }
               />
             ) : (
-              <div aria-busy="true" aria-label="Loading reasons" className="h-64 animate-pulse rounded-card bg-cloud" />
+              <div aria-busy="true" aria-label="Loading reasons" className="h-64 animate-pulse rounded-card bg-skeleton" />
             )}
             {fieldState.error && <p className="text-compact text-danger">{fieldState.error.message}</p>}
           </div>

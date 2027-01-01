@@ -37,7 +37,7 @@ export function ItemStep({
         {itemsState === 'pending' ? (
           <div aria-busy="true" aria-label="Loading your items" className="flex flex-col gap-2">
             {[0, 1].map((i) => (
-              <div key={i} className="h-24 animate-pulse rounded-control bg-cloud" />
+              <div key={i} className="h-24 animate-pulse rounded-control bg-skeleton" />
             ))}
           </div>
         ) : itemsState === 'error' ? (

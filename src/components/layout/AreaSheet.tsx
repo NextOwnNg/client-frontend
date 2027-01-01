@@ -2,6 +2,7 @@ import { Button } from '@heroui/react'
 import { CheckList } from '@/components/ui/ChoiceList'
 import { Sheet } from '@/components/ui/Sheet'
 import { areaOptions, onlyCity, useRuntimeConfig } from '@/features/config/api'
+import { WhenConfig } from '@/features/config/components/WhenConfig'
 import { useUiStore } from '@/stores/ui'
 
 /** The area chooser body; loaded on first open so sheet code stays out of the entry chunk. */
@@ -31,7 +32,9 @@ export function AreaSheet({ open, onOpenChange }: { open: boolean; onOpenChange:
         Pick one or more areas, or none to browse {city ? `all of ${city}` : 'every area'}. We never ask for your exact
         location.
       </p>
-      <CheckList label="Area" options={areaOptions(config)} value={areaIds} onChange={setAreaIds} />
+      <WhenConfig loadingLabel="Loading the areas" errorMessage="We couldn’t load the areas.">
+        {(loaded) => <CheckList label="Area" options={areaOptions(loaded)} value={areaIds} onChange={setAreaIds} />}
+      </WhenConfig>
     </Sheet>
   )
 }

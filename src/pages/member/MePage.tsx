@@ -44,7 +44,7 @@ export function MePage() {
 
   if (!profile) {
     return (
-      <div aria-busy="true" aria-label="Loading your profile" className="h-40 animate-pulse rounded-card bg-cloud" />
+      <div aria-busy="true" aria-label="Loading your profile" className="h-40 animate-pulse rounded-card bg-skeleton" />
     )
   }
 

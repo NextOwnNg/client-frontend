@@ -48,7 +48,7 @@ export function OfferComposerPage() {
   const listingId = params.get('listing') ?? ''
   const userId = useSessionStore((s) => s.userId)
   const restricted = useSessionStore((s) => s.restricted)
-  const { data: config } = useRuntimeConfig()
+  const { data: config, isError: configFailed, refetch: refetchConfig } = useRuntimeConfig()
   const listing = useListing(listingId)
   const offers = useOffers()
 
@@ -67,11 +67,14 @@ export function OfferComposerPage() {
       </OfferBlocked>
     )
   }
+  if (!config && configFailed) {
+    return <ErrorState title="We couldn't load this page" onRetry={() => void refetchConfig()} />
+  }
   if (!loaded || !config || (offers.isPending && !offers.isError)) {
     return (
       <div aria-busy="true" aria-label="Loading" className="mx-auto flex w-full max-w-2xl flex-col gap-4">
-        <div className="h-24 animate-pulse rounded-card bg-cloud" />
-        <div className="h-64 animate-pulse rounded-card bg-cloud" />
+        <div className="h-24 animate-pulse rounded-card bg-skeleton" />
+        <div className="h-64 animate-pulse rounded-card bg-skeleton" />
       </div>
     )
   }

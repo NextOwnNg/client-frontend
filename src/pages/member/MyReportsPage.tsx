@@ -24,7 +24,7 @@ export function MyReportsPage() {
         </p>
       </div>
       {isPending ? (
-        <div aria-busy="true" aria-label="Loading your reports" className="h-48 animate-pulse rounded-card bg-cloud" />
+        <div aria-busy="true" aria-label="Loading your reports" className="h-48 animate-pulse rounded-card bg-skeleton" />
       ) : isError ? (
         <ErrorState title="We couldn't load your reports" onRetry={() => void refetch()} />
       ) : reports.length === 0 ? (

@@ -75,7 +75,7 @@ export function CommentsSheet({ post, onClose }: { post: FeedPost | null; onClos
       {isPending ? (
         <div aria-busy="true" aria-label="Loading comments" className="flex flex-col gap-3">
           {[0, 1].map((i) => (
-            <div key={i} className="h-14 animate-pulse rounded-control bg-cloud" />
+            <div key={i} className="h-14 animate-pulse rounded-control bg-skeleton" />
           ))}
         </div>
       ) : isError ? (

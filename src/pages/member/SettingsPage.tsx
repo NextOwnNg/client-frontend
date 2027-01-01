@@ -1,7 +1,6 @@
 import { Link } from 'react-router'
 import { Seo } from '@/components/seo/Seo'
 import { useMe } from '@/features/account/api'
-import { useRuntimeConfig } from '@/features/config/api'
 import { SettingsSection } from '@/features/account/components/SettingsSection'
 import { ProfileSection } from '@/features/account/components/ProfileSection'
 import { EmailSection } from '@/features/account/components/EmailSection'
@@ -15,7 +14,6 @@ import { ProfileBackLink } from '@/features/account/components/ProfileBackLink'
 /** UX-26 / FE-SET-01: grouped settings. Destructive actions confirm first; profile edits survive an expired session. */
 export function SettingsPage() {
   const { data: me } = useMe()
-  const { data: config } = useRuntimeConfig()
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
@@ -23,10 +21,10 @@ export function SettingsPage() {
       <ProfileBackLink className="-mb-4" />
       <h1 className="text-h2 text-ink tablet:text-h1">Account settings</h1>
       {!me ? (
-        <div aria-busy="true" aria-label="Loading settings" className="h-64 animate-pulse rounded-card bg-cloud" />
+        <div aria-busy="true" aria-label="Loading settings" className="h-64 animate-pulse rounded-card bg-skeleton" />
       ) : (
         <>
-          <ProfileSection me={me} config={config} />
+          <ProfileSection me={me} />
           <PhotoSection me={me} />
           <EmailSection me={me} />
           <MessagesSection me={me} />

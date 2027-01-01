@@ -28,7 +28,7 @@ export function MockCheckoutPage() {
   })
 
   if (isPending)
-    return <div aria-busy="true" aria-label="Loading" className="h-48 animate-pulse rounded-card bg-cloud" />
+    return <div aria-busy="true" aria-label="Loading" className="h-48 animate-pulse rounded-card bg-skeleton" />
   if (isError) return <ErrorState title="We couldn't open this payment" onRetry={() => void refetch()} />
 
   return (

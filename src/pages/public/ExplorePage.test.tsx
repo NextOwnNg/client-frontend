@@ -11,6 +11,18 @@ const API = import.meta.env.VITE_API_BASE_URL
 
 afterEach(() => useUiStore.getState().setAreaIds([]))
 
+
+/** `/categories` fails (so the pilot settings do) until `recover()`, like a server that comes back. */
+const failCategories = () => {
+  let failing = true
+  server.use(
+    http.get(`${API}/categories`, () =>
+      failing ? HttpResponse.json({ code: 'SERVER_ERROR' }, { status: 500 }) : undefined,
+    ),
+  )
+  return { recover: () => (failing = false) }
+}
+
 const renderExplore = (path = '/explore') => renderWithProviders(routes, { initialPath: path })
 const results = () => screen.getByRole('list', { name: 'Results' })
 const resultTitles = () =>
@@ -19,6 +31,18 @@ const resultTitles = () =>
     .map((h) => h.textContent)
 
 describe('Explore', () => {
+  it('says in the category row when the categories can’t load, and tries again', async () => {
+    const server500 = failCategories()
+    renderExplore()
+    const row = await screen.findByRole('group', { name: 'Categories' })
+
+    const retry = await within(row).findByRole('button', { name: 'Couldn’t load categories. Try again' })
+    server500.recover()
+    await userEvent.click(retry)
+
+    expect(await within(row).findByRole('button', { name: 'Phones' })).toBeInTheDocument()
+  })
+
   it('lists available items, newest first, with a count', async () => {
     renderExplore()
 

@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { http, HttpResponse } from 'msw'
+import { delay, http, HttpResponse } from 'msw'
 import { afterEach, describe, expect, it } from 'vitest'
 import { routes } from '@/app/router'
 import { mockAuth, SAMPLE_MEMBER_ID } from '@/mocks/db/auth'
@@ -236,6 +236,37 @@ describe('Listing detail', () => {
     await user.click(await screen.findByRole('button', { name: 'Try again' }))
 
     expect(await screen.findByRole('heading', { level: 1, name: 'iPhone 12 Pro · 128GB' })).toBeInTheDocument()
+  })
+})
+
+describe('Opening a listing from a card', () => {
+  const openFromExplore = async (detail: Parameters<typeof http.get>[1]) => {
+    const user = userEvent.setup()
+    server.use(http.get(`${API}/listings/iphone-12-pro-128gb`, detail))
+    renderWithProviders(routes, { initialPath: '/explore' })
+    await user.click(await screen.findByRole('link', { name: /iPhone 12 Pro · 128GB/ }))
+    return user
+  }
+
+  it('shows the card’s facts at once and says the rest is loading', async () => {
+    // The full listing never arrives, like a slow connection
+    await openFromExplore(async () => {
+      await delay('infinite')
+      return HttpResponse.json({})
+    })
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'iPhone 12 Pro · 128GB' })).toBeInTheDocument()
+    expect(screen.getByRole('status', { name: 'Loading the rest of the listing' })).toBeInTheDocument()
+  })
+
+  it('offers a retry when the rest of the listing fails to load', async () => {
+    await openFromExplore(async () => {
+      await delay(20)
+      return HttpResponse.json({ code: 'SERVER_ERROR' }, { status: 500 })
+    })
+
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument()
+    expect(screen.queryByRole('status', { name: 'Loading the rest of the listing' })).not.toBeInTheDocument()
   })
 })
 

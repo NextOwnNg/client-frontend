@@ -13,8 +13,9 @@ import { SettingsSection } from '@/features/account/components/SettingsSection'
 import { displayNameSchema } from '@/features/account/profile-schema'
 import { errorMessage, fieldError, isSignedOut } from '@/lib/api/error-message'
 import { useFormDraft } from '@/stores/drafts'
-import type { Me, RuntimeConfig } from '@/types/api'
+import type { Me } from '@/types/api'
 import { areaOptions } from '@/features/config/api'
+import { WhenConfig } from '@/features/config/components/WhenConfig'
 
 const profileSchema = z.object({
   displayName: displayNameSchema,
@@ -27,7 +28,7 @@ type ProfileForm = z.infer<typeof profileSchema>
 const sameForm = (a: ProfileForm, b: ProfileForm) => JSON.stringify(a) === JSON.stringify(b)
 
 /** Name, area and interests. Unsaved edits are a draft, so leaving the page loses nothing. */
-export function ProfileSection({ me, config }: { me: Me; config?: RuntimeConfig }) {
+export function ProfileSection({ me }: { me: Me }) {
   const saved: ProfileForm = { displayName: me.displayName ?? '', areaId: me.areaId, interests: me.interests }
   const [draft, saveDraft, clearDraft] = useFormDraft<ProfileForm>(`settings:${me.id}`, saved)
   const { control, handleSubmit, reset, setError, watch } = useForm<ProfileForm>({
@@ -90,35 +91,43 @@ export function ProfileSection({ me, config }: { me: Me; config?: RuntimeConfig 
             />
           )}
         />
-        <Controller
-          control={control}
-          name="areaId"
-          render={({ field }) => (
-            <CheckList
-              label="Your area"
-              options={areaOptions(config)}
-              value={field.value ? [field.value] : []}
-              onChange={([areaId]) => field.onChange(areaId ?? null)}
-              single
+        <WhenConfig loadingLabel="Loading the areas" errorMessage="We couldn’t load the areas.">
+          {(loaded) => (
+            <Controller
+              control={control}
+              name="areaId"
+              render={({ field }) => (
+                <CheckList
+                  label="Your area"
+                  options={areaOptions(loaded)}
+                  value={field.value ? [field.value] : []}
+                  onChange={([areaId]) => field.onChange(areaId ?? null)}
+                  single
+                />
+              )}
             />
           )}
-        />
+        </WhenConfig>
         <div className="flex flex-col gap-2">
           <p id={interestsLabel} className="text-compact font-semibold text-ink">
             Interests <span className="font-normal text-muted">Optional</span>
           </p>
-          <Controller
-            control={control}
-            name="interests"
-            render={({ field }) => (
-              <InterestPicker
-                categories={config?.categories ?? []}
-                value={field.value}
-                onChange={field.onChange}
-                labelledBy={interestsLabel}
+          <WhenConfig loadingLabel="Loading the categories" errorMessage="We couldn’t load the categories.">
+            {(loaded) => (
+              <Controller
+                control={control}
+                name="interests"
+                render={({ field }) => (
+                  <InterestPicker
+                    categories={loaded.categories}
+                    value={field.value}
+                    onChange={field.onChange}
+                    labelledBy={interestsLabel}
+                  />
+                )}
               />
             )}
-          />
+          </WhenConfig>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <ActionButton type="submit" isPending={update.isPending} pendingLabel="Saving…" isDisabled={!dirty}>
