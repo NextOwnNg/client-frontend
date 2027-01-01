@@ -29,6 +29,19 @@ describe('Profile hub', () => {
     expect(screen.getByRole('link', { name: 'See your public profile' })).toHaveAttribute('href', '/users/u-tolu')
   })
 
+  it('opens your public profile from your name or your photo', async () => {
+    mockAuth.signInAs(SAMPLE_MEMBER_ID)
+    const user = userEvent.setup()
+    const { router } = renderWithProviders(routes, { initialPath: '/me' })
+    const name = await screen.findByRole('link', { name: 'Tolu A.' })
+    expect(name).toHaveAttribute('href', '/users/u-tolu')
+
+    const card = name.closest('section')!
+    await user.click(card.querySelector('img')!)
+
+    expect(router.state.location.pathname).toBe('/users/u-tolu')
+  })
+
   it('gives every page it opens a way back to Profile', async () => {
     mockAuth.signInAs(SAMPLE_MEMBER_ID)
     const user = userEvent.setup()

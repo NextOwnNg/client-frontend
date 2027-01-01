@@ -37,6 +37,20 @@ describe('Listing detail', () => {
     expect(within(seller).getByText('Listed on behalf of the owner')).toBeInTheDocument()
   })
 
+  it('opens the seller’s profile from their name or photo', async () => {
+    const user = userEvent.setup()
+    const { router } = renderDetail('iphone-12-pro-128gb')
+    const seller = await screen.findByRole('region', { name: 'Listed by' })
+    const name = within(seller).getByRole('link', { name: /^Tolu A\.$/ })
+    const profile = name.getAttribute('href')!
+    expect(profile).toMatch(/^\/users\//)
+
+    await user.click(seller.querySelector('img')!)
+
+    // The profile page's code loads first, then the address changes
+    await waitFor(() => expect(router.state.location.pathname).toBe(profile))
+  })
+
   it('doesn’t mark an ordinary listing', async () => {
     renderDetail('iphone-12-pro-128gb')
 

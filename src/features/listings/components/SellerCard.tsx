@@ -1,6 +1,6 @@
 import { ChevronRight, UserRound } from 'lucide-react'
 import { Link } from 'react-router'
-import { Avatar } from '@/components/domain/Avatar'
+import { AvatarLink } from '@/components/domain/AvatarLink'
 import { AreaLabel, TrustModule } from '@/components/domain/TrustModule'
 import type { ListingDetail } from '@/types/api'
 
@@ -15,9 +15,14 @@ export function SellerCard({ listing }: { listing: ListingDetail }) {
         Listed by
       </h2>
       <div className="flex items-center gap-3">
-        <Avatar name={seller.displayName} src={seller.avatarUrl} />
+        <AvatarLink to={`/users/${seller.id}`} name={seller.displayName} src={seller.avatarUrl} />
         <div className="flex min-w-0 flex-col">
-          <p className="truncate text-body font-semibold text-ink">{seller.displayName}</p>
+          <Link
+            to={`/users/${seller.id}`}
+            className="truncate text-body font-semibold text-ink underline-offset-4 hover:underline"
+          >
+            {seller.displayName}
+          </Link>
           <AreaLabel name={seller.areaName} />
         </div>
         <Link

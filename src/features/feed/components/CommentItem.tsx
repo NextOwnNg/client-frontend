@@ -1,7 +1,7 @@
 import { Flag } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
-import { Avatar } from '@/components/domain/Avatar'
+import { AvatarLink } from '@/components/domain/AvatarLink'
 import { timeAgo } from '@/lib/time/time'
 import type { FeedComment } from '@/types/api'
 
@@ -40,7 +40,7 @@ export function CommentItem({
   return (
     <li>
       <div className="flex gap-3">
-        <Avatar name={name} src={comment.author.avatarUrl} />
+        <AvatarLink to={`/users/${comment.author.id}`} name={name} src={comment.author.avatarUrl} />
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-baseline gap-x-2 text-compact">
             <Link
