@@ -138,6 +138,16 @@ export function CategoryRail({
       >
         All
       </button>
+      {/* Until the categories arrive, pill-shaped placeholders hold their place so the row doesn't fill in late */}
+      {!config &&
+        ['w-24', 'w-20', 'w-28'].map((width) => (
+          <span
+            key={width}
+            aria-hidden
+            data-chip-placeholder
+            className={cx('h-11 shrink-0 animate-pulse rounded-full border border-border bg-surface', width)}
+          />
+        ))}
       {(config?.categories ?? []).map((c) => {
         const on = filters.categories.includes(c.id)
         return (

@@ -24,3 +24,22 @@ export function ListingTileSkeleton() {
     </div>
   )
 }
+
+/**
+ * A whole page still loading (its code, or the session check): a heading, a search-sized bar and a few cards.
+ * It fills the screen so the footer stays below the fold instead of jumping up, then down again. It shows at once
+ * (no easing-in delay), since it takes over from the identical placeholder in index.html.
+ */
+export function PageSkeleton({ label }: { label: string }) {
+  return (
+    <div role="status" aria-label={label} className="flex min-h-[70dvh] flex-col gap-4">
+      <div aria-hidden className="flex flex-col gap-4">
+        <div className="h-8 w-2/5 max-w-64 animate-pulse rounded bg-cloud" />
+        <div className="h-12 w-full max-w-xl animate-pulse rounded-control bg-cloud" />
+        <ListingRowSkeleton />
+        <ListingRowSkeleton />
+        <ListingRowSkeleton />
+      </div>
+    </div>
+  )
+}

@@ -1,5 +1,6 @@
 import { createBrowserRouter, type RouteObject } from 'react-router'
 import { RedirectIfAuthed, RequireAuth } from '@/app/guards'
+import { AppShellFallback } from '@/app/AppShellFallback'
 import { AppLayout } from '@/app/layouts/AppLayout'
 import type { AuthHandle } from '@/app/layouts/auth-handle'
 import { RootLayout } from '@/app/layouts/RootLayout'
@@ -60,6 +61,8 @@ export const routes: RouteObject[] = [
     Component: RootLayout,
     // Last resort, outside any layout: also catches a layout whose own code fails to load
     ErrorBoundary: RootError,
+    // A first visit waits for the page's code: show the header and a loading page, never a blank screen
+    HydrateFallback: AppShellFallback,
     children: [
       {
         Component: AppLayout,
