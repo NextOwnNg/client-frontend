@@ -11,7 +11,6 @@ const API = import.meta.env.VITE_API_BASE_URL
 
 afterEach(() => useUiStore.getState().setAreaIds([]))
 
-
 /** `/categories` fails (so the pilot settings do) until `recover()`, like a server that comes back. */
 const failCategories = () => {
   let failing = true
@@ -213,8 +212,8 @@ describe('Explore filter sheet', () => {
     const sheet = await screen.findByRole('dialog', { name: 'Filters' })
     expect(within(sheet).queryAllByRole('radio')).toHaveLength(0)
     const areas = within(sheet).getByRole('group', { name: 'Area' })
-    const north = within(areas).getByRole('checkbox', { name: '[Pilot Area] North' })
-    const east = within(areas).getByRole('checkbox', { name: '[Pilot Area] East' })
+    const north = within(areas).getByRole('checkbox', { name: 'Central Umuahia · Umuahia' })
+    const east = within(areas).getByRole('checkbox', { name: 'Central Port Harcourt · Port Harcourt' })
 
     await user.click(north)
     await user.click(east)
@@ -222,8 +221,8 @@ describe('Explore filter sheet', () => {
     expect(north).toBeChecked()
     await user.click(await within(sheet).findByRole('button', { name: /Show \d+ results/ }))
 
-    await waitFor(() => expect(router.state.location.search).toBe('?area=north%2Ceast'))
-    expect(useUiStore.getState().areaIds).toEqual(['north', 'east'])
+    await waitFor(() => expect(router.state.location.search).toBe('?area=umuahia-central%2Cport-harcourt-central'))
+    expect(useUiStore.getState().areaIds).toEqual(['umuahia-central', 'port-harcourt-central'])
     expect(screen.getByRole('button', { name: 'Browsing area: 2 areas. Change area' })).toBeInTheDocument()
   })
 

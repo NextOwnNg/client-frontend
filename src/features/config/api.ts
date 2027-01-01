@@ -51,7 +51,7 @@ export function useRuntimeConfig() {
   })
 }
 
-/** The area choices for a picker. With more than one city, each area says its city: "Garki · Abuja". */
+/** The area choices for a picker. With more than one city, each area says its city: "Central Aba · Aba". */
 export function areaOptions(
   config: RuntimeConfig | undefined,
   /** Only these cities' areas; empty or left out means every city. */
@@ -78,7 +78,7 @@ export function onlyCity(config: RuntimeConfig | undefined): string | undefined 
   return config?.cities.length === 1 ? config.cities[0]?.name : undefined
 }
 
-/** Every pilot city in words, "Aba, Abuja and Lagos", for copy like the footer's "Pilot in …". */
+/** Every pilot city in words, "Aba, Umuahia and Port Harcourt", for copy like the footer's "Pilot in …". */
 export function citiesText(config: RuntimeConfig | undefined): string | undefined {
   if (!config?.cities.length) return undefined
   return new Intl.ListFormat('en-GB', { type: 'conjunction' }).format(config.cities.map((c) => c.name))

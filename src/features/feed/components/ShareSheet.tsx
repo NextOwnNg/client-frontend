@@ -82,7 +82,11 @@ export function ShareSheet({ open, onClose, onShared }: { open: boolean; onClose
       }
     >
       {isPending ? (
-        <div aria-busy="true" aria-label="Loading your listings" className="h-40 animate-pulse rounded-card bg-skeleton" />
+        <div
+          aria-busy="true"
+          aria-label="Loading your listings"
+          className="h-40 animate-pulse rounded-card bg-skeleton"
+        />
       ) : active.length === 0 ? (
         <div className="flex flex-col items-center gap-3 py-4 text-center">
           <PackageOpen aria-hidden className="size-8 text-action" />

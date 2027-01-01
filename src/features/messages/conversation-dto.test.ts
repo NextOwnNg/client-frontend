@@ -9,7 +9,7 @@ const person = (id: string, displayName: string) => ({
   displayName,
   emailConfirmed: true,
   reviewCount: 0,
-  areaName: 'Garki',
+  areaName: 'Central Aba',
 })
 
 /** An offer that went to a counter and was accepted, seen by the person who made it. */
@@ -23,7 +23,7 @@ const offer = {
     condition: 'GOOD',
     acceptedModes: ['CASH'],
     askingKobo: 21_000_000,
-    areaName: 'Garki',
+    areaName: 'Central Aba',
     status: 'RESERVED',
     publishedAt: '2026-12-20T10:00:00.000Z',
     cover,

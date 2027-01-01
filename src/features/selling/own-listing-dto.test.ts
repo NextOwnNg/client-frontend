@@ -22,7 +22,7 @@ const dto = {
   askingKobo: 32_000_000,
   desiredSwap: '',
   openToOffers: true,
-  areaId: 'garki',
+  areaId: 'aba-central',
   quickSell: true,
   quickSellHours: 48,
   status: 'DRAFT',
@@ -37,7 +37,7 @@ describe('own listing DTOs', () => {
     expect(own).toMatchObject({
       id: 'cl1',
       categoryId: 'phones',
-      areaId: 'garki',
+      areaId: 'aba-central',
       quickSellHours: 48,
       status: 'DRAFT',
       review: null,

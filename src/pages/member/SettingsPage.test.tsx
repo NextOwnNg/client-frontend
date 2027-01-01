@@ -52,14 +52,14 @@ describe('Account settings', () => {
     failing = false
     await userEvent.click(retry!)
 
-    expect(await screen.findByRole('checkbox', { name: '[Pilot Area] Central' })).toBeChecked()
+    expect(await screen.findByRole('checkbox', { name: 'Central Aba · Aba' })).toBeChecked()
   })
 
   it('starts from the saved profile', async () => {
     await renderSettings()
 
     expect(nameInput()).toHaveValue('Tolu A.')
-    expect(screen.getByRole('checkbox', { name: '[Pilot Area] Central' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Central Aba · Aba' })).toBeChecked()
   })
 
   it('saves profile changes', async () => {

@@ -132,7 +132,7 @@ export function SiteFooter() {
       </div>
       <div className="border-t border-border">
         <p className="mx-auto w-full max-w-content px-4 py-4 text-caption text-muted tablet:px-6">
-          © {new Date().getFullYear()} NextOwn. Pilot in {citiesText(config) ?? 'Nigeria'}.
+          © {new Date().getFullYear()} NextOwn. Pilot in {citiesText(config) ?? 'Aba, Umuahia and Port Harcourt'}.
         </p>
       </div>
     </footer>

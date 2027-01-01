@@ -39,7 +39,7 @@ const path = (router: { state: { location: { pathname: string; search: string } 
 
 async function completeStepOne() {
   await userEvent.type(nameInput(), 'Ada O.')
-  await userEvent.click(screen.getByRole('checkbox', { name: '[Pilot Area] North' }))
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Central Umuahia · Umuahia' }))
   await userEvent.click(continueButton())
   await screen.findByText('Step 2 of 2')
 }
@@ -102,7 +102,7 @@ describe('Onboarding', () => {
     server500.recover()
     await userEvent.click(retry)
 
-    expect(await screen.findByRole('checkbox', { name: '[Pilot Area] North' })).toBeInTheDocument()
+    expect(await screen.findByRole('checkbox', { name: 'Central Umuahia · Umuahia' })).toBeInTheDocument()
   })
 
   it('asks for no phone number', async () => {
@@ -165,7 +165,7 @@ describe('Onboarding', () => {
       }
     })
     await userEvent.type(nameInput(), 'Ada O.')
-    await userEvent.click(screen.getByRole('checkbox', { name: '[Pilot Area] North' }))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Central Umuahia · Umuahia' }))
     await userEvent.click(continueButton())
     await screen.findByText('Step 2 of 2')
 
@@ -180,7 +180,7 @@ describe('Onboarding', () => {
     expect(sent.acceptTerms).toEqual({ version: '2027-01-test', adult: true })
     expect(data.data).toMatchObject({
       displayName: 'Ada O.',
-      areaId: 'north',
+      areaId: 'umuahia-central',
       interests: ['phones'],
       marketingOptIn: false,
       onboarded: true,

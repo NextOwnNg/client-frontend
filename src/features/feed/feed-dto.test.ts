@@ -14,14 +14,14 @@ const listing: PublicListingSummaryDto = {
   defectSummary: 'Small marks',
   acceptedModes: ['CASH'],
   askingKobo: 32_000_000,
-  areaName: 'Lekki',
+  areaName: 'Central Umuahia',
   status: 'ACTIVE',
   publishedAt: '2026-12-28T12:00:00.000Z',
   listedOnBehalfOfOwner: false,
   cover: { url: '/brand/og-default.png', alt: 'iPhone 12', width: 1200, height: 630 },
 }
 
-const author = { id: 'member-1', displayName: str('Ada'), emailConfirmed: true, areaName: str('Ikeja') }
+const author = { id: 'member-1', displayName: str('Ada'), emailConfirmed: true, areaName: str('Central Aba') }
 
 const post: FeedPostDto = {
   id: 'post-1',
@@ -37,7 +37,7 @@ describe('feed posts from the server', () => {
   it('reads the author, caption and listing as they are now', () => {
     expect(toFeedPost(post)).toEqual({
       id: 'post-1',
-      author: { id: 'member-1', displayName: 'Ada', emailConfirmed: true, areaName: 'Ikeja' },
+      author: { id: 'member-1', displayName: 'Ada', emailConfirmed: true, areaName: 'Central Aba' },
       caption: 'Still in great condition.',
       listing: expect.objectContaining({
         id: 'l-1',

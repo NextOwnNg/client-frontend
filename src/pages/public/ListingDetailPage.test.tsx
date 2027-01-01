@@ -72,7 +72,7 @@ describe('Listing detail', () => {
     renderDetail('iphone-12-pro-128gb')
     await screen.findByRole('heading', { level: 1, name: 'iPhone 12 Pro · 128GB' })
 
-    await waitFor(() => expect(document.title).toBe('iPhone 12 Pro · 128GB · [Pilot Area] Central · NextOwn'))
+    await waitFor(() => expect(document.title).toBe('iPhone 12 Pro · 128GB · Central Aba · NextOwn'))
     expect(document.querySelector('meta[property="og:image"]')?.getAttribute('content')).toMatch(/iphone-12-pro\.jpg$/)
   })
 
@@ -193,7 +193,7 @@ describe('Listing detail', () => {
 
     // The page's content, not NextOwn's own support contacts in the footer
     expect(screen.getByRole('main').textContent).not.toMatch(/\+234|\b0[789][01]\d{8}\b|street|address/i)
-    expect(screen.getAllByText('[Pilot Area] Central', { selector: 'span' }).length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Central Aba', { selector: 'span' }).length).toBeGreaterThan(0)
   })
 
   it('has a back button that returns to the exact page the visitor came from', async () => {

@@ -254,7 +254,7 @@ describe('Listing wizard: trade options', () => {
   })
 
   it('refuses ₦0, a swap with no wish, and Quick Sell without a deadline', async () => {
-    await openTrade({ modes: ['CASH', 'SWAP'], askingKobo: 0, quickSell: true, areaId: 'central' })
+    await openTrade({ modes: ['CASH', 'SWAP'], askingKobo: 0, quickSell: true, areaId: 'aba-central' })
 
     await userEvent.click(continueButton())
 
@@ -290,7 +290,7 @@ describe('Listing wizard: preview and publish', () => {
       ownershipConfirmed: true,
       modes: ['CASH'],
       askingKobo: 25_000_000,
-      areaId: 'central',
+      areaId: 'aba-central',
     })
   }
 
@@ -438,7 +438,7 @@ describe('Listing wizard: promotion on the preview step', () => {
       ownershipConfirmed: true,
       modes: ['CASH'],
       askingKobo: 25_000_000,
-      areaId: 'central',
+      areaId: 'aba-central',
     })
   }
   const choices = () => screen.getByRole('radiogroup', { name: 'Get more views' })

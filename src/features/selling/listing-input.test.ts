@@ -29,7 +29,7 @@ const complete: ListingInput = {
   modes: ['CASH', 'SWAP'],
   askingKobo: 30_000_000,
   desiredSwap: 'A laptop',
-  areaId: 'north',
+  areaId: 'umuahia-central',
 }
 
 describe('listing validation', () => {
@@ -122,7 +122,7 @@ describe('preview mapping', () => {
       title: 'iPhone 12 · 128GB',
       acceptedModes: ['CASH', 'SWAP'],
       askingKobo: 30_000_000,
-      areaName: '[Pilot Area] North',
+      areaName: 'Central Umuahia',
       cover: { url: '/a.jpg' },
       defectSummary: 'Small scratch on the back',
       desiredSwap: 'A laptop',
@@ -151,7 +151,7 @@ describe('preview mapping', () => {
       categoryId: 'phones',
       condition: source.condition,
       ownershipConfirmed: true,
-      areaId: 'central',
+      areaId: 'aba-central',
     })
     expect(input.photos.map((p) => p.url)).toEqual(source.images.map((i) => i.url))
     expect(input.categoryFields.storage).toBe('128GB')

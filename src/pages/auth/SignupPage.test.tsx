@@ -38,7 +38,7 @@ describe('Create an account', () => {
 
     await userEvent.type(passwordInput(), 'mango')
     expect(screen.getByText('Keep going: 8 characters or more')).toBeInTheDocument()
-    await userEvent.type(passwordInput(), 'es7 at Ikeja')
+    await userEvent.type(passwordInput(), 'es7 at Umuahia')
     expect(screen.getByText('Strong')).toBeInTheDocument()
     // The meter is the field's hint, so screen readers hear it with the field
     const hint = document.getElementById(passwordInput().getAttribute('aria-describedby')!)

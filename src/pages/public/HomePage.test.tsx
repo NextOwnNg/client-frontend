@@ -88,7 +88,7 @@ describe('Home', () => {
     server500.recover()
     await userEvent.click(within(sheet).getByRole('button', { name: 'Try again' }))
 
-    expect(await within(sheet).findByRole('checkbox', { name: /North/ })).toBeInTheDocument()
+    expect(await within(sheet).findByRole('checkbox', { name: /Central Umuahia/ })).toBeInTheDocument()
   })
 
   it('shows a worked example of a swap with cash, labelled as an example', async () => {
@@ -103,37 +103,37 @@ describe('Home', () => {
     Object.defineProperty(navigator, 'geolocation', { value: geolocation, configurable: true })
     renderWithProviders(routes)
 
-    expect(await screen.findByRole('heading', { name: 'Recently listed in [Pilot City]' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Recently listed in every area' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Choose your area' })).toBeInTheDocument()
     expect(geolocation.getCurrentPosition).not.toHaveBeenCalled()
     expect(geolocation.watchPosition).not.toHaveBeenCalled()
   })
 
   it('shows recent listings from the selected area', async () => {
-    useUiStore.getState().setAreaIds(['north'])
+    useUiStore.getState().setAreaIds(['umuahia-central'])
     renderWithProviders(routes)
 
-    expect(await screen.findByRole('heading', { name: 'Recently listed in [Pilot Area] North' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Recently listed in Central Umuahia' })).toBeInTheDocument()
     const list = await screen.findByRole('list', { name: 'Recent listings' })
     expect(within(list).getByText('MacBook Air M1, 2020')).toBeInTheDocument()
     expect(within(list).queryByText('iPhone 12 Pro · 128GB')).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'See all' })).toHaveAttribute('href', '/explore?area=north')
+    expect(screen.getByRole('link', { name: 'See all' })).toHaveAttribute('href', '/explore?area=umuahia-central')
   })
 
   it('names how many areas are chosen when there are several', async () => {
-    useUiStore.getState().setAreaIds(['north', 'central'])
+    useUiStore.getState().setAreaIds(['umuahia-central', 'aba-central'])
     renderWithProviders(routes, { initialPath: '/' })
 
     expect(await screen.findByRole('heading', { name: 'Recently listed in 2 areas' })).toBeInTheDocument()
     expect(await screen.findByRole('link', { name: 'See all' })).toHaveAttribute(
       'href',
-      '/explore?area=north%2Ccentral',
+      '/explore?area=umuahia-central%2Caba-central',
     )
   })
 
   it('offers next steps when the area has nothing listed yet', async () => {
     const user = userEvent.setup()
-    useUiStore.getState().setAreaIds(['east'])
+    useUiStore.getState().setAreaIds(['port-harcourt-central'])
     server.use(
       http.get(`${API}/listings`, () =>
         HttpResponse.json({ success: true, data: { items: [], nextCursor: null, total: 0 }, request_id: 'r' }),
@@ -141,7 +141,9 @@ describe('Home', () => {
     )
     renderWithProviders(routes)
 
-    expect(await screen.findByRole('heading', { name: 'Nothing listed in [Pilot Area] East yet' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: 'Nothing listed in Central Port Harcourt yet' }),
+    ).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'See all areas' }))
 
     expect(useUiStore.getState().areaIds).toEqual([])

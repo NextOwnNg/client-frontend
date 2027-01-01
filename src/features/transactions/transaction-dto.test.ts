@@ -9,7 +9,7 @@ const person = (id: string, displayName: string) => ({
   displayName,
   emailConfirmed: true,
   reviewCount: 0,
-  areaName: 'Garki',
+  areaName: 'Central Aba',
 })
 
 /** An accepted swap-plus-cash offer, the fallback for the terms. */
@@ -24,7 +24,7 @@ const offer = {
     defectSummary: 'One controller',
     acceptedModes: ['CASH', 'SWAP'],
     askingKobo: 21_000_000,
-    areaName: 'Garki',
+    areaName: 'Central Aba',
     status: 'RESERVED',
     publishedAt: '2026-12-20T10:00:00.000Z',
     cover,
@@ -186,7 +186,7 @@ describe('deals from the full transaction detail', () => {
 
   it('reads a proposed meeting as agreed only by the person who proposed it', () => {
     const proposed = {
-      place: 'Ikeja City Mall',
+      place: 'Ariaria Market, Aba',
       time: '2027-01-03T14:00:00.000Z',
       note: null,
       proposedById: 'u-owner',
@@ -194,7 +194,7 @@ describe('deals from the full transaction detail', () => {
       agreedAt: null,
     }
     expect(toTransaction(detail({ meeting: proposed }), { viewerId: 'u-buyer' }).meeting).toEqual({
-      place: 'Ikeja City Mall',
+      place: 'Ariaria Market, Aba',
       time: '2027-01-03T14:00:00.000Z',
       note: '',
       proposedBy: 'u-owner',
@@ -203,7 +203,7 @@ describe('deals from the full transaction detail', () => {
 
     const agreed = { ...proposed, note: 'By the fountain', agreedById: 'u-buyer', agreedAt: '2027-01-02T09:00:00.000Z' }
     expect(toTransaction(detail({ meeting: agreed }), { viewerId: 'u-buyer' }).meeting).toEqual({
-      place: 'Ikeja City Mall',
+      place: 'Ariaria Market, Aba',
       time: '2027-01-03T14:00:00.000Z',
       note: 'By the fountain',
       proposedBy: 'u-owner',

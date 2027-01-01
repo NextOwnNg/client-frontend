@@ -42,7 +42,7 @@ describe('Public profile', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Chidi O.' })).toBeInTheDocument()
     // The listing cards also name the area, so look inside the profile card
     const card = screen.getByRole('region', { name: 'Chidi O.' })
-    expect(within(card).getByText('[Pilot Area] North')).toBeInTheDocument()
+    expect(within(card).getByText('Central Umuahia')).toBeInTheDocument()
     expect(within(card).getByText(/^Member since/)).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: 'Email confirmed' }))

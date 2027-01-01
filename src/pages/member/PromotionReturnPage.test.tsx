@@ -31,7 +31,7 @@ async function publishedListing(live = true) {
     ownershipConfirmed: true,
     modes: ['CASH'],
     askingKobo: 25_000_000,
-    areaId: 'central',
+    areaId: 'aba-central',
   })
   return (await apiClient.post<{ data: OwnListing }>(`/listings/${draft.id}/publish`)).data.data
 }

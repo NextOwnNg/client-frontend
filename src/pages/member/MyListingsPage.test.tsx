@@ -59,7 +59,7 @@ describe('My listings', () => {
       ownershipConfirmed: true,
       modes: ['SWAP'],
       openToOffers: true,
-      areaId: 'central',
+      areaId: 'aba-central',
     })
     await apiClient.post(`/listings/${draft.id}/publish`)
     await openTab('active')

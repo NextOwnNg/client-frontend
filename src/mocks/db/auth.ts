@@ -39,7 +39,7 @@ function seedAccounts(): Map<string, Account> {
     email: s.id === SAMPLE_MEMBER_ID ? SAMPLE_MEMBER_EMAIL : `${s.id.slice(2)}@nextown.example`,
     password: SAMPLE_PASSWORD,
     emailConfirmed: true,
-    areaId: s.areaName.split('] ')[1]?.toLowerCase() ?? null,
+    areaId: mockCatalog().areas.find((a) => a.name === s.areaName)?.id ?? null,
     interests: [],
     phoneLast4: '0001',
     onboarded: true,
