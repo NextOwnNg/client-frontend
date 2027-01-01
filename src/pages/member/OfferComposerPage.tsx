@@ -16,7 +16,7 @@ import { StepFooter, StepMeter } from '@/components/ui/StepFlow'
 import { useRuntimeConfig } from '@/features/config/api'
 import { fetchListing, useListing } from '@/features/listings/api'
 import { unavailableMessage } from '@/features/listings/copy'
-import { fetchOffers, offerKeys, useMyItems, useOffers, useSendOffer } from '@/features/offers/api'
+import { fetchOffers, upsertOffer, useMyItems, useOffers, useSendOffer } from '@/features/offers/api'
 import { ItemStep } from '@/features/offers/components/ItemStep'
 import { ReviewStep } from '@/features/offers/components/ReviewStep'
 import { TermsStep } from '@/features/offers/components/TermsStep'
@@ -51,6 +51,8 @@ export function OfferComposerPage() {
   const { data: config, isError: configFailed, refetch: refetchConfig } = useRuntimeConfig()
   const listing = useListing(listingId)
   const offers = useOffers()
+  // The offer this page just sent: it's in the inbox now, but it isn't an "offer you already have"
+  const [sentHere, setSentHere] = useState<string | null>(null)
 
   const loaded = listing.data && !listing.isPlaceholderData
   if (!listingId || (listing.isError && !listing.data)) {
@@ -82,7 +84,7 @@ export function OfferComposerPage() {
   const item = listing.data
   const pin = <ListingPin listing={item} ownerName={item.seller.displayName} />
   const openOffer = offers.data?.find(
-    (o) => o.listing.id === item.id && o.viewerRole === 'offerer' && o.status === 'PENDING',
+    (o) => o.listing.id === item.id && o.viewerRole === 'offerer' && o.status === 'PENDING' && o.id !== sentHere,
   )
 
   if (userId === item.seller.id) {
@@ -134,7 +136,7 @@ export function OfferComposerPage() {
     )
   }
 
-  return <Composer listing={item} config={config} userId={userId} pin={pin} />
+  return <Composer listing={item} config={config} userId={userId} pin={pin} onSent={setSentHere} />
 }
 
 function Blocked(props: Parameters<typeof OfferBlocked>[0]) {
@@ -162,11 +164,13 @@ function Composer({
   config,
   userId,
   pin,
+  onSent,
 }: {
   listing: ListingDetail
   config: RuntimeConfig
   userId: string | null
   pin: React.ReactNode
+  onSent: (offerId: string) => void
 }) {
   const navigate = useNavigate()
   const location = useLocation()
@@ -225,7 +229,9 @@ function Composer({
 
   function finish(offer: Offer) {
     clear()
-    void queryClient.invalidateQueries({ queryKey: offerKeys.list() })
+    onSent(offer.id)
+    // In the inbox at once, not after its next refresh (the send already started that refresh, to confirm it)
+    upsertOffer(queryClient, offer)
     toast.success('Offer sent.')
     void navigate(`/offers/${offer.id}`, { replace: true })
   }

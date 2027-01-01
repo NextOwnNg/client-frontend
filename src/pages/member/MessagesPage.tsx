@@ -32,7 +32,7 @@ export function MessagesLayout() {
               <div key={i} className="h-20 animate-pulse rounded-card bg-skeleton" />
             ))}
           </div>
-        ) : isError ? (
+        ) : isError && !data ? (
           <ErrorState title="We couldn't load your messages" onRetry={() => void refetch()} />
         ) : data.length === 0 ? (
           <EmptyState

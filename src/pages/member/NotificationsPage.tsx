@@ -59,7 +59,7 @@ export function NotificationsPage() {
             <div key={i} className="h-18 animate-pulse rounded-card bg-skeleton" />
           ))}
         </div>
-      ) : isError ? (
+      ) : isError && !data ? (
         <ErrorState title="We couldn't load your notifications" onRetry={() => void refetch()} />
       ) : data.length === 0 ? (
         <EmptyState

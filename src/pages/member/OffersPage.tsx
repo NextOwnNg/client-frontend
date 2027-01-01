@@ -42,7 +42,6 @@ const tabs: { id: OfferTab; label: string; empty: { title: string; body: string;
   },
 ]
 
-
 export function OffersLayout() {
   const [params] = useSearchParams()
   const thread = useMatch('/offers/:id')
@@ -102,7 +101,7 @@ export function OffersLayout() {
               <div key={i} className="h-24 animate-pulse rounded-card bg-skeleton" />
             ))}
           </div>
-        ) : isError ? (
+        ) : isError && !data ? (
           <ErrorState title="We couldn't load your offers" onRetry={() => void refetch()} />
         ) : items.length === 0 ? (
           <EmptyState

@@ -1,10 +1,15 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { offerKeys } from '@/features/offers/api'
 import { routes } from '@/app/router'
 import { mockAuth, SAMPLE_MEMBER_ID } from '@/mocks/db/auth'
 import { mockOffers } from '@/mocks/db/offers'
+import { server } from '@/test/msw/server'
 import { renderWithProviders } from '@/test/utils'
+
+const API = import.meta.env.VITE_API_BASE_URL
 
 async function openInbox(tab?: string) {
   const utils = renderWithProviders(routes, { initialPath: `/offers${tab ? `?tab=${tab}` : ''}` })
@@ -20,6 +25,20 @@ beforeEach(() => mockAuth.signInAs(SAMPLE_MEMBER_ID))
 afterEach(() => vi.useRealTimers())
 
 describe('Offers inbox (FE-OFF-06, UX-19)', () => {
+  it('keeps the offers on screen when a background refresh fails', async () => {
+    const { queryClient } = await openInbox()
+    const before = (await cards()).length
+    server.use(http.get(`${API}/offers`, () => HttpResponse.json({ code: 'SERVER_ERROR' }, { status: 500 })))
+
+    await act(() => queryClient.refetchQueries({ queryKey: offerKeys.list() }))
+    expect(queryClient.getQueryState(offerKeys.list())?.status).toBe('error')
+    // Let the page re-render with the failed refresh
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+
+    expect(screen.queryByRole('heading', { name: "We couldn't load your offers" })).not.toBeInTheDocument()
+    expect(await cards()).toHaveLength(before)
+  })
+
   it('shows Received by default, with a count on every tab', async () => {
     await openInbox()
 

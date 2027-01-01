@@ -75,8 +75,21 @@ export function useCreateItem() {
 }
 
 /** After a decision, the offer, the inbox and both listings may have changed. */
-export function settleOffer(queryClient: QueryClient, offer?: Offer) {
+/**
+ * Puts an offer the server just returned into the cached inbox (replacing its old copy, or first if it's new), so
+ * the inbox shows it at once instead of after its next refresh. The refresh still follows and has the last word.
+ */
+export function upsertOffer(queryClient: QueryClient, offer: Offer) {
+  queryClient.setQueryData<Offer[]>(offerKeys.list(), (list) => {
+    if (!list) return list
+    return list.some((o) => o.id === offer.id) ? list.map((o) => (o.id === offer.id ? offer : o)) : [offer, ...list]
+  })
+}
+
+/** After any change to an offer: show what the server returned straight away, then refresh everything it touches. */
+export function settleOffer(queryClient: QueryClient, offer?: Offer, { inInbox = true } = {}) {
   if (offer) queryClient.setQueryData(offerKeys.one(offer.id), offer)
+  if (offer && inInbox) upsertOffer(queryClient, offer)
   void queryClient.invalidateQueries({ queryKey: offerKeys.list() })
   void queryClient.invalidateQueries({ queryKey: myItemsKey })
   void queryClient.invalidateQueries({ queryKey: listingKeys.all })
@@ -91,7 +104,8 @@ export function useSendOffer() {
       apiClient
         .post<OfferResponse>('/offers', offer, { headers: idempotencyHeaders(idempotencyKey) })
         .then((r) => toOffer(unwrap(r))),
-    onSuccess: (offer) => settleOffer(queryClient, offer),
+    // The composer adds a new offer to the inbox itself, once it knows not to read it as "you already have one"
+    onSuccess: (offer) => settleOffer(queryClient, offer, { inInbox: false }),
   })
 }
 

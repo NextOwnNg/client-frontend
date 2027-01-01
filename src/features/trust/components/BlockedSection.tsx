@@ -20,7 +20,7 @@ export function BlockedSection() {
           aria-label="Loading blocked people"
           className="h-14 animate-pulse rounded-control bg-skeleton"
         />
-      ) : isError ? (
+      ) : isError && !people ? (
         <p className="text-compact text-ink">
           We couldn’t load this list.{' '}
           <button

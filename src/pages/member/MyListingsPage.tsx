@@ -116,7 +116,7 @@ export function MyListingsPage() {
             <div key={i} className="h-32 animate-pulse rounded-card bg-skeleton" />
           ))}
         </div>
-      ) : isError ? (
+      ) : isError && !data ? (
         <ErrorState title="We couldn't load your listings" onRetry={() => void refetch()} />
       ) : items.length === 0 ? (
         <EmptyState

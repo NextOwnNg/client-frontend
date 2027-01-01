@@ -161,7 +161,7 @@ function ActiveListings({ userId, name }: { userId: string; name: string }) {
             tiles ? <ListingTileSkeleton key={i} /> : <ListingRowSkeleton key={i} />,
           )}
         </div>
-      ) : isError ? (
+      ) : isError && !data ? (
         <ErrorState title="We couldn't load these listings" onRetry={() => void refetch()} />
       ) : items.length === 0 ? (
         <EmptyState

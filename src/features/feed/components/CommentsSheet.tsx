@@ -78,7 +78,7 @@ export function CommentsSheet({ post, onClose }: { post: FeedPost | null; onClos
             <div key={i} className="h-14 animate-pulse rounded-control bg-skeleton" />
           ))}
         </div>
-      ) : isError ? (
+      ) : isError && !data ? (
         <div role="alert" className="flex flex-col items-start gap-2">
           <p className="text-compact text-ink">We couldn’t load the comments.</p>
           <Button variant="secondary" size="sm" onPress={() => void refetch()}>
