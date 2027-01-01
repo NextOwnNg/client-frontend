@@ -25,6 +25,7 @@ const path = (router: { state: { location: { pathname: string; search: string } 
 
 async function completeStepOne() {
   await userEvent.type(nameInput(), 'Ada O.')
+  await userEvent.click(screen.getByRole('checkbox', { name: '[Pilot Area] North' }))
   await userEvent.click(continueButton())
   await screen.findByText('Step 2 of 2')
 }
@@ -37,6 +38,34 @@ describe('Onboarding', () => {
 
     expect(screen.getByText('Enter a name between 2 and 40 characters.')).toBeInTheDocument()
     expect(screen.getByText('Step 1 of 2')).toBeInTheDocument()
+  })
+
+  it('asks for an area, or for "not listed", before moving on', async () => {
+    await renderOnboarding()
+    await userEvent.type(nameInput(), 'Ada O.')
+
+    await userEvent.click(continueButton())
+
+    const message = 'Choose your area, or tick “My area isn’t listed”.'
+    expect(screen.getByText(message)).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Your area' })).toHaveAccessibleDescription(message)
+    expect(screen.getByText('Step 1 of 2')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('checkbox', { name: 'My area isn’t listed' }))
+    expect(screen.queryByText(message)).not.toBeInTheDocument()
+    await userEvent.click(continueButton())
+    expect(await screen.findByText('Step 2 of 2')).toBeInTheDocument()
+  })
+
+  it('sends someone who reaches step 2 without an area back to choose one', async () => {
+    await renderOnboarding('/onboarding?next=%2Fsettings&step=2')
+
+    await userEvent.click(screen.getByRole('checkbox', { name: /I agree to the Terms/ }))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'I’m 18 or older' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Continue to marketplace' }))
+
+    expect(await screen.findByText('Step 1 of 2')).toBeInTheDocument()
+    expect(screen.getByText('Choose your area, or tick “My area isn’t listed”.')).toBeInTheDocument()
   })
 
   it('asks for no phone number', async () => {

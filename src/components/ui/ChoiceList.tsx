@@ -1,4 +1,5 @@
-import { Check } from 'lucide-react'
+import { Check, CircleAlert } from 'lucide-react'
+import { useId } from 'react'
 import { Checkbox, CheckboxGroup, Label, Radio, RadioGroup } from 'react-aria-components'
 import { choiceRow } from '@/components/ui/control-styles'
 import { cx } from '@/lib/cx'
@@ -37,13 +38,17 @@ export function CheckList<T extends string>({
   value,
   onChange,
   single = false,
+  error,
 }: {
   label: string
   options: Option<T>[]
   value: T[]
   onChange: (value: T[]) => void
   single?: boolean
+  /** Shown under the list and linked to it, e.g. why a choice is needed. */
+  error?: string | null
 }) {
+  const errorId = useId()
   function handleChange(next: string[]) {
     const ticked = next.find((v) => !value.includes(v as T))
     // In single mode keep only the box just ticked; an untick leaves the (now empty or shorter) list as is
@@ -51,18 +56,30 @@ export function CheckList<T extends string>({
   }
 
   return (
-    <CheckboxGroup value={value} onChange={handleChange} className="flex flex-col">
+    <CheckboxGroup
+      value={value}
+      onChange={handleChange}
+      isInvalid={Boolean(error)}
+      aria-describedby={error ? errorId : undefined}
+      className="flex flex-col"
+    >
       <Label className={legend}>{label}</Label>
       {options.map((o) => (
         <Checkbox key={o.value} value={o.value} className={row}>
           {({ isSelected }) => (
             <>
-              <CheckMark checked={isSelected} />
+              <CheckMark checked={isSelected} invalid={Boolean(error)} />
               {o.label}
             </>
           )}
         </Checkbox>
       ))}
+      {error && (
+        <p id={errorId} className="flex items-start gap-1.5 text-compact text-danger">
+          <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+          {error}
+        </p>
+      )}
     </CheckboxGroup>
   )
 }

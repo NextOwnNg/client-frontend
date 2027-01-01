@@ -27,7 +27,10 @@ const UNLISTED = 'unlisted'
 
 const onboardingSchema = z.object({
   displayName: displayNameSchema,
-  areaId: z.string().nullable(),
+  areaId: z
+    .string()
+    .nullable()
+    .refine((v) => v !== null, 'Choose your area, or tick “My area isn’t listed”.'),
   interests: z.array(z.string()),
   terms: z.boolean().refine(Boolean, 'Agree to the Terms and Privacy Policy to continue.'),
   adult: z.boolean().refine(Boolean, 'Confirm you’re 18 or older to trade on NextOwn.'),
@@ -88,7 +91,7 @@ export function OnboardingPage() {
 
   // Step 1 checks only its own fields; the rest are checked when the whole form is sent
   async function submitStepOne() {
-    if (await trigger(['displayName'])) goToStep(2)
+    if (await trigger(['displayName', 'areaId'])) goToStep(2)
   }
 
   const submitStepTwo = handleSubmit(
@@ -115,8 +118,8 @@ export function OnboardingPage() {
         }
       }
     },
-    // A name that became invalid (for example, edited in another tab) sends the person back to fix it
-    (errors) => errors.displayName && goToStep(1),
+    // A step 1 answer that's missing or invalid (for example, a stale draft) sends the person back to fix it
+    (errors) => (errors.displayName || errors.areaId) && goToStep(1),
   )
 
   return (
@@ -157,13 +160,18 @@ export function OnboardingPage() {
             <Controller
               control={control}
               name="areaId"
-              render={({ field }) => (
+              render={({ field, fieldState }) => (
                 <CheckList
                   label="Your area"
                   options={[...areaOptions(config), { value: UNLISTED, label: 'My area isn’t listed' }]}
                   value={field.value ? [field.value] : []}
-                  onChange={([chosen]) => field.onChange(chosen ?? null)}
+                  onChange={([chosen]) => {
+                    field.onChange(chosen ?? null)
+                    // Once flagged, the message goes as soon as there's a choice (and returns if it's cleared)
+                    if (fieldState.error) void trigger('areaId')
+                  }}
                   single
+                  error={fieldState.error?.message}
                 />
               )}
             />
